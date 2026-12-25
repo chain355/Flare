@@ -1,7 +1,12 @@
-name: Build Flare APK
+name: Build and Release Flare APK
 
 on:
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "可选：填写 tag（如 v1.13.0）后自动创建 GitHub Release；留空仅上传 Artifact"
+        required: false
+        type: string
   push:
     tags:
       - "v*"
@@ -46,7 +51,7 @@ jobs:
           keyPassword=$KEY_PASSWORD
           EOF
 
-      - name: Build release APK
+      - name: Build release APK (R8)
         run: |
           chmod +x gradlew
           ./gradlew :app:assembleRelease --no-daemon --stacktrace \
@@ -54,15 +59,33 @@ jobs:
             -x extractAndroidMainAnnotations \
             -x lintVitalAnalyzeRelease -x lintVitalReportRelease -x lintVitalRelease -x lint
 
+      - name: Package versioned APK
+        id: apk
+        run: |
+          set -euo pipefail
+          VERSION_NAME=$(sed -n 's/^versionName=//p' fdroid.properties | head -n1)
+          VERSION_CODE=$(sed -n 's/^versionCode=//p' fdroid.properties | head -n1)
+          SRC=$(find app/build/outputs/apk/release -maxdepth 1 -name '*.apk' | head -n1)
+          test -n "$SRC"
+          OUT="Flare_v${VERSION_NAME}_${VERSION_CODE}.apk"
+          cp "$SRC" "$OUT"
+          echo "version_name=$VERSION_NAME" >> "$GITHUB_OUTPUT"
+          echo "version_code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
+          echo "apk_file=$OUT" >> "$GITHUB_OUTPUT"
+
       - name: Upload APK artifact
         uses: actions/upload-artifact@v7
         with:
           name: Flare-release-apk
-          path: app/build/outputs/apk/release/*.apk
+          path: ${{ steps.apk.outputs.apk_file }}
           if-no-files-found: error
 
-      - name: Attach APK to GitHub Release
-        if: startsWith(github.ref, 'refs/tags/')
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/') || inputs.release_tag != ''
         uses: softprops/action-gh-release@v2
         with:
-          files: app/build/outputs/apk/release/*.apk
+          tag_name: ${{ inputs.release_tag != '' && inputs.release_tag || github.ref_name }}
+          target_commitish: ${{ github.sha }}
+          name: Flare ${{ steps.apk.outputs.version_name }} (${{ steps.apk.outputs.version_code }})
+          generate_release_notes: true
+          files: ${{ steps.apk.outputs.apk_file }}

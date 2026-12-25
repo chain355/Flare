@@ -89,9 +89,9 @@ android {
             }
         }
         release {
-            // 沙箱内存有限（8GB），R8 混淆易触发 OOM，此处关闭优化以稳定出包。
+            // 正式发布使用 R8 裁剪、混淆与优化（GitHub Actions 已验证）。
             optimization {
-                enable = false
+                enable = true
             }
             // START Non-FOSS component
             if (project.file("google-services.json").exists()) {
