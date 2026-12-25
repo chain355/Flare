@@ -83,7 +83,7 @@
 
 推送 `v*` tag 时，标准 workflow 会自动创建 GitHub Release 并附上 APK。
 
-> 备注：未配置签名 Secrets 时，release 包使用 debug 签名，和不同机器上生成的 debug 包签名不一致，覆盖安装前可能需要卸载旧版。
+> 备注：配置仓库 Secrets `SIGNING_KEY`、`KEY_STORE_PASSWORD`、`ALIAS`、`KEY_PASSWORD` 后，workflow 会自动使用固定 keystore 签名（可与本地 debug 签名保持一致）；未配置时回退为 GitHub Runner 临时 debug 签名，不同 runner 之间可能无法覆盖安装。
 
 ### 本地构建
 
