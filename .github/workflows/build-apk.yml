@@ -35,6 +35,7 @@ jobs:
         run: |
           chmod +x gradlew
           ./gradlew :app:assembleRelease --no-daemon --stacktrace \
+            --init-script aar-skip.init.gradle.kts \
             -x extractAndroidMainAnnotations \
             -x lintVitalAnalyzeRelease -x lintVitalReportRelease -x lintVitalRelease -x lint
 
