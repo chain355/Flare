@@ -1,81 +1,88 @@
-# Flare
-[![license](https://img.shields.io/github/license/flaresocialapp/Flare)](https://github.com/flaresocialapp/Flare/blob/master/LICENSE)
-[![Ask DeepWiki](https://deepwiki.com/badge.svg)](https://deepwiki.com/flaresocialapp/Flare)
-[![Telegram](https://img.shields.io/badge/-telegram-blue?logo=telegram&color=white)](https://t.me/+fEJ2UYnOlVM0NmM1)
-[![Discord](https://img.shields.io/badge/-discord-blue?logo=discord&color=white)](https://discord.gg/De9NhXBryT)
+# Flare（COUI 定制版）
 
-![badge-Android](https://img.shields.io/badge/Android-8.0-3DDC84)
-![badge-iOS](https://img.shields.io/badge/iOS-17.0-black)
-![badge-Windows](https://img.shields.io/badge/Windows_10-1809-blue)
-![badge-macOS](https://img.shields.io/badge/macOS-Sonoma-black)
-![badge-Linux](https://img.shields.io/badge/Linux-AppImage-black)
-![badge-Web](https://img.shields.io/badge/Web-Svelte-black)
+基于 [flaresocialapp/Flare](https://github.com/flaresocialapp/Flare) 的个人定制分支，Android 端接入 **COUI 17.0.2** 组件与界面规范。
 
-Flare is an open-source, privacy-first social client that brings Mastodon, Misskey, Bluesky, X, Pixiv, Fanbox, Nostr, and RSS into one unified timeline. It supports cross-posting, lists, feeds, DMs, RSS management, and AI-powered features such as translation and agents. Built with Kotlin Multiplatform, Flare shares its core logic across Android, iOS, macOS, Windows, and Linux, turning fragmented social feeds into a personal information hub.
+- 当前版本：**1.12.0**（versionCode 1910）
+- 应用名称：**Flare**
+- 包名：`dev.dimension.flare.coui2`
+- 许可证：AGPL-3.0（继承上游）
 
-<a href="https://apps.microsoft.com/detail/9NLRN0BKZ357?referrer=appbadge&mode=direct">
-	<img src="https://get.microsoft.com/images/en-us%20dark.svg" width="190"/>
-</a>
-<a href='https://apps.apple.com/us/app/flare-social-network-client/id6476077738'><img alt='Get it on Google Play' src='https://developer.apple.com/app-store/marketing/guidelines/images/badge-example-preferred_2x.png' width=150/></a>
-<a href='https://play.google.com/store/apps/details?id=dev.dimension.flare&pcampaignid=pcampaignidMKT-Other-global-all-co-prtnr-py-PartBadge-Mar2515-1'><img alt='Get it on Google Play' src='docs/GetItOnGooglePlay_Badge_Web_color_English.svg' width=170/></a>
-<a href='https://f-droid.org/packages/dev.dimension.flare'><img alt='Get it on F-Droid' src='https://f-droid.org/badge/get-it-on.svg' width=150/></a>
-<a href='https://github.com/flaresocialapp/Flare/releases/latest'><img alt='Download AppImage' src='docs/appimage_badge.svg' width=150/></a>
+---
 
-## Features
- - Unified social inbox: Flare brings Mastodon, Misskey, Bluesky, X, Pixiv, Fanbox, Nostr and RSS together in one place, so users can follow fragmented communities through a single timeline.
- - Mixed timeline experience: It merges content from multiple accounts and platforms into a coherent feed, reducing context switching between apps.
- - Cross-platform by design: Built with Kotlin Multiplatform, Flare shares core logic across Android, iOS, macOS, Windows, and Linux.
- - Rich platform support: Beyond basic timelines, it supports features such as polls, lists, bookmarks/favorites, Misskey antennas, Bluesky feeds and DMs, and RSS management.
- - Cross-posting workflow: Users can publish to multiple platforms at once, making it practical for creators and heavy social media users.
- - Built in AI Agent: Configure OpenAI-compatible or on-device AI, enable summaries, or ask for post or profile insights, chat with Flare’s agent, and query local cache/history.
- - Privacy-first approach: As a FOSS client, it emphasizes user control with features like anonymous mode, local filtering, local history, and transparent data handling.
+## 本定制版改了什么
 
-## Plugins (Beta)
+### 1. 应用名称统一为 Flare
+- 移除原来的 `Flare COUI` 后缀，31 个语言资源中的 `app_name` 统一改为 `Flare`。
 
-Connect additional websites with social plugins on Android, Desktop, iOS, and
-native macOS. Use a Flare build that includes Plugins in Settings; plugin support
-is not available in the Web client.
+### 2. 更新后首次启动不再显示更新日志
+- 每次版本更新后首次启动自动静默记录当前版本号，不弹出更新日志卡片，减少打断。
 
-Flare builds with Plugin API v2 support text translation, plugin-owned storage
-and offline settings pages independently of social capabilities. Settings pages
-support iOS, Android and native macOS. See the
-[v2 developer contract](feature/plugin/sdk/skill/flare-plugin/references/storage-and-settings.md)
-for storage and the webpage SDK.
-Existing-platform actions can use explicitly authorized built-in accounts and run
-manually or once per day when Flare enters the foreground. The first native
-authentication adapter is Weibo; see the [extension contract](feature/plugin/sdk/skill/flare-plugin/references/platform-extensions.md).
+### 3. B 站评论区打开即加载
+- B 站帖子进入详情页时强制触发首次时间线刷新，不再因为命中本地缓存而跳过远端请求；
+- 打开详情页即可加载评论区，无需二次手动刷新。
 
-- **Install a plugin:** open Settings → Plugins, add its public GitHub repository
-  URL, and review its source and permissions before confirming. For a plugin in
-  a subdirectory, use `https://github.com/OWNER/REPO?path=/plugins/example`.
-  One repository can contain several plugins with independent versions; its
-  latest stable tag selects the repository snapshot. See the
-  [installation and update guide](feature/plugin/sdk/skill/flare-plugin/references/publishing.md).
-- **Create with Flare AI:** ask the configured AI assistant to build a plugin
-  for your requested features. See [creating plugins in Flare](feature/plugin/AI_AUTHORING.md).
-- **Develop a plugin:** [match Flare and the SDK](feature/plugin/sdk/skill/flare-plugin/README.md#match-flare-and-the-sdk),
-  then follow the [SDK quick start](feature/plugin/sdk/README.md) through local debugging and
-  recommended GitHub publication (with local `.fpp` packaging as an alternative),
-  then use the [complete developer guide](feature/plugin/sdk/skill/flare-plugin/README.md)
-  for authentication, capabilities, data types, desktop development, and examples.
+### 4. B 站 / YouTube 视频帖角标
+- 识别 B 站与 YouTube 视频链接帖（`bilibili.com/video/`、`b23.tv/`、`youtube.com/watch`、`youtu.be/`）；
+- 在视频帖封面左下角显示视频角标，便于在时间线中区分视频内容。
 
-## Roadmap
-Here're some features we're planning to implement in the future.
- - [x] Grouped Mixed timeline
- - [ ] Showing instance's announcement
- - [x] Crossposting for repost
- - [ ] Auto thread
- - [ ] AI powered features
-   - [ ] Personal trends of the day
-   - [ ] Quick reply
- - [ ] Support for Meta Threads
- - [ ] Support for Discourse forum
- - [x] Support for Nostr
- - [x] Desktop Client
- - [x] Web Client
+### 5. COUI 17.0.2 毛玻璃菜单
+- 升级 COUI 到 **17.0.2**；
+- 应用根节点通过 `ProvideCouiMenuBackdrop` 提供窗口级菜单采样源，启用 COUI 原生毛玻璃菜单材质；
+- 旧的自定义 `FlareDropdownMenu` 调用统一迁移到原生 `CouiDropdownMenu`，覆盖账号切换、帖子菜单、漫画详情/阅读器、频道列表、设置页账号菜单、动作布局等 12 处菜单；
+- 菜单选中态不再使用 `✓`，改为 COUI 原生主题色标记；Material 回退分支同步移除勾选图标。
 
-## Contributing
-See [CONTRIBUTING.md](CONTRIBUTING.md) for more information.
+### 6. COUI 导航栏适配
+- NavigationBar 支持拖动切换标签触感反馈、纯图标模式；
+- 移除选中态胶囊，保持底部导航简洁。
 
-## License
-This project is licensed under the [AGPL-3.0](LICENSE) license.
+---
+
+## 构建
+
+### GitHub Actions（推荐）
+
+在仓库 **Actions** 页面运行：
+
+- **Build Flare APK**：标准 release 打包；
+- **Build Flare APK (R8 experiment)**：R8 开启优化实验包（来自 `r8-experiment` 分支）。
+
+步骤：
+
+1. 打开 Actions → 选择对应 workflow → **Run workflow**；
+2. 标准打包选择 `master` 分支；
+3. 完成后在运行详情页的 **Artifacts** 下载 APK。
+
+推送 `v*` tag 时，标准 workflow 会自动创建 GitHub Release 并附上 APK。
+
+> 备注：未配置签名 Secrets 时，release 包使用 debug 签名，和不同机器上生成的 debug 包签名不一致，覆盖安装前可能需要卸载旧版。
+
+### 本地构建
+
+要求：JDK 25、Android SDK（compileSdk 37）。
+
+```bash
+./gradlew :app:assembleRelease --no-daemon \
+  --init-script aar-skip.init.gradle.kts \
+  -x extractAndroidMainAnnotations \
+  -x lintVitalAnalyzeRelease -x lintVitalReportRelease -x lintVitalRelease -x lint
+```
+
+---
+
+## 分支说明
+
+| 分支 | 用途 |
+| --- | --- |
+| `master` | 当前定制版主分支（Flare COUI 1.12.0） |
+| `coui` | 首次 GitHub Actions 打包验证分支 |
+| `r8-experiment` | R8 开启优化实验分支 |
+| `upstream-master` | 官方上游代码备份，便于同步 |
+
+---
+
+## 上游与致谢
+
+- 上游项目：[flaresocialapp/Flare](https://github.com/flaresocialapp/Flare)
+- 组件库：[ItosEO/COUI-Kit](https://github.com/ItosEO/COUI-Kit)
+
+本项目为非官方定制分支，问题反馈请优先确认是否与上游原版一致。
