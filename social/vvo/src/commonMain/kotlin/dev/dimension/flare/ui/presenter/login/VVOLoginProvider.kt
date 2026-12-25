@@ -1,0 +1,224 @@
+package dev.dimension.flare.ui.presenter.login
+
+import dev.dimension.flare.data.network.vvo.VVOPlatformDetector
+import dev.dimension.flare.data.network.vvo.VVOService
+import dev.dimension.flare.data.network.vvo.VVO_COOKIE_PROBE_URLS
+import dev.dimension.flare.data.network.vvo.VVoCookieJar
+import dev.dimension.flare.data.network.vvo.hasValidMWeiboLoginCookies
+import dev.dimension.flare.data.platform.VVO_PLATFORM_ID
+import dev.dimension.flare.data.platform.VVoCredential
+import dev.dimension.flare.data.platform.VVoStoredCookie
+import dev.dimension.flare.data.platform.VvoPlatformSpec
+import dev.dimension.flare.data.repository.AccountService
+import dev.dimension.flare.data.repository.addAccount
+import dev.dimension.flare.data.repository.credentialFlow
+import dev.dimension.flare.di.koinInject
+import dev.dimension.flare.model.MicroBlogKey
+import dev.dimension.flare.model.PlatformMetadata
+import dev.dimension.flare.model.RecommendedInstance
+import dev.dimension.flare.model.vvoHost
+import dev.dimension.flare.ui.model.UiAccount
+import dev.dimension.flare.ui.model.UiInstanceMetadata
+import dev.dimension.flare.ui.model.UiStrings
+import io.ktor.http.Url
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.flow.StateFlow
+import kotlin.time.Clock
+
+private const val LOGIN_ACTION = "login"
+
+public data object VVOLoginProvider : LoginPlatformProvider {
+    override val platformId: String = VVO_PLATFORM_ID
+    override val metadata: PlatformMetadata
+        get() = VvoPlatformSpec.metadata
+    override val detector: PlatformDetector = VVOPlatformDetector
+    override val methods: List<LoginMethodSpec> =
+        listOf(
+            LoginMethodSpec(
+                type = LoginMethodType.WebCookie,
+                title = UiStrings.WebCookieLogin,
+            ),
+        )
+
+    override fun agreementUrl(host: String): String? = null
+
+    override suspend fun recommendInstances(): List<RecommendedInstance> = emptyList()
+
+    override suspend fun instanceMetadata(host: String): UiInstanceMetadata =
+        throw UnsupportedOperationException("$platformId is not supported yet")
+
+    override fun createHandler(context: LoginContext): LoginMethodHandler {
+        require(context.methodType == LoginMethodType.WebCookie) {
+            "Unsupported VVO login method: ${context.methodType}"
+        }
+        return VVOWebCookieLoginHandler(context)
+    }
+}
+
+private class VVOWebCookieLoginHandler(
+    private val context: LoginContext,
+) : LoginMethodHandler {
+    private val accountService: AccountService by koinInject()
+    private val _state = MutableStateFlow(state())
+    private val _effects = MutableSharedFlow<LoginEffect>(extraBufferCapacity = 1)
+
+    override val state: StateFlow<LoginFlowState> = _state
+    override val effects: Flow<LoginEffect> = _effects
+
+    override fun updateField(
+        id: String,
+        value: String,
+    ) = Unit
+
+    override suspend fun perform(actionId: String) {
+        if (actionId != LOGIN_ACTION) return
+        val now = Clock.System.now().toEpochMilliseconds()
+        val saved =
+            context.reloginTarget
+                ?.let { target ->
+                    runCatching {
+                        accountService.credentialFlow<VVoCredential>(target.accountKey).firstOrNull()
+                    }.getOrNull()
+                }?.cookies
+                ?.mapNotNull { it.toLoginCookieValue(now) }
+                .orEmpty()
+        _effects.emit(
+            LoginEffect.OpenWebCookieLogin(
+                url = "https://$vvoHost/login?backURL=https://$vvoHost/",
+                probes = VVO_COOKIE_PROBE_URLS.map { probeUrl -> LoginCookieProbe(url = probeUrl, captureAll = true) },
+                seedCookies = saved,
+            ),
+        )
+    }
+
+    override suspend fun checkCookies(snapshot: LoginCookieSnapshot): Boolean {
+        if (_state.value.loading) return false
+        val now = Clock.System.now().toEpochMilliseconds()
+        val jar = VVoCookieJar.fromLoginSnapshot(snapshot, now)
+        val mWeiboCookies = jar.cookieMapFor(Url("https://$vvoHost/"), now)
+        if (!hasValidMWeiboLoginCookies(mWeiboCookies)) {
+            if (snapshot.values.isEmpty()) {
+                return super.checkCookies(snapshot)
+            }
+            return false
+        }
+        val credential =
+            jar.toCredential(
+                base = snapshot.rawHeader?.takeIf { snapshot.values.isEmpty() }?.let { VVoCredential(chocolate = it) },
+                userAgent = snapshot.userAgent,
+                lastRefreshEpochMillis = now,
+                nowEpochMillis = now,
+            )
+        _state.value = state(loading = true)
+        runCatching {
+            vvoLoginUseCase(credential)
+            context.onSuccess()
+        }.onFailure {
+            if (it is CancellationException) throw it
+            _state.value = state(error = it.message)
+        }
+        return true
+    }
+
+    override suspend fun resume(value: String) {
+        if (_state.value.loading) return
+        _state.value = state(loading = true)
+        runCatching {
+            require(value.isNotBlank()) { "Cookie is empty" }
+            require(VVOService.checkChocolates(value)) { "Invalid cookie" }
+            val now = Clock.System.now().toEpochMilliseconds()
+            val jar = VVoCookieJar.fromRawCookieHeader(value, domain = "weibo.cn", hostOnly = false)
+            vvoLoginUseCase(
+                jar.toCredential(
+                    base = VVoCredential(chocolate = value),
+                    lastRefreshEpochMillis = now,
+                    nowEpochMillis = now,
+                ),
+            )
+            context.onSuccess()
+        }.onFailure {
+            if (it is CancellationException) throw it
+            _state.value = state(error = it.message)
+        }
+    }
+
+    override fun canResume(value: String): Boolean = value.isNotBlank() && VVOService.checkChocolates(value)
+
+    override fun clear() {
+        _state.value = state()
+    }
+
+    private suspend fun vvoLoginUseCase(initialCredential: VVoCredential) {
+        val credentialState = MutableStateFlow(initialCredential)
+        val service =
+            VVOService(
+                proxy = context.proxy,
+                credentialFlow = credentialState,
+                replaceCredential = credentialState::compareAndSet,
+            )
+        val config = service.config()
+        val uid = config.data?.uid
+        requireNotNull(uid) { "uid is null" }
+        val st = config.data.st
+        requireNotNull(st) { "st is null" }
+        val profile = service.profileInfo(uid, st)
+        requireNotNull(profile.data) { "profile is null" }
+        val accountKey =
+            MicroBlogKey(
+                id = uid,
+                host = vvoHost,
+            )
+        context.requireReloginAccount(accountKey)
+        accountService.addAccount(
+            UiAccount(
+                accountKey = accountKey,
+                platformId = VVO_PLATFORM_ID,
+            ),
+            credential =
+                credentialState.value,
+        )
+    }
+
+    private fun state(
+        loading: Boolean = false,
+        error: String? = null,
+    ): LoginFlowState =
+        LoginFlowState(
+            actions =
+                listOf(
+                    LoginAction(
+                        id = LOGIN_ACTION,
+                        label = UiStrings.Login,
+                        enabled = !loading,
+                    ),
+                ),
+            loading = loading,
+            error = error,
+        )
+}
+
+private fun VVoStoredCookie.toLoginCookieValue(nowEpochMillis: Long): LoginCookieValue? {
+    if (expiresAtEpochMillis != null && expiresAtEpochMillis <= nowEpochMillis) return null
+    val host = domain.removePrefix(".")
+    val cookiePath = path.ifBlank { "/" }
+    val sourceUrl = "https://$host$cookiePath"
+    return LoginCookieValue(
+        sourceUrl = sourceUrl,
+        name = name,
+        value = value,
+        attributes =
+            LoginCookieAttributes(
+                domain = if (hostOnly) null else domain,
+                hostOnly = hostOnly,
+                path = cookiePath,
+                expiresAt = expiresAtEpochMillis,
+                session = expiresAtEpochMillis == null,
+                secure = secure,
+                httpOnly = httpOnly,
+            ),
+    )
+}

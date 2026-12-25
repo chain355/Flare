@@ -1,0 +1,1379 @@
+@file:Suppress("DEPRECATION")
+
+package dev.dimension.flare.ui.screen.settings
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.verticalScroll
+import dev.dimension.flare.ui.component.CouiAlertDialog as AlertDialog
+import androidx.compose.material3.Button
+import dev.dimension.flare.ui.component.FlareCheckbox as Checkbox
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedSecureTextField
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SegmentedListItem
+import com.itos.coui.switch.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import com.itos.coui.menu.couiMenuAnchor
+import com.itos.coui.menu.rememberCouiMenuAnchor
+import compose.icons.FontAwesomeIcons
+import compose.icons.fontawesomeicons.Solid
+import compose.icons.fontawesomeicons.solid.Language
+import dev.dimension.flare.R
+import dev.dimension.flare.data.datastore.model.AgentOpenAIApi
+import dev.dimension.flare.ui.component.BackButton
+import dev.dimension.flare.ui.component.FlareDropdownMenu
+import dev.dimension.flare.ui.component.FlareLargeFlexibleTopAppBar
+import dev.dimension.flare.ui.component.FlareScaffold
+import dev.dimension.flare.ui.component.RichText
+import dev.dimension.flare.ui.component.resolveText
+import dev.dimension.flare.ui.component.status.ListEmptyView
+import dev.dimension.flare.ui.model.UiState
+import dev.dimension.flare.ui.model.takeSuccess
+import dev.dimension.flare.ui.model.onError
+import dev.dimension.flare.ui.model.onLoading
+import dev.dimension.flare.ui.model.onSuccess
+import dev.dimension.flare.ui.presenter.invoke
+import dev.dimension.flare.ui.presenter.settings.AiConfigPresenter
+import dev.dimension.flare.ui.presenter.settings.AiReasoningEffortOption
+import dev.dimension.flare.ui.presenter.settings.AiTranslationTestPresenter
+import dev.dimension.flare.ui.presenter.settings.AiTypeOption
+import dev.dimension.flare.ui.presenter.settings.TranslateProviderOption
+import dev.dimension.flare.ui.theme.first
+import dev.dimension.flare.ui.theme.item
+import dev.dimension.flare.ui.theme.last
+import dev.dimension.flare.ui.theme.screenHorizontalPadding
+import dev.dimension.flare.ui.theme.segmentedShapes2
+import dev.dimension.flare.ui.theme.single
+import kotlinx.collections.immutable.ImmutableList
+import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.toImmutableList
+import kotlinx.collections.immutable.toPersistentMap
+import moe.tlaster.precompose.molecule.producePresenter
+import java.util.Locale
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun AiConfigScreen(onBack: () -> Unit) {
+    val topAppBarScrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    val baseState by producePresenter("ai_config_basic") { presenter() }
+    val agentState by producePresenter("ai_config_agent") { presenter(agentConfig = true) }
+    val states = listOf(baseState, agentState)
+    FlareScaffold(
+        topBar = {
+            FlareLargeFlexibleTopAppBar(
+                title = {
+                    Text(text = stringResource(id = R.string.settings_ai_config_title))
+                },
+                navigationIcon = {
+                    BackButton(onBack = onBack)
+                },
+                scrollBehavior = topAppBarScrollBehavior,
+            )
+        },
+        modifier =
+            Modifier
+                .nestedScroll(topAppBarScrollBehavior.nestedScrollConnection),
+    ) {
+        Column(
+            modifier =
+                Modifier
+                    .verticalScroll(rememberScrollState())
+                    .padding(it)
+                    .padding(horizontal = screenHorizontalPadding)
+                    .padding(bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
+        ) {
+            states.forEach { state ->
+                val serverTitle = stringResource(id = R.string.settings_ai_config_server)
+                val serverHint = stringResource(id = R.string.settings_ai_config_server_hint)
+                val serverRequirementHint =
+                    stringResource(
+                        if (state.isAgentConfig) {
+                            R.string.settings_ai_config_agent_server_url_requirement
+                        } else {
+                            R.string.settings_ai_config_server_url_requirement
+                        },
+                    )
+                val apiKeyTitle = stringResource(id = R.string.settings_ai_config_api_key)
+                val apiKeyHint = stringResource(id = R.string.settings_ai_config_api_key_hint)
+                val contextWindowTitle = stringResource(id = R.string.settings_ai_config_context_window)
+                val contextWindowHint = stringResource(id = R.string.settings_ai_config_context_window_hint)
+                val extraBodyTitle = stringResource(id = R.string.settings_ai_config_extra_body)
+                val extraBodyHint = """{"thinking": {"type": "enabled"}}"""
+                val modelTitle = stringResource(id = R.string.settings_ai_config_model)
+                val modelPlaceholder = stringResource(id = R.string.settings_ai_config_model_select)
+                val tldrPromptTitle = stringResource(id = R.string.settings_ai_config_tldr_prompt)
+                val shouldShowManualModelInput =
+                    when (val openAIModels = state.openAIModels) {
+                        is UiState.Error -> true
+                        is UiState.Success -> openAIModels.data.isEmpty()
+                        is UiState.Loading -> false
+                    }
+                Text(
+                    stringResource(
+                        if (state.isAgentConfig) R.string.settings_ai_config_agent_title else R.string.settings_ai_config_basic_title,
+                    ),
+                    modifier = Modifier.padding(vertical = 12.dp),
+                    style = MaterialTheme.typography.titleMedium,
+                )
+                if (state.isAgentConfig) {
+                    SegmentedListItem(
+                        colors = settingsRowColors(),
+                        onClick = {
+                            state.setAIAgent(!state.aiAgent)
+                        },
+                        shapes = ListItemDefaults.first(),
+                        content = {
+                            Text(
+                                text = stringResource(id = R.string.settings_ai_config_enable_agent),
+                            )
+                        },
+                        supportingContent = {
+                            Text(
+                                text = stringResource(id = R.string.settings_ai_config_agent_description),
+                            )
+                        },
+                        trailingContent = {
+                            Switch(
+                                checked = state.aiAgent,
+                                onCheckedChange = {
+                                    state.setAIAgent(it)
+                                },
+                            )
+                        },
+                    )
+                    SegmentedListItem(
+                        colors = settingsRowColors(),
+                        onClick = { state.setUseSharedConfig(!state.useSharedConfig) },
+                        shapes = ListItemDefaults.item(),
+                        content = { Text(stringResource(R.string.settings_ai_config_use_shared)) },
+                        supportingContent = { Text(stringResource(R.string.settings_ai_config_use_shared_description)) },
+                        trailingContent = {
+                            Switch(checked = state.useSharedConfig, onCheckedChange = state::setUseSharedConfig)
+                        },
+                    )
+                    // 与「设置-主题-头像形状」同款：行尾「已选值 + 箭头」，弹出 COUI 单选列表菜单。
+                    SingleChoiceSettingsItem(
+                        headline = { Text(stringResource(R.string.settings_ai_config_agent_api)) },
+                        supporting = { },
+                        items =
+                            state.supportedAgentOpenAIApis
+                                .associateWith { agentOpenAIApiLabel(it) }
+                                .toPersistentMap(),
+                        selected = state.agentOpenAIApi,
+                        onSelected = state::setAgentOpenAIApi,
+                        shapes = ListItemDefaults.last(),
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+                }
+                if (!state.isAgentConfig || !state.useSharedConfig) {
+                    SingleChoiceSettingsItem(
+                        headline = { Text(text = stringResource(id = R.string.settings_ai_config_type)) },
+                        supporting = {
+                            Text(
+                                text = stringResource(id = R.string.settings_ai_config_type_description),
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        },
+                        items =
+                            state.supportedTypes
+                                .associateWith { type ->
+                                    stringResource(
+                                        id =
+                                            when (type) {
+                                                AiTypeOption.OnDevice -> R.string.settings_ai_config_type_on_device
+                                                AiTypeOption.OpenAI -> R.string.settings_ai_config_type_openai
+                                            },
+                                    )
+                                }.toPersistentMap(),
+                        selected = state.aiType,
+                        onSelected = state::selectType,
+                        shapes =
+                            if (state.aiType == AiTypeOption.OpenAI) {
+                                ListItemDefaults.first()
+                            } else {
+                                ListItemDefaults.single()
+                            },
+                    )
+                    AnimatedVisibility(visible = state.aiType == AiTypeOption.OpenAI) {
+                        AiConfigTextSetting(
+                            title = serverTitle,
+                            value = state.openAIServerUrl,
+                            shapes = ListItemDefaults.item(),
+                            placeholder = serverHint,
+                            suggestions = state.serverSuggestions,
+                            hint = serverRequirementHint,
+                            onConfirm = state::setOpenAIServerUrl,
+                        )
+                    }
+                    AnimatedVisibility(visible = state.aiType == AiTypeOption.OpenAI) {
+                        AiConfigTextSetting(
+                            title = apiKeyTitle,
+                            value = state.openAIApiKey,
+                            shapes = ListItemDefaults.item(),
+                            placeholder = apiKeyHint,
+                            onConfirm = state::setOpenAIApiKey,
+                        )
+                    }
+                    AnimatedVisibility(visible = state.aiType == AiTypeOption.OpenAI) {
+                        AiConfigHeadersSetting(state.openAIHeaders, ListItemDefaults.item()) { state.setOpenAIHeaders(it) }
+                    }
+                    AnimatedVisibility(visible = state.aiType == AiTypeOption.OpenAI) {
+                        SingleChoiceSettingsItem(
+                            headline = { Text(text = stringResource(id = R.string.settings_ai_config_reasoning_effort)) },
+                            supporting = {
+                                Text(
+                                    text = stringResource(id = R.string.settings_ai_config_reasoning_effort_description),
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
+                            },
+                            items =
+                                state.supportedOpenAIReasoningEfforts
+                                    .associateWith { openAIReasoningEffortLabel(it) }
+                                    .toPersistentMap(),
+                            selected = state.openAIReasoningEffort,
+                            onSelected = { state.setOpenAIReasoningEffort(value = it) },
+                            shapes = ListItemDefaults.item(),
+                        )
+                    }
+                    AnimatedVisibility(visible = state.aiType == AiTypeOption.OpenAI) {
+                        SegmentedListItem(
+                            colors = settingsRowColors(),
+                            checked = state.textEditDialog?.field == AiConfigEditField.ContextWindow,
+                            onCheckedChange = { checked ->
+                                if (checked) {
+                                    state.setTextEditDialog(
+                                        TextEditDialogState(
+                                            field = AiConfigEditField.ContextWindow,
+                                            title = contextWindowTitle,
+                                            placeholder = contextWindowHint,
+                                            value = state.openAIContextWindow,
+                                            hint = contextWindowHint,
+                                            isValid = state::isValidOpenAIContextWindow,
+                                            onConfirm = { newValue ->
+                                                state.setOpenAIContextWindow(newValue)
+                                            },
+                                        ),
+                                    )
+                                } else if (state.textEditDialog?.field == AiConfigEditField.ContextWindow) {
+                                    state.setTextEditDialog(null)
+                                }
+                            },
+                            shapes = ListItemDefaults.item(),
+                            content = {
+                                Text(text = contextWindowTitle)
+                            },
+                            supportingContent =
+                                if (state.openAIContextWindow.isBlank()) {
+                                    null
+                                } else {
+                                    {
+                                        Text(
+                                            text = state.openAIContextWindow,
+                                            style = MaterialTheme.typography.bodySmall,
+                                        )
+                                    }
+                                },
+                        )
+                    }
+                    AnimatedVisibility(visible = state.aiType == AiTypeOption.OpenAI) {
+                        SegmentedListItem(
+                            colors = settingsRowColors(),
+                            checked = state.textEditDialog?.field == AiConfigEditField.ExtraBody,
+                            onCheckedChange = { checked ->
+                                if (checked) {
+                                    state.setTextEditDialog(
+                                        TextEditDialogState(
+                                            field = AiConfigEditField.ExtraBody,
+                                            title = extraBodyTitle,
+                                            placeholder = extraBodyHint,
+                                            value = state.openAIExtraBody,
+                                            onConfirm = { newValue ->
+                                                state.setOpenAIExtraBody(newValue)
+                                            },
+                                        ),
+                                    )
+                                } else if (state.textEditDialog?.field == AiConfigEditField.ExtraBody) {
+                                    state.setTextEditDialog(null)
+                                }
+                            },
+                            shapes = ListItemDefaults.item(),
+                            content = {
+                                Text(text = extraBodyTitle)
+                            },
+                            supportingContent =
+                                if (state.openAIExtraBody.isBlank()) {
+                                    null
+                                } else {
+                                    {
+                                        Text(
+                                            text = state.openAIExtraBody,
+                                            style = MaterialTheme.typography.bodySmall,
+                                        )
+                                    }
+                                },
+                        )
+                    }
+                    AnimatedVisibility(visible = state.aiType == AiTypeOption.OpenAI && !shouldShowManualModelInput) {
+                        run {
+                            val models = state.openAIModels.takeSuccess().orEmpty()
+                            val loading = state.openAIModels is UiState.Loading
+                            val selectable = models.isNotEmpty()
+                            // 行尾展示：已选模型 > 加载中 > 请选择 > 无可用模型。
+                            val selectedLabel =
+                                state.openAIModel.ifBlank {
+                                    when {
+                                        loading -> stringResource(id = R.string.settings_ai_config_model_loading)
+                                        models.isEmpty() -> stringResource(id = R.string.settings_ai_config_model_no_models)
+                                        else -> stringResource(id = R.string.settings_ai_config_model_select)
+                                    }
+                                }
+                            SingleChoiceSettingsItem(
+                                headline = { Text(text = stringResource(id = R.string.settings_ai_config_model)) },
+                                supporting = {
+                                    Text(
+                                        text = stringResource(id = R.string.settings_ai_config_model_description),
+                                        style = MaterialTheme.typography.bodySmall,
+                                    )
+                                },
+                                items =
+                                    models
+                                        .let { current ->
+                                            // 手动输入的模型不在列表里时补进去，保证行尾能显示已选值。
+                                            if (state.openAIModel.isNotBlank() && state.openAIModel !in current) {
+                                                listOf(state.openAIModel) + current
+                                            } else {
+                                                current
+                                            }
+                                        }
+                                        .associateWith { it }
+                                        .toPersistentMap(),
+                                selected = state.openAIModel,
+                                onSelected = state::setOpenAIModel,
+                                shapes = ListItemDefaults.last(),
+                                selectedLabel = selectedLabel,
+                                enabled = selectable,
+                            )
+                        }
+                    }
+                    AnimatedVisibility(visible = state.aiType == AiTypeOption.OpenAI && shouldShowManualModelInput) {
+                        AiConfigTextSetting(
+                            title = modelTitle,
+                            value = state.openAIModel,
+                            shapes = ListItemDefaults.last(),
+                            placeholder = modelPlaceholder,
+                            onConfirm = state::setOpenAIModel,
+                        )
+                    }
+                }
+                if (!state.isAgentConfig) {
+                    Spacer(modifier = Modifier.height(12.dp))
+                    SegmentedListItem(
+                        colors = settingsRowColors(),
+                        onClick = {
+                            state.setAITldr(!state.aiTldr)
+                        },
+                        shapes =
+                            if (state.aiTldr) {
+                                ListItemDefaults.first()
+                            } else {
+                                ListItemDefaults.single()
+                            },
+                        content = {
+                            Text(
+                                text = stringResource(id = R.string.settings_ai_config_enable_tldr),
+                            )
+                        },
+                        supportingContent = {
+                            Text(
+                                text = stringResource(id = R.string.settings_ai_config_tldr_description),
+                            )
+                        },
+                        trailingContent = {
+                            Switch(
+                                checked = state.aiTldr,
+                                onCheckedChange = {
+                                    state.setAITldr(it)
+                                },
+                            )
+                        },
+                    )
+                    AnimatedVisibility(visible = state.aiTldr) {
+                        SegmentedListItem(
+                            colors = settingsRowColors(),
+                            checked = state.textEditDialog?.field == AiConfigEditField.TldrPrompt,
+                            onCheckedChange = { checked ->
+                                if (checked) {
+                                    state.setTextEditDialog(
+                                        TextEditDialogState(
+                                            field = AiConfigEditField.TldrPrompt,
+                                            title = tldrPromptTitle,
+                                            placeholder = "",
+                                            value = state.tldrPrompt,
+                                            onConfirm = { newValue ->
+                                                state.setTldrPrompt(newValue)
+                                            },
+                                        ),
+                                    )
+                                } else if (state.textEditDialog?.field == AiConfigEditField.TldrPrompt) {
+                                    state.setTextEditDialog(null)
+                                }
+                            },
+                            shapes = ListItemDefaults.last(),
+                            content = {
+                                Text(text = tldrPromptTitle)
+                            },
+                            supportingContent = {
+                                Text(
+                                    text =
+                                        state.tldrPrompt.ifBlank {
+                                            stringResource(id = R.string.settings_ai_config_value_empty_placeholder)
+                                        },
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
+                            },
+                        )
+                    }
+                }
+            }
+        }
+    }
+    states.forEach { state ->
+        state.textEditDialog?.let { dialog ->
+            TextEditDialog(
+                isValid = dialog.isValid,
+                title = dialog.title,
+                placeholder = dialog.placeholder,
+                value = dialog.value,
+                suggestions = dialog.suggestions,
+                hint = dialog.hint,
+                onDismiss = {
+                    state.setTextEditDialog(null)
+                },
+                onConfirm = { newValue ->
+                    dialog.onConfirm(newValue)
+                    state.setTextEditDialog(null)
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun presenter(agentConfig: Boolean = false) =
+    run {
+        val businessState = remember(agentConfig) { AiConfigPresenter(agentConfig) }.invoke()
+        var showTypeDropdown by remember { mutableStateOf(false) }
+        var showModelDropdown by remember { mutableStateOf(false) }
+        var showReasoningEffortDropdown by remember { mutableStateOf(false) }
+        var textEditDialog by remember { mutableStateOf<TextEditDialogState?>(null) }
+
+        object : AiConfigPresenter.State by businessState {
+            val showTypeDropdown = showTypeDropdown
+            val showModelDropdown = showModelDropdown
+            val showReasoningEffortDropdown = showReasoningEffortDropdown
+            val textEditDialog = textEditDialog
+
+            fun setShowTypeDropdown(value: Boolean) {
+                showTypeDropdown = value
+            }
+
+            fun setShowModelDropdown(value: Boolean) {
+                showModelDropdown = value
+            }
+
+            fun setShowReasoningEffortDropdown(value: Boolean) {
+                showReasoningEffortDropdown = value
+            }
+
+            fun setTextEditDialog(value: TextEditDialogState?) {
+                textEditDialog = value
+            }
+        }
+    }
+
+@Composable
+private fun agentOpenAIApiLabel(api: AgentOpenAIApi): String =
+    when (api) {
+        AgentOpenAIApi.Auto -> stringResource(R.string.settings_ai_config_agent_api_auto)
+        AgentOpenAIApi.Responses -> "Responses"
+        AgentOpenAIApi.ChatCompletions -> "Chat Completions"
+    }
+
+@Composable
+private fun openAIReasoningEffortLabel(option: AiReasoningEffortOption): String =
+    when (option) {
+        AiReasoningEffortOption.Default -> stringResource(id = R.string.settings_ai_config_reasoning_effort_default)
+        AiReasoningEffortOption.None -> stringResource(id = R.string.settings_ai_config_reasoning_effort_none)
+        AiReasoningEffortOption.Minimal -> stringResource(id = R.string.settings_ai_config_reasoning_effort_minimal)
+        AiReasoningEffortOption.Low -> stringResource(id = R.string.settings_ai_config_reasoning_effort_low)
+        AiReasoningEffortOption.Medium -> stringResource(id = R.string.settings_ai_config_reasoning_effort_medium)
+        AiReasoningEffortOption.High -> stringResource(id = R.string.settings_ai_config_reasoning_effort_high)
+        AiReasoningEffortOption.XHigh -> stringResource(id = R.string.settings_ai_config_reasoning_effort_xhigh)
+        AiReasoningEffortOption.Max -> stringResource(id = R.string.settings_ai_config_reasoning_effort_max)
+    }
+
+private data class TextEditDialogState(
+    val field: AiConfigEditField,
+    val isValid: (String) -> Boolean = { true },
+    val title: String,
+    val placeholder: String,
+    val value: String,
+    val suggestions: ImmutableList<String> = persistentListOf(),
+    val hint: String = "",
+    val onConfirm: (String) -> Unit,
+)
+
+private enum class AiConfigEditField {
+    ContextWindow,
+    ExtraBody,
+    TldrPrompt,
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun TextEditDialog(
+    title: String,
+    placeholder: String,
+    value: String,
+    suggestions: ImmutableList<String>,
+    hint: String,
+    onDismiss: () -> Unit,
+    onConfirm: (String) -> Unit,
+    secret: Boolean = false,
+    singleLine: Boolean = false,
+    isValid: (String) -> Boolean = { true },
+) {
+    val secretState = remember(value) { TextFieldState(initialText = value) }
+    var text by remember(value) { mutableStateOf(value) }
+    val currentText = if (suggestions.isEmpty() && secret) secretState.text.toString() else text
+    var showSuggestions by remember(value) { mutableStateOf(false) }
+    val filteredSuggestions =
+        remember(text, suggestions) {
+            suggestions.filter { item ->
+                text.isBlank() || item.contains(text, ignoreCase = true)
+            }
+        }
+    if (singleLine && suggestions.isEmpty() && !secret) {
+        dev.dimension.flare.ui.component.CouiInputDialog(
+            title = title,
+            value = text,
+            onValueChange = { text = it },
+            onDismiss = onDismiss,
+            onConfirm = { onConfirm(text) },
+            message = hint.takeIf { it.isNotBlank() },
+            placeholder = placeholder,
+            confirmEnabled = isValid(text),
+        )
+        return
+    }
+    dev.dimension.flare.ui.component.CouiContentDialog(
+        onDismissRequest = onDismiss,
+        title = title,
+        confirmText = stringResource(id = android.R.string.ok),
+        confirmEnabled = isValid(currentText),
+        onConfirm = { onConfirm(currentText) },
+        dismissText = stringResource(id = android.R.string.cancel),
+        onDismiss = onDismiss,
+        content = {
+            Column {
+                if (suggestions.isEmpty()) {
+                    if (secret) {
+                        dev.dimension.flare.ui.component.CouiInputField(
+                            value = secretState.text.toString(),
+                            onValueChange = { next ->
+                                secretState.edit {
+                                    replace(0, length, next)
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                            autoFocus = true,
+                            visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                            showPasswordToggle = true,
+                            placeholder = {
+                                if (placeholder.isNotBlank()) {
+                                    Text(text = placeholder)
+                                }
+                            },
+                        )
+                    } else {
+                        dev.dimension.flare.ui.component.CouiInputField(
+                            value = text,
+                            onValueChange = {
+                                text = it
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = singleLine,
+                            autoFocus = true,
+                            placeholder = {
+                                if (placeholder.isNotBlank()) {
+                                    Text(text = placeholder)
+                                }
+                            },
+                        )
+                    }
+                } else {
+                    // 输入建议弹层改为 COUI 原厂菜单（图三样式），锚定输入框弹出。
+                    val suggestAnchor = com.itos.coui.menu.rememberCouiMenuAnchor()
+                    dev.dimension.flare.ui.component.CouiInputField(
+                        value = text,
+                        onValueChange = {
+                            text = it
+                            showSuggestions = true
+                        },
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .couiMenuAnchor(suggestAnchor),
+                        singleLine = singleLine,
+                        autoFocus = true,
+                        placeholder = {
+                            if (placeholder.isNotBlank()) {
+                                Text(text = placeholder)
+                            }
+                        },
+                    )
+                    dev.dimension.flare.ui.component.CouiDropdownMenu(
+                        expanded = showSuggestions && filteredSuggestions.isNotEmpty(),
+                        onDismissRequest = { showSuggestions = false },
+                        anchor = suggestAnchor,
+                        items =
+                            filteredSuggestions.map { item ->
+                                dev.dimension.flare.ui.component.CouiDropdownItem(
+                                    value = item,
+                                    label = item,
+                                )
+                            },
+                        onItemClick = { item ->
+                            text = item
+                            showSuggestions = false
+                        },
+                    )
+                }
+                if (hint.isNotBlank()) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = hint,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        },
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+internal fun TranslationConfigScreen(onBack: () -> Unit) {
+    val topAppBarScrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    val state by producePresenter { translationPresenter() }
+    FlareScaffold(
+        topBar = {
+            FlareLargeFlexibleTopAppBar(
+                title = {
+                    Text(text = stringResource(id = R.string.settings_translation_title))
+                },
+                navigationIcon = {
+                    BackButton(onBack = onBack)
+                },
+                scrollBehavior = topAppBarScrollBehavior,
+            )
+        },
+        modifier =
+            Modifier
+                .nestedScroll(topAppBarScrollBehavior.nestedScrollConnection),
+    ) {
+        Column(
+            modifier =
+                Modifier
+                    .verticalScroll(rememberScrollState())
+                    .padding(it)
+                    .padding(horizontal = screenHorizontalPadding)
+                    .padding(bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
+        ) {
+            val translatePromptTitle = stringResource(id = R.string.settings_ai_config_translate_prompt)
+            val deepLApiKeyTitle = stringResource(id = R.string.settings_ai_config_translate_provider_deepl_api_key)
+            val googleCloudApiKeyTitle = stringResource(id = R.string.settings_ai_config_translate_provider_google_cloud_api_key)
+            val libreTranslateBaseUrlTitle = stringResource(id = R.string.settings_ai_config_translate_provider_libretranslate_base_url)
+            val libreTranslateApiKeyTitle = stringResource(id = R.string.settings_ai_config_translate_provider_libretranslate_api_key)
+            val excludedLanguagesTitle = stringResource(id = R.string.settings_translation_auto_excluded_languages)
+            val emptyPlaceholder = stringResource(id = R.string.settings_ai_config_value_empty_placeholder)
+            val hasProviderSettings =
+                state.translateProvider != TranslateProviderOption.GoogleWeb &&
+                    state.translateProvider != TranslateProviderOption.IndexTranslate
+            // 与「设置-主题-头像形状」同款：行尾「已选值 + 箭头」+ COUI 单选列表菜单。
+            run {
+                val pluginProviders = state.pluginTranslateProviders
+                val selectedPluginName =
+                    pluginProviders.firstOrNull { it.pluginId == state.selectedTranslationPluginId }?.name?.resolveText()
+                val options =
+                    buildList {
+                        state.supportedTranslateProviders.forEach { provider ->
+                            add(provider.toString() to translateProviderOptionLabel(provider))
+                        }
+                        pluginProviders.forEach { plugin ->
+                            add("plugin:${plugin.pluginId}" to plugin.name.resolveText())
+                        }
+                    }
+                val selectedKey =
+                    pluginProviders
+                        .firstOrNull { it.pluginId == state.selectedTranslationPluginId }
+                        ?.let { "plugin:${it.pluginId}" }
+                        ?: state.translateProvider.toString()
+                SingleChoiceSettingsItem(
+                    headline = { Text(text = stringResource(id = R.string.settings_ai_config_translate_provider)) },
+                    supporting = {
+                        Text(
+                            text = stringResource(id = R.string.settings_ai_config_translate_provider_description),
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    },
+                    items = options.toMap().let { it }.toPersistentMap(),
+                    selected = selectedKey,
+                    onSelected = { key ->
+                        if (key.startsWith("plugin:")) {
+                            state.selectTranslationPlugin(key.removePrefix("plugin:"))
+                        } else {
+                            state.supportedTranslateProviders
+                                .firstOrNull { it.toString() == key }
+                                ?.let(state::selectTranslateProvider)
+                        }
+                    },
+                    shapes = ListItemDefaults.first(),
+                    selectedLabel = selectedPluginName,
+                )
+            }
+            SegmentedListItem(
+                colors = settingsRowColors(),
+                onClick = {
+                    state.setPreTranslate(!state.preTranslate)
+                },
+                shapes = ListItemDefaults.item(),
+                content = {
+                    Text(
+                        text = stringResource(id = R.string.settings_ai_config_enable_pre_translation),
+                    )
+                },
+                supportingContent = {
+                    Text(
+                        text = stringResource(id = R.string.settings_ai_config_pre_translation_description),
+                    )
+                },
+                trailingContent = {
+                    Switch(
+                        checked = state.preTranslate,
+                        onCheckedChange = {
+                            state.setPreTranslate(it)
+                        },
+                    )
+                },
+            )
+            SegmentedListItem(
+                colors = settingsRowColors(),
+                onClick = {
+                    state.setShowOriginalWithTranslation(!state.showOriginalWithTranslation)
+                },
+                shapes =
+                    if (state.preTranslate || hasProviderSettings) {
+                        ListItemDefaults.item()
+                    } else {
+                        ListItemDefaults.last()
+                    },
+                content = {
+                    Text(text = stringResource(id = R.string.settings_translation_show_original_with_translation))
+                },
+                supportingContent = {
+                    Text(text = stringResource(id = R.string.settings_translation_show_original_with_translation_description))
+                },
+                trailingContent = {
+                    Switch(
+                        checked = state.showOriginalWithTranslation,
+                        onCheckedChange = state::setShowOriginalWithTranslation,
+                    )
+                },
+            )
+            AnimatedVisibility(state.preTranslate) {
+                Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
+                    SegmentedListItem(
+                        colors = settingsRowColors(),
+                        onClick = {
+                            state.setPreferPlatformTranslation(!state.preferPlatformTranslation)
+                        },
+                        shapes = ListItemDefaults.item(),
+                        content = {
+                            Text(text = stringResource(id = R.string.settings_translation_prefer_platform))
+                        },
+                        supportingContent = {
+                            Text(text = stringResource(id = R.string.settings_translation_prefer_platform_description))
+                        },
+                        trailingContent = {
+                            Switch(
+                                checked = state.preferPlatformTranslation,
+                                onCheckedChange = state::setPreferPlatformTranslation,
+                            )
+                        },
+                    )
+                    SegmentedListItem(
+                        colors = settingsRowColors(),
+                        checked = state.showExcludedLanguagesDialog,
+                        onCheckedChange = { checked ->
+                            state.setShowExcludedLanguagesDialog(checked)
+                        },
+                        shapes =
+                            if (hasProviderSettings) {
+                                ListItemDefaults.item()
+                            } else {
+                                ListItemDefaults.last()
+                            },
+                        content = {
+                            Text(text = excludedLanguagesTitle)
+                        },
+                        supportingContent = {
+                            Text(
+                                text =
+                                    state.autoTranslateExcludedLanguages
+                                        .takeIf { it.isNotEmpty() }
+                                        ?.joinToString()
+                                        ?: emptyPlaceholder,
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        },
+                    )
+                }
+            }
+            AnimatedVisibility(
+                visible = hasProviderSettings,
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
+                    when (state.translateProvider) {
+                        TranslateProviderOption.AI -> {
+                            Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
+                                SegmentedListItem(
+                                    colors = settingsRowColors(),
+                                    checked = state.textEditDialog?.field == TranslationEditField.TranslatePrompt,
+                                    onCheckedChange = { checked ->
+                                        if (checked) {
+                                            state.setTextEditDialog(
+                                                TranslationTextEditDialogState(
+                                                    field = TranslationEditField.TranslatePrompt,
+                                                    title = translatePromptTitle,
+                                                    placeholder = "",
+                                                    value = state.translatePrompt,
+                                                    onConfirm = { newValue ->
+                                                        state.setTranslatePrompt(newValue)
+                                                    },
+                                                ),
+                                            )
+                                        } else if (state.textEditDialog?.field == TranslationEditField.TranslatePrompt) {
+                                            state.setTextEditDialog(null)
+                                        }
+                                    },
+                                    shapes = ListItemDefaults.item(),
+                                    content = {
+                                        Text(text = translatePromptTitle)
+                                    },
+                                    supportingContent = {
+                                        Text(
+                                            text = state.translatePrompt.ifBlank { emptyPlaceholder },
+                                            style = MaterialTheme.typography.bodySmall,
+                                        )
+                                    },
+                                )
+                                SegmentedListItem(
+                                    colors = settingsRowColors(),
+                                    onClick = {},
+                                    shapes = ListItemDefaults.last(),
+                                    content = {
+                                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            Text(text = stringResource(id = R.string.settings_translation_ai_test_title))
+                                            Text(
+                                                text = stringResource(id = R.string.settings_translation_ai_test_description),
+                                                style = MaterialTheme.typography.bodySmall,
+                                            )
+                                            Text(
+                                                text = stringResource(id = R.string.settings_translation_ai_test_original),
+                                                style = MaterialTheme.typography.labelMedium,
+                                            )
+                                            RichText(text = state.aiTranslationTestState.sampleText)
+                                            Button(
+                                                onClick = {
+                                                    state.aiTranslationTestState.runTest()
+                                                },
+                                            ) {
+                                                Text(text = stringResource(id = R.string.settings_translation_ai_test_action))
+                                            }
+                                            if (state.aiTranslationTestState.isLoading) {
+                                                Text(
+                                                    text = stringResource(id = R.string.settings_ai_config_model_loading),
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                )
+                                            }
+                                            state.aiTranslationTestState.errorMessage?.let { message ->
+                                                Text(
+                                                    text = message,
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.error,
+                                                )
+                                            }
+                                            state.aiTranslationTestState.translatedText?.let { translated ->
+                                                Text(
+                                                    text = stringResource(id = R.string.settings_translation_ai_test_result),
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                )
+                                                RichText(text = translated)
+                                            }
+                                        }
+                                    },
+                                )
+                            }
+                        }
+
+                        TranslateProviderOption.DeepL -> {
+                            SegmentedListItem(
+                                colors = settingsRowColors(),
+                                checked = state.textEditDialog?.field == TranslationEditField.DeepLApiKey,
+                                onCheckedChange = { checked ->
+                                    if (checked) {
+                                        state.setTextEditDialog(
+                                            TranslationTextEditDialogState(
+                                                field = TranslationEditField.DeepLApiKey,
+                                                title = deepLApiKeyTitle,
+                                                placeholder = "",
+                                                value = state.deepLApiKey,
+                                                onConfirm = { newValue ->
+                                                    state.setDeepLApiKey(newValue)
+                                                },
+                                            ),
+                                        )
+                                    } else if (state.textEditDialog?.field == TranslationEditField.DeepLApiKey) {
+                                        state.setTextEditDialog(null)
+                                    }
+                                },
+                                shapes = ListItemDefaults.item(),
+                                content = {
+                                    Text(text = deepLApiKeyTitle)
+                                },
+                                supportingContent = {
+                                    Text(
+                                        text = state.deepLApiKey.ifBlank { emptyPlaceholder },
+                                        style = MaterialTheme.typography.bodySmall,
+                                    )
+                                },
+                            )
+                            SegmentedListItem(
+                                colors = settingsRowColors(),
+                                onClick = {
+                                    state.setDeepLUsePro(!state.deepLUsePro)
+                                },
+                                shapes = ListItemDefaults.last(),
+                                content = {
+                                    Text(text = stringResource(id = R.string.settings_ai_config_translate_provider_deepl_use_pro))
+                                },
+                                supportingContent = {
+                                    Text(
+                                        text =
+                                            stringResource(
+                                                id = R.string.settings_ai_config_translate_provider_deepl_use_pro_description,
+                                            ),
+                                        style = MaterialTheme.typography.bodySmall,
+                                    )
+                                },
+                                trailingContent = {
+                                    Switch(
+                                        checked = state.deepLUsePro,
+                                        onCheckedChange = {
+                                            state.setDeepLUsePro(it)
+                                        },
+                                    )
+                                },
+                            )
+                        }
+
+                        TranslateProviderOption.GoogleCloud -> {
+                            SegmentedListItem(
+                                colors = settingsRowColors(),
+                                checked = state.textEditDialog?.field == TranslationEditField.GoogleCloudApiKey,
+                                onCheckedChange = { checked ->
+                                    if (checked) {
+                                        state.setTextEditDialog(
+                                            TranslationTextEditDialogState(
+                                                field = TranslationEditField.GoogleCloudApiKey,
+                                                title = googleCloudApiKeyTitle,
+                                                placeholder = "",
+                                                value = state.googleCloudApiKey,
+                                                onConfirm = { newValue ->
+                                                    state.setGoogleCloudApiKey(newValue)
+                                                },
+                                            ),
+                                        )
+                                    } else if (state.textEditDialog?.field == TranslationEditField.GoogleCloudApiKey) {
+                                        state.setTextEditDialog(null)
+                                    }
+                                },
+                                content = {
+                                    Text(text = googleCloudApiKeyTitle)
+                                },
+                                supportingContent = {
+                                    Text(
+                                        text = state.googleCloudApiKey.ifBlank { emptyPlaceholder },
+                                        style = MaterialTheme.typography.bodySmall,
+                                    )
+                                },
+                                shapes = ListItemDefaults.last(),
+                            )
+                        }
+
+                        TranslateProviderOption.LibreTranslate -> {
+                            SegmentedListItem(
+                                colors = settingsRowColors(),
+                                checked = state.textEditDialog?.field == TranslationEditField.LibreTranslateBaseUrl,
+                                onCheckedChange = { checked ->
+                                    if (checked) {
+                                        state.setTextEditDialog(
+                                            TranslationTextEditDialogState(
+                                                field = TranslationEditField.LibreTranslateBaseUrl,
+                                                title = libreTranslateBaseUrlTitle,
+                                                placeholder = "https://libretranslate.example.com",
+                                                value = state.libreTranslateBaseUrl,
+                                                onConfirm = { newValue ->
+                                                    state.setLibreTranslateBaseUrl(newValue)
+                                                },
+                                            ),
+                                        )
+                                    } else if (state.textEditDialog?.field == TranslationEditField.LibreTranslateBaseUrl) {
+                                        state.setTextEditDialog(null)
+                                    }
+                                },
+                                shapes = ListItemDefaults.item(),
+                                content = {
+                                    Text(text = libreTranslateBaseUrlTitle)
+                                },
+                                supportingContent = {
+                                    Text(
+                                        text = state.libreTranslateBaseUrl.ifBlank { emptyPlaceholder },
+                                        style = MaterialTheme.typography.bodySmall,
+                                    )
+                                },
+                            )
+                            SegmentedListItem(
+                                colors = settingsRowColors(),
+                                checked = state.textEditDialog?.field == TranslationEditField.LibreTranslateApiKey,
+                                onCheckedChange = { checked ->
+                                    if (checked) {
+                                        state.setTextEditDialog(
+                                            TranslationTextEditDialogState(
+                                                field = TranslationEditField.LibreTranslateApiKey,
+                                                title = libreTranslateApiKeyTitle,
+                                                placeholder = "",
+                                                value = state.libreTranslateApiKey,
+                                                onConfirm = { newValue ->
+                                                    state.setLibreTranslateApiKey(newValue)
+                                                },
+                                            ),
+                                        )
+                                    } else if (state.textEditDialog?.field == TranslationEditField.LibreTranslateApiKey) {
+                                        state.setTextEditDialog(null)
+                                    }
+                                },
+                                shapes = ListItemDefaults.last(),
+                                content = {
+                                    Text(text = libreTranslateApiKeyTitle)
+                                },
+                                supportingContent = {
+                                    Text(
+                                        text = state.libreTranslateApiKey.ifBlank { emptyPlaceholder },
+                                        style = MaterialTheme.typography.bodySmall,
+                                    )
+                                },
+                            )
+                        }
+
+                        TranslateProviderOption.GoogleWeb, TranslateProviderOption.Plugin, TranslateProviderOption.IndexTranslate -> {}
+                    }
+                }
+            }
+            ImageTranslationSettingsSection()
+        }
+    }
+    if (state.showExcludedLanguagesDialog) {
+        ExcludedLanguagesDialog(
+            title = stringResource(id = R.string.settings_translation_auto_excluded_languages),
+            options = remember(state.autoTranslateExcludedLanguages) { translationLanguageOptions(state.autoTranslateExcludedLanguages) },
+            selectedLanguages = state.autoTranslateExcludedLanguages,
+            onDismiss = {
+                state.setShowExcludedLanguagesDialog(false)
+            },
+            onConfirm = { selectedLanguages ->
+                state.setAutoTranslateExcludedLanguages(selectedLanguages)
+                state.setShowExcludedLanguagesDialog(false)
+            },
+        )
+    }
+    state.textEditDialog?.let { dialog ->
+        TextEditDialog(
+            title = dialog.title,
+            placeholder = dialog.placeholder,
+            value = dialog.value,
+            suggestions = dialog.suggestions,
+            hint = dialog.hint,
+            onDismiss = {
+                state.setTextEditDialog(null)
+            },
+            onConfirm = { newValue ->
+                dialog.onConfirm(newValue)
+                state.setTextEditDialog(null)
+            },
+        )
+    }
+}
+
+@Composable
+private fun translationPresenter() =
+    run {
+        val businessState = remember { AiConfigPresenter() }.invoke()
+        val aiTranslationTestState = remember { AiTranslationTestPresenter() }.invoke()
+        var showProviderDropdown by remember { mutableStateOf(false) }
+        var showExcludedLanguagesDialog by remember { mutableStateOf(false) }
+        var textEditDialog by remember { mutableStateOf<TranslationTextEditDialogState?>(null) }
+
+        object : AiConfigPresenter.State by businessState {
+            val aiTranslationTestState = aiTranslationTestState
+            val showProviderDropdown = showProviderDropdown
+            val showExcludedLanguagesDialog = showExcludedLanguagesDialog
+            val textEditDialog = textEditDialog
+
+            fun setShowProviderDropdown(value: Boolean) {
+                showProviderDropdown = value
+            }
+
+            fun setShowExcludedLanguagesDialog(value: Boolean) {
+                showExcludedLanguagesDialog = value
+            }
+
+            fun setTextEditDialog(value: TranslationTextEditDialogState?) {
+                textEditDialog = value
+            }
+        }
+    }
+
+private data class TranslationTextEditDialogState(
+    val field: TranslationEditField,
+    val title: String,
+    val placeholder: String,
+    val value: String,
+    val suggestions: ImmutableList<String> = persistentListOf(),
+    val hint: String = "",
+    val onConfirm: (String) -> Unit,
+)
+
+private enum class TranslationEditField {
+    TranslatePrompt,
+    DeepLApiKey,
+    GoogleCloudApiKey,
+    LibreTranslateBaseUrl,
+    LibreTranslateApiKey,
+}
+
+@Composable
+private fun translateProviderOptionLabel(provider: TranslateProviderOption): String =
+    when (provider) {
+        TranslateProviderOption.Plugin -> stringResource(R.string.settings_plugins_title)
+        TranslateProviderOption.AI -> stringResource(id = R.string.settings_ai_config_translate_provider_ai)
+        TranslateProviderOption.IndexTranslate -> stringResource(id = R.string.settings_ai_config_translate_provider_index_translate)
+        TranslateProviderOption.GoogleWeb -> stringResource(id = R.string.settings_ai_config_translate_provider_google_web)
+        TranslateProviderOption.DeepL -> stringResource(id = R.string.settings_ai_config_translate_provider_deepl)
+        TranslateProviderOption.GoogleCloud -> stringResource(id = R.string.settings_ai_config_translate_provider_google_cloud)
+        TranslateProviderOption.LibreTranslate -> stringResource(id = R.string.settings_ai_config_translate_provider_libretranslate)
+    }
+
+private data class LanguageOption(
+    val tag: String,
+    val label: String,
+)
+
+private fun translationLanguageOptions(selectedLanguages: ImmutableList<String>): ImmutableList<LanguageOption> {
+    val displayLocale = Locale.getDefault()
+    val baseOptions =
+        Locale
+            .getISOLanguages()
+            .map { code ->
+                @Suppress("DEPRECATION")
+                LanguageOption(tag = code, label = Locale(code).getDisplayLanguage(displayLocale))
+            }
+    val specialOptions =
+        listOf(
+            LanguageOption("zh-CN", Locale.forLanguageTag("zh-CN").getDisplayName(displayLocale)),
+            LanguageOption("zh-TW", Locale.forLanguageTag("zh-TW").getDisplayName(displayLocale)),
+        )
+    val customOptions =
+        selectedLanguages
+            .filterNot { selected ->
+                selected in specialOptions.map(LanguageOption::tag) || selected in baseOptions.map(LanguageOption::tag)
+            }.map { LanguageOption(tag = it, label = it) }
+    return (specialOptions + baseOptions + customOptions)
+        .distinctBy(LanguageOption::tag)
+        .sortedBy(LanguageOption::label)
+        .filter { it.label.isNotBlank() && it.label.isNotEmpty() }
+        .toImmutableList()
+}
+
+private fun excludedLanguageSummary(
+    selectedLanguages: ImmutableList<String>,
+    emptyPlaceholder: String,
+): String {
+    if (selectedLanguages.isEmpty()) {
+        return emptyPlaceholder
+    }
+    val labels = translationLanguageOptions(selectedLanguages).associate { it.tag to it.label }
+    return selectedLanguages.joinToString { tag -> labels[tag] ?: tag }
+}
+
+@Composable
+private fun ExcludedLanguagesDialog(
+    title: String,
+    options: ImmutableList<LanguageOption>,
+    selectedLanguages: ImmutableList<String>,
+    onDismiss: () -> Unit,
+    onConfirm: (ImmutableList<String>) -> Unit,
+) {
+    var selected by remember(selectedLanguages) { mutableStateOf(selectedLanguages.toSet()) }
+    var query by remember { mutableStateOf("") }
+    val filteredOptions =
+        remember(options, query) {
+            if (query.isBlank()) {
+                options
+            } else {
+                options
+                    .filter { option ->
+                        option.label.contains(query, ignoreCase = true) ||
+                            option.tag.contains(query, ignoreCase = true)
+                    }.toImmutableList()
+            }
+        }
+    dev.dimension.flare.ui.component.CouiContentDialog(
+        onDismissRequest = onDismiss,
+        title = title,
+        confirmText = stringResource(id = android.R.string.ok),
+        onConfirm = {
+            onConfirm(
+                options
+                    .map(LanguageOption::tag)
+                    .filter { it in selected }
+                    .toImmutableList(),
+            )
+        },
+        dismissText = stringResource(id = android.R.string.cancel),
+        onDismiss = onDismiss,
+        content = {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                dev.dimension.flare.ui.component.CouiInputField(
+                    value = query,
+                    onValueChange = { query = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    placeholder = {
+                        Text(text = "Search language")
+                    },
+                    singleLine = true,
+                )
+                // Lazy* 在弹窗 content 槽内被无界测量会崩溃，必须自带有界上界。
+                LazyColumn(
+                    modifier = Modifier.fillMaxWidth().heightIn(max = dev.dimension.flare.ui.component.couiDialogContentMaxHeight(reserved = 260.dp)),
+                    state = rememberLazyListState(),
+                    verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
+                ) {
+                    if (filteredOptions.isEmpty()) {
+                        item {
+                            ListEmptyView(
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 32.dp),
+                                text = stringResource(R.string.empty_languages),
+                                icon = FontAwesomeIcons.Solid.Language,
+                            )
+                        }
+                    }
+                    items(
+                        items = filteredOptions,
+                        key = { it.tag },
+                    ) { option ->
+                        val index = filteredOptions.indexOf(option)
+                        SegmentedListItem(
+                            colors = settingsRowColors(),
+                            checked = option.tag in selected,
+                            onCheckedChange = { checked ->
+                                selected =
+                                    if (checked) {
+                                        selected + option.tag
+                                    } else {
+                                        selected - option.tag
+                                    }
+                            },
+                            shapes = ListItemDefaults.segmentedShapes2(index, filteredOptions.size),
+                            content = {
+                                Text(text = option.label)
+                            },
+                            supportingContent = {
+                                if (option.label != option.tag) {
+                                    Text(text = option.tag)
+                                }
+                            },
+                            trailingContent = {
+                                Checkbox(
+                                    checked = option.tag in selected,
+                                    onCheckedChange = { checked ->
+                                        selected =
+                                            if (checked) {
+                                                selected + option.tag
+                                            } else {
+                                                selected - option.tag
+                                            }
+                                    },
+                                )
+                            },
+                            modifier =
+                                Modifier.clickable {
+                                    selected =
+                                        if (option.tag in selected) {
+                                            selected - option.tag
+                                        } else {
+                                            selected + option.tag
+                                        }
+                                },
+                        )
+                    }
+                }
+            }
+        },
+    )
+}

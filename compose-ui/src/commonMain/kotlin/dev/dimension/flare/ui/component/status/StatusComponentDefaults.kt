@@ -1,0 +1,75 @@
+package dev.dimension.flare.ui.component.status
+
+import androidx.compose.foundation.shape.CornerSize
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ProvidableCompositionLocal
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import dev.dimension.flare.common.SystemUtils
+import dev.dimension.flare.ui.theme.PlatformContentColor
+import dev.dimension.flare.ui.theme.PlatformTheme
+import dev.dimension.flare.ui.theme.isLightTheme
+
+public val LocalStatusBackgroundColor: ProvidableCompositionLocal<Color?> = staticCompositionLocalOf { null }
+internal val LocalStatusQuoteAttachmentShape: ProvidableCompositionLocal<Shape?> = staticCompositionLocalOf { null }
+
+public object StatusComponentDefaults {
+    public val horizontalPadding: Dp = 10.dp
+    internal val cardHorizontalPadding: Dp = 16.dp
+    internal val multiColumnCardHorizontalPadding: Dp = 0.dp
+    public val avatarSize: Dp = 48.dp
+    public val quotePadding: Dp = 12.dp
+    private val quoteAttachmentRadius = 8.dp
+    internal val quoteShape =
+        RoundedCornerShape(
+            object : CornerSize {
+                override fun toPx(
+                    shapeSize: Size,
+                    density: Density,
+                ): Float = with(density) { quotePadding.roundToPx() + quoteAttachmentRadius.toPx() }
+            },
+        )
+    internal val quoteAttachmentShape = RoundedCornerShape(quoteAttachmentRadius)
+    public val topPadding: Dp = 12.dp
+    internal val attachmentSpacing: Dp = 10.dp
+    internal val actionsSpacing: Dp = 2.dp
+    internal val actionIconSize: Dp = 16.dp
+    internal val postActionIconSize: Dp = if (SystemUtils.isAndroid) 15.dp else 14.dp
+    internal val postActionTextSizeReduction = if (SystemUtils.isAndroid) 3 else 4
+    internal val actionIconSlotWidth: Dp = 20.dp
+    internal val actionLabelSpacing: Dp = 2.dp
+    internal val actionButtonPadding: Dp = 4.dp
+
+    internal val contentColor: Color
+        @Composable
+        get() =
+            if (usesDarkPostColors) {
+                Color(0xFFD9D9D9)
+            } else {
+                PlatformContentColor.current
+            }
+
+    internal val secondaryColor: Color
+        @Composable
+        get() =
+            if (usesDarkPostColors && LocalStatusBackgroundColor.current == Color.Black) {
+                Color(0xFF71767B)
+            } else {
+                PlatformTheme.colorScheme.caption
+            }
+
+    private val usesDarkPostColors: Boolean
+        @Composable
+        get() {
+            val background = LocalStatusBackgroundColor.current ?: return false
+            return !isLightTheme() && background.alpha == 1f &&
+                background.red <= 0.5f && background.green <= 0.5f && background.blue <= 0.5f &&
+                background != PlatformTheme.colorScheme.primaryContainer
+        }
+}

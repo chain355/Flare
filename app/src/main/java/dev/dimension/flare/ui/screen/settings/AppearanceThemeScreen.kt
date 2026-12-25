@@ -1,0 +1,339 @@
+package dev.dimension.flare.ui.screen.settings
+
+import android.os.Build
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import dev.dimension.flare.ui.component.CouiIconButton as IconButton
+import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SegmentedListItem
+import com.itos.coui.slider.Slider
+import androidx.compose.material3.SliderState
+import com.itos.coui.switch.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.rememberSliderState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.unit.dp
+import compose.icons.FontAwesomeIcons
+import compose.icons.fontawesomeicons.Solid
+import compose.icons.fontawesomeicons.solid.Minus
+import compose.icons.fontawesomeicons.solid.Plus
+import dev.dimension.flare.R
+import dev.dimension.flare.data.model.AvatarShape
+import dev.dimension.flare.data.model.Theme
+import dev.dimension.flare.data.model.appearance.AppearanceKeys
+import dev.dimension.flare.data.model.appearance.PostLineSpacing
+import dev.dimension.flare.ui.component.BackButton
+import dev.dimension.flare.ui.component.FAIcon
+import dev.dimension.flare.ui.component.FlareLargeFlexibleTopAppBar
+import dev.dimension.flare.ui.component.FlareScaffold
+import dev.dimension.flare.ui.component.LocalGlobalAppearance
+import dev.dimension.flare.ui.component.LocalTimelineAppearance
+import dev.dimension.flare.ui.model.takeSuccess
+import dev.dimension.flare.ui.theme.first
+import dev.dimension.flare.ui.theme.item
+import dev.dimension.flare.ui.theme.last
+import dev.dimension.flare.ui.theme.screenHorizontalPadding
+import kotlinx.collections.immutable.persistentMapOf
+import moe.tlaster.precompose.molecule.producePresenter
+import kotlin.math.roundToInt
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+internal fun AppearanceThemeScreen(
+    onBack: () -> Unit,
+    toColorPicker: () -> Unit,
+) {
+    val topAppBarScrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    val state by producePresenter { appearancePresenter() }
+    val globalAppearance = LocalGlobalAppearance.current
+    val timelineAppearance = LocalTimelineAppearance.current
+    FlareScaffold(
+        topBar = {
+            FlareLargeFlexibleTopAppBar(
+                title = {
+                    Text(text = stringResource(id = R.string.settings_appearance_theme_group_title))
+                },
+                navigationIcon = {
+                    BackButton(onBack = onBack)
+                },
+                scrollBehavior = topAppBarScrollBehavior,
+            )
+        },
+        modifier =
+            Modifier
+                .nestedScroll(topAppBarScrollBehavior.nestedScrollConnection),
+    ) {
+        Column(
+            modifier =
+                Modifier
+                    .verticalScroll(rememberScrollState())
+                    .padding(it)
+                    .padding(horizontal = screenHorizontalPadding)
+                    .padding(bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
+        ) {
+            SingleChoiceSettingsItem(
+                headline = { Text(text = stringResource(id = R.string.settings_appearance_theme)) },
+                supporting = { Text(text = stringResource(id = R.string.settings_appearance_theme_description)) },
+                items =
+                    persistentMapOf(
+                        Theme.LIGHT to stringResource(id = R.string.settings_appearance_theme_light),
+                        Theme.SYSTEM to stringResource(id = R.string.settings_appearance_theme_auto),
+                        Theme.DARK to stringResource(id = R.string.settings_appearance_theme_dark),
+                    ),
+                selected = globalAppearance.theme,
+                onSelected = {
+                    state.update(AppearanceKeys.Theme, it)
+                },
+                shapes = ListItemDefaults.first(),
+            )
+            SegmentedListItem(
+                colors = settingsRowColors(),
+                onClick = {
+                    state.update(AppearanceKeys.PureColorMode, !globalAppearance.pureColorMode)
+                },
+                shapes = ListItemDefaults.item(),
+                content = {
+                    Text(text = stringResource(id = R.string.settings_appearance_theme_pure_color))
+                },
+                supportingContent = {
+                    Text(text = stringResource(id = R.string.settings_appearance_theme_pure_color_description))
+                },
+                trailingContent = {
+                    Switch(
+                        checked = globalAppearance.pureColorMode,
+                        onCheckedChange = {
+                            state.update(AppearanceKeys.PureColorMode, it)
+                        },
+                    )
+                },
+            )
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                SegmentedListItem(
+                    colors = settingsRowColors(),
+                    onClick = {
+                        state.update(AppearanceKeys.DynamicTheme, !globalAppearance.dynamicTheme)
+                    },
+                    shapes = ListItemDefaults.item(),
+                    content = {
+                        Text(text = stringResource(id = R.string.settings_appearance_dynamic_theme))
+                    },
+                    supportingContent = {
+                        Text(text = stringResource(id = R.string.settings_appearance_dynamic_theme_description))
+                    },
+                    trailingContent = {
+                        Switch(
+                            checked = globalAppearance.dynamicTheme,
+                            onCheckedChange = {
+                                state.update(AppearanceKeys.DynamicTheme, it)
+                            },
+                        )
+                    },
+                )
+            }
+            AnimatedVisibility(visible = !globalAppearance.dynamicTheme || Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+                SegmentedListItem(
+                    colors = settingsRowColors(),
+                    onClick = {
+                        toColorPicker.invoke()
+                    },
+                    shapes = ListItemDefaults.item(),
+                    content = {
+                        Text(text = stringResource(id = R.string.settings_appearance_theme_color))
+                    },
+                    supportingContent = {
+                        Text(text = stringResource(id = R.string.settings_appearance_theme_color_description))
+                    },
+                    trailingContent = {
+                        Box(
+                            modifier =
+                                Modifier
+                                    .background(
+                                        color = MaterialTheme.colorScheme.primary,
+                                        shape = CircleShape,
+                                    ).size(36.dp),
+                        )
+                    },
+                )
+            }
+            SingleChoiceSettingsItem(
+                headline = { Text(text = stringResource(id = R.string.settings_appearance_avatar_shape)) },
+                supporting = { Text(text = stringResource(id = R.string.settings_appearance_avatar_shape_description)) },
+                items =
+                    persistentMapOf(
+                        AvatarShape.CIRCLE to stringResource(id = R.string.settings_appearance_avatar_shape_round),
+                        AvatarShape.SQUARE to stringResource(id = R.string.settings_appearance_avatar_shape_square),
+                    ),
+                selected = timelineAppearance.avatarShape,
+                onSelected = {
+                    state.update(AppearanceKeys.AvatarShape, it)
+                },
+                shapes = ListItemDefaults.item(),
+            )
+
+            val fontSizeState =
+                rememberSliderState(
+                    value = globalAppearance.fontSizeDiff,
+                    steps = 7,
+                    trackRange = -4f..4f,
+                )
+            SegmentedListItem(
+                colors = settingsRowColors(),
+                onClick = {},
+                shapes = ListItemDefaults.item(),
+                content = {
+                    Column {
+                        Text(
+                            text = stringResource(id = R.string.settings_appearance_font_size_diff),
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
+                },
+                supportingContent = {
+                    Column {
+                        Text(
+                            text = stringResource(id = R.string.settings_appearance_font_size_diff_description),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        AppearanceAdjustmentSlider(
+                            state = fontSizeState,
+                            decreaseDescription = stringResource(R.string.settings_appearance_font_size_diff_decrease),
+                            increaseDescription = stringResource(R.string.settings_appearance_font_size_diff_increase),
+                            onValueChangeFinished = { state.updateFontScale(fontSizeState.value) },
+                        )
+                    }
+                },
+            )
+            state.appearance.takeSuccess()?.let { appearance ->
+                PostLineSpacingItem(appearance[AppearanceKeys.PostLineSpacing], state::updatePostLineSpacing)
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+internal fun PostLineSpacingItem(
+    initialSpacing: PostLineSpacing,
+    onSpacingChanged: (PostLineSpacing) -> Unit,
+) {
+    val sliderState =
+        rememberSliderState(
+            value = initialSpacing.ordinal.toFloat(),
+            steps = PostLineSpacing.entries.size - 2,
+            trackRange = 0f..PostLineSpacing.entries.lastIndex.toFloat(),
+        )
+    val selected = PostLineSpacing.entries[sliderState.value.roundToInt()]
+    val title = stringResource(R.string.settings_post_line_spacing)
+    val label =
+        stringResource(
+            when (selected) {
+                PostLineSpacing.Compact -> R.string.settings_post_line_spacing_compact
+                PostLineSpacing.Standard -> R.string.settings_post_line_spacing_default
+                PostLineSpacing.SlightlyWide -> R.string.settings_post_line_spacing_slightly_wide
+                PostLineSpacing.Wide -> R.string.settings_post_line_spacing_wide
+                PostLineSpacing.ExtraWide -> R.string.settings_post_line_spacing_extra_wide
+            },
+        )
+    SegmentedListItem(
+        colors = settingsRowColors(),
+        shapes = ListItemDefaults.last(),
+        content = {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(title, modifier = Modifier.weight(1f))
+                Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
+            }
+        },
+        supportingContent = {
+            AppearanceAdjustmentSlider(
+                state = sliderState,
+                decreaseDescription = stringResource(R.string.settings_post_line_spacing_decrease),
+                increaseDescription = stringResource(R.string.settings_post_line_spacing_increase),
+                onValueChangeFinished = {
+                    onSpacingChanged(PostLineSpacing.entries[sliderState.value.roundToInt()])
+                },
+                sliderModifier =
+                    Modifier.semantics {
+                        contentDescription = title
+                        stateDescription = label
+                    },
+            )
+        },
+    )
+}
+
+@Composable
+private fun AppearanceAdjustmentSlider(
+    state: SliderState,
+    decreaseDescription: String,
+    increaseDescription: String,
+    onValueChangeFinished: () -> Unit,
+    sliderModifier: Modifier = Modifier,
+) {
+    val hapticFeedback = LocalHapticFeedback.current
+    val range = state.trackRange
+    val step = (range.endInclusive - range.start) / (state.steps + 1)
+
+    fun updateValue(value: Float) {
+        state.value = value.coerceIn(range)
+        hapticFeedback.performHapticFeedback(HapticFeedbackType.SegmentTick)
+    }
+
+    Row {
+        IconButton(
+            onClick = {
+                updateValue(state.value - step)
+                onValueChangeFinished()
+            },
+            enabled = state.value > range.start,
+        ) {
+            FAIcon(FontAwesomeIcons.Solid.Minus, contentDescription = decreaseDescription)
+        }
+        Slider(
+            value = state.value,
+            onValueChange = ::updateValue,
+            onValueChangeFinished = onValueChangeFinished,
+            valueRange = range,
+            steps = state.steps,
+            modifier = sliderModifier.weight(1f),
+        )
+        IconButton(
+            onClick = {
+                updateValue(state.value + step)
+                onValueChangeFinished()
+            },
+            enabled = state.value < range.endInclusive,
+        ) {
+            FAIcon(FontAwesomeIcons.Solid.Plus, contentDescription = increaseDescription)
+        }
+    }
+}

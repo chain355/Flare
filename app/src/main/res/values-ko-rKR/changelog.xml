@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="changelog_current"><![CDATA[
+            <span>버전 %1$s:</span>
+            <ul>
+                <li>동영상 재생 속도를 기억하며, 최대 16배속까지 선택할 수 있습니다.</li>
+                <li>기사, RSS 항목, 갤러리 상세 화면에서 원문과 번역문을 전환할 수 있습니다.</li>
+                <li>검색과 탐색에 선택한 계정이 지원하는 섹션만 표시됩니다.</li>
+                <li>일부 웹 로그인 오류를 수정했습니다.</li>
+            </ul>
+        ]]></string>
+    <string name="changelog_title">다시 오신 것을 환영합니다!</string>
+    <string name="changelog_message">마지막 로그인 이후 몇 가지 변경 사항이 있습니다. 자세한 내용은 다음과 같습니다:</string>
+</resources>

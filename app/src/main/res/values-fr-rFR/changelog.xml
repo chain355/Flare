@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="changelog_current"><![CDATA[
+            <span>Version %1$s :</span>
+            <ul>
+                <li>Les vidéos mémorisent votre vitesse de lecture, avec de nouvelles options jusqu’à 16×.</li>
+                <li>Basculez entre le texte original et sa traduction dans les articles, les entrées RSS et les détails de la galerie.</li>
+                <li>La recherche et la découverte affichent uniquement les sections prises en charge par le compte sélectionné.</li>
+                <li>Correction de certains problèmes de connexion via le Web.</li>
+            </ul>
+        ]]></string>
+    <string name="changelog_title">Bon retour !</string>
+    <string name="changelog_message">Nous avons apporté quelques changements depuis votre dernière connexion. Voici les détails :</string>
+</resources>

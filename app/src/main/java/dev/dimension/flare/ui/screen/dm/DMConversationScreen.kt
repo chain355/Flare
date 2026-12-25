@@ -1,0 +1,398 @@
+package dev.dimension.flare.ui.screen.dm
+
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imeNestedScroll
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import dev.dimension.flare.ui.component.CouiIconButton as IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import compose.icons.FontAwesomeIcons
+import compose.icons.fontawesomeicons.Solid
+import compose.icons.fontawesomeicons.solid.ArrowRightFromBracket
+import compose.icons.fontawesomeicons.solid.CircleUser
+import compose.icons.fontawesomeicons.solid.Comments
+import compose.icons.fontawesomeicons.solid.EllipsisVertical
+import compose.icons.fontawesomeicons.solid.Image
+import compose.icons.fontawesomeicons.solid.PaperPlane
+import compose.icons.fontawesomeicons.solid.Xmark
+import dev.dimension.flare.R
+import dev.dimension.flare.common.FileItem
+import dev.dimension.flare.common.onSuccess
+import dev.dimension.flare.model.AccountType
+import dev.dimension.flare.model.MicroBlogKey
+import dev.dimension.flare.ui.common.items
+import dev.dimension.flare.ui.component.BackButton
+import dev.dimension.flare.ui.component.FAIcon
+import dev.dimension.flare.ui.component.FlareDividerDefaults
+import dev.dimension.flare.ui.component.FlareDropdownMenu
+import dev.dimension.flare.ui.component.FlareScaffold
+import dev.dimension.flare.ui.component.FlareTopAppBar
+import dev.dimension.flare.ui.component.LocalBottomBarHeight
+import dev.dimension.flare.ui.component.RichText
+import dev.dimension.flare.ui.component.dm.DMItem
+import dev.dimension.flare.ui.component.dm.DMLoadingItem
+import dev.dimension.flare.ui.component.status.ListEmptyView
+import dev.dimension.flare.ui.model.onError
+import dev.dimension.flare.ui.model.onSuccess
+import dev.dimension.flare.ui.model.takeSuccess
+import dev.dimension.flare.ui.presenter.dm.DMConversationPresenter
+import dev.dimension.flare.ui.presenter.dm.DMConversationState
+import dev.dimension.flare.ui.presenter.invoke
+import dev.dimension.flare.ui.theme.screenHorizontalPadding
+import moe.tlaster.precompose.molecule.producePresenter
+
+private enum class SingleDmMenuAction { ToProfile, Leave }
+
+@OptIn(
+    ExperimentalMaterial3Api::class,
+    ExperimentalLayoutApi::class,
+)
+@Composable
+internal fun DMConversationScreen(
+    accountType: AccountType,
+    roomKey: MicroBlogKey,
+    onBack: () -> Unit,
+    toProfile: (MicroBlogKey) -> Unit,
+) {
+    val focusRequester = remember { FocusRequester() }
+    LaunchedEffect(Unit) {
+        focusRequester.requestFocus()
+    }
+    val state by producePresenter(
+        key = "dm_conversation_${accountType}_$roomKey",
+    ) {
+        presenter(
+            accountType = accountType,
+            roomKey = roomKey,
+        )
+    }
+    val context = LocalContext.current
+    val imagePicker =
+        rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+            if (uri != null) state.selectImage(FileItem(context, uri))
+        }
+
+    FlareScaffold(
+        topBar = {
+            FlareTopAppBar(
+                title = {
+                    state.users
+                        .onSuccess {
+                            if (it.size == 1) {
+                                RichText(
+                                    text = it.first().name,
+                                    maxLines = 1,
+                                )
+                            } else {
+                                Text(
+                                    text = stringResource(id = R.string.dm_conversation),
+                                )
+                            }
+                        }.onError {
+                            Text(it.message.toString())
+                        }
+                },
+                navigationIcon = {
+                    BackButton(onBack = onBack)
+                },
+                actions = {
+                    IconButton(
+                        onClick = {
+                            state.setShowDropdown(!state.showDropdown)
+                        },
+                    ) {
+                        FAIcon(
+                            imageVector = FontAwesomeIcons.Solid.EllipsisVertical,
+                            contentDescription = stringResource(R.string.more),
+                        )
+                    }
+                    val toProfileLabel = stringResource(R.string.dm_to_profile)
+                    val leaveLabel = stringResource(R.string.dm_leave)
+                    val singleUserKey = state.users.takeSuccess()?.singleOrNull()?.key
+                    val menuItems =
+                        buildList {
+                            if (singleUserKey != null) {
+                                add(
+                                    dev.dimension.flare.ui.component.CouiDropdownItem(
+                                        value = SingleDmMenuAction.ToProfile,
+                                        label = toProfileLabel,
+                                        icon = FontAwesomeIcons.Solid.CircleUser,
+                                    ),
+                                )
+                            }
+                            if (state.canLeave) {
+                                add(
+                                    dev.dimension.flare.ui.component.CouiDropdownItem(
+                                        value = SingleDmMenuAction.Leave,
+                                        label = leaveLabel,
+                                        icon = FontAwesomeIcons.Solid.ArrowRightFromBracket,
+                                        danger = true,
+                                        dividerBefore = true,
+                                    ),
+                                )
+                            }
+                        }
+                    dev.dimension.flare.ui.component.CouiDropdownMenu(
+                        expanded = state.showDropdown,
+                        onDismissRequest = {
+                            state.setShowDropdown(false)
+                        },
+                        items = menuItems,
+                        onItemClick = { action ->
+                            state.setShowDropdown(false)
+                            when (action) {
+                                SingleDmMenuAction.ToProfile -> singleUserKey?.let(toProfile)
+                                SingleDmMenuAction.Leave -> {
+                                    state.leave()
+                                    onBack()
+                                }
+                            }
+                        },
+                    )
+                },
+            )
+        },
+        bottomBar = {
+            val image = state.selectedImage
+            Surface {
+                Box {
+                    HorizontalDivider(
+                        modifier =
+                            Modifier
+                                .align(Alignment.TopCenter)
+                                .fillMaxWidth(),
+                        color = FlareDividerDefaults.color,
+                        thickness = FlareDividerDefaults.thickness,
+                    )
+                    dev.dimension.flare.ui.component.CouiInputField(
+                        modifier =
+                            Modifier
+                                .padding(
+                                    bottom = LocalBottomBarHeight.current,
+                                ).windowInsetsPadding(
+                                    WindowInsets.systemBars.only(
+                                        WindowInsetsSides.Horizontal,
+                                    ),
+                                ).consumeWindowInsets(
+                                    PaddingValues(
+                                        bottom = LocalBottomBarHeight.current,
+                                    ),
+                                ).imePadding()
+                                .fillMaxWidth()
+                                .padding(
+                                    horizontal = screenHorizontalPadding,
+                                    vertical = 8.dp,
+                                ).focusRequester(
+                                    focusRequester = focusRequester,
+                                ),
+                        state = state.text,
+                        singleLine = true,
+                        leadingIcon =
+                            if (state.canSendImage) {
+                                {
+                                    IconButton(
+                                        onClick = {
+                                            if (image == null) {
+                                                imagePicker.launch(
+                                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                                                )
+                                            } else {
+                                                state.selectImage(null)
+                                            }
+                                        },
+                                        enabled = !state.isSendingImage,
+                                    ) {
+                                        FAIcon(
+                                            imageVector = if (image == null) FontAwesomeIcons.Solid.Image else FontAwesomeIcons.Solid.Xmark,
+                                            contentDescription =
+                                                stringResource(
+                                                    if (image == null) R.string.dm_add_image else R.string.dm_remove_image,
+                                                ),
+                                        )
+                                    }
+                                }
+                            } else {
+                                null
+                            },
+                        supportingText =
+                            if (image != null) {
+                                {
+                                    Text(
+                                        text =
+                                            when {
+                                                state.isSendingImage -> stringResource(R.string.dm_sending)
+                                                state.imageSendFailed -> stringResource(R.string.dm_image_send_failed)
+                                                else -> image.name ?: stringResource(R.string.dm_image_attached)
+                                            },
+                                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            } else {
+                                null
+                            },
+                        isError = state.imageSendFailed,
+                        trailingIcon = {
+                            IconButton(
+                                onClick = {
+                                    state.send()
+                                },
+                                enabled = state.canSend,
+                            ) {
+                                FAIcon(
+                                    FontAwesomeIcons.Solid.PaperPlane,
+                                    contentDescription = stringResource(id = R.string.send),
+                                )
+                            }
+                        },
+                        placeholder = {
+                            Text(
+                                text = stringResource(id = R.string.dm_send_placeholder),
+                            )
+                        },
+                    )
+                }
+            }
+        },
+    ) { contentPadding ->
+        val listState = rememberLazyListState()
+        state.items.onSuccess {
+            if (listState.firstVisibleItemIndex == 0) {
+                LaunchedEffect(itemCount) {
+                    listState.scrollToItem(0)
+                }
+            }
+        }
+        LazyColumn(
+            state = listState,
+            reverseLayout = true,
+            contentPadding = contentPadding,
+            modifier =
+                Modifier
+                    .consumeWindowInsets(contentPadding)
+                    .fillMaxSize()
+                    .imePadding()
+                    .imeNestedScroll(),
+            verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.Bottom),
+        ) {
+            items(
+                state.items,
+                key = {
+                    it.id
+                },
+                emptyContent = {
+                    ListEmptyView(
+                        modifier = Modifier.fillParentMaxSize(),
+                        text = stringResource(R.string.empty_conversation),
+                        icon = FontAwesomeIcons.Solid.Comments,
+                    )
+                },
+//                errorContent = {
+//
+//                },
+                loadingContent = {
+                    DMLoadingItem()
+                },
+                itemContent = { item ->
+                    DMItem(
+                        item = item,
+                        onRetry = {
+                            state.retry(item.key)
+                        },
+                        modifier =
+                            Modifier
+                                .animateItem()
+                                .padding(
+                                    horizontal = screenHorizontalPadding,
+                                ),
+                        onUserClicked = {
+                            toProfile.invoke(it.key)
+                        },
+                    )
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun presenter(
+    accountType: AccountType,
+    roomKey: MicroBlogKey,
+) = run {
+    val text = rememberTextFieldState()
+    var showDropdown by remember { mutableStateOf(false) }
+    val state =
+        remember(
+            accountType,
+            roomKey,
+        ) {
+            DMConversationPresenter(
+                accountType = accountType,
+                roomKey = roomKey,
+            )
+        }.invoke()
+
+    object : DMConversationState by state {
+        val text = text
+        val canSend = !isSendingImage && (selectedImage != null || text.text.isNotEmpty())
+        val showDropdown = showDropdown
+
+        fun setShowDropdown(show: Boolean) {
+            showDropdown = show
+        }
+
+        fun send() {
+            if (selectedImage != null) {
+                sendImage()
+            } else {
+                send(text.text.toString())
+                text.clearText()
+            }
+        }
+    }
+}

@@ -1,0 +1,881 @@
+package dev.dimension.flare.data.datasource.vvo
+
+import androidx.paging.ExperimentalPagingApi
+import androidx.paging.Pager
+import dev.dimension.flare.common.FileItem
+import dev.dimension.flare.common.MemCacheable
+import dev.dimension.flare.common.decodeJson
+import dev.dimension.flare.data.datasource.microblog.AccountHttpCapability
+import dev.dimension.flare.data.datasource.microblog.ActionMenu
+import dev.dimension.flare.data.datasource.microblog.AccountHttpRequest
+import dev.dimension.flare.data.datasource.microblog.AuthenticatedMicroblogDataSource
+import dev.dimension.flare.data.datasource.microblog.ComposeConfig
+import dev.dimension.flare.data.datasource.microblog.ComposeData
+import dev.dimension.flare.data.datasource.microblog.ComposeDataSource
+import dev.dimension.flare.data.datasource.microblog.ComposeType
+import dev.dimension.flare.data.datasource.microblog.DatabaseUpdater
+import dev.dimension.flare.data.datasource.microblog.DirectMessageDataSource
+import dev.dimension.flare.data.datasource.microblog.MicroblogCacheLookup
+import dev.dimension.flare.data.datasource.microblog.NotificationFilter
+import dev.dimension.flare.data.datasource.microblog.NotificationTimelineDataSource
+import dev.dimension.flare.data.datasource.microblog.PostDetailFilter
+import dev.dimension.flare.data.datasource.microblog.PostDetailFilterOption
+import dev.dimension.flare.data.datasource.microblog.PostDetailTab
+import dev.dimension.flare.data.datasource.microblog.PostDetailTabs
+import dev.dimension.flare.data.datasource.microblog.PostEvent
+import dev.dimension.flare.data.datasource.microblog.ProfileTab
+import dev.dimension.flare.data.datasource.microblog.SearchOperation
+import dev.dimension.flare.data.datasource.microblog.UserPostsSearchCapability
+import dev.dimension.flare.data.datasource.microblog.datasource.NotificationDataSource
+import dev.dimension.flare.data.datasource.microblog.datasource.PinnableTimelineTabDataSource
+import dev.dimension.flare.data.datasource.microblog.datasource.PinnableTimelineTabSection
+import dev.dimension.flare.data.datasource.microblog.datasource.PostDataSource
+import dev.dimension.flare.data.datasource.microblog.datasource.RelationDataSource
+import dev.dimension.flare.data.datasource.microblog.datasource.TimelinePageDataSource
+import dev.dimension.flare.data.datasource.microblog.datasource.TimelineTabConfigurationDataSource
+import dev.dimension.flare.data.datasource.microblog.datasource.UserDataSource
+import dev.dimension.flare.data.datasource.microblog.handler.DirectMessageHandler
+import dev.dimension.flare.data.datasource.microblog.handler.EmojiHandler
+import dev.dimension.flare.data.datasource.microblog.handler.NotificationHandler
+import dev.dimension.flare.data.datasource.microblog.handler.PostEventHandler
+import dev.dimension.flare.data.datasource.microblog.handler.PostHandler
+import dev.dimension.flare.data.datasource.microblog.handler.RelationHandler
+import dev.dimension.flare.data.datasource.microblog.handler.UserHandler
+import dev.dimension.flare.data.datasource.microblog.paging.PagingRequest
+import dev.dimension.flare.data.datasource.microblog.paging.PagingResult
+import dev.dimension.flare.data.datasource.microblog.paging.RemoteLoader
+import dev.dimension.flare.data.datasource.microblog.paging.ShareRepliesLoader
+import dev.dimension.flare.data.datasource.microblog.paging.notSupported
+import dev.dimension.flare.data.datasource.microblog.pagingConfig
+import dev.dimension.flare.data.model.IconType
+import dev.dimension.flare.data.model.ProxyRef
+import dev.dimension.flare.data.model.tab.ShortcutSpec
+import dev.dimension.flare.data.model.tab.TimelineSpec
+import dev.dimension.flare.data.network.ktorClient
+import dev.dimension.flare.data.network.vvo.VVOService
+import dev.dimension.flare.data.network.vvo.model.StatusDetailItem
+import dev.dimension.flare.data.platform.CommonTimelineSpecs
+import dev.dimension.flare.data.platform.VVO_PLATFORM_ID
+import dev.dimension.flare.data.platform.VVoCredential
+import dev.dimension.flare.data.platform.VvoPlatformSpec
+import dev.dimension.flare.data.repository.LoginExpiredException
+import dev.dimension.flare.di.koinInject
+import dev.dimension.flare.model.AccountType
+import dev.dimension.flare.model.MicroBlogKey
+import dev.dimension.flare.shared.image.ImageCompressor
+import dev.dimension.flare.ui.model.ClickEvent
+import dev.dimension.flare.ui.model.UiHashtag
+import dev.dimension.flare.ui.model.UiIcon
+import dev.dimension.flare.ui.model.UiProfile
+import dev.dimension.flare.ui.model.UiState
+import dev.dimension.flare.ui.model.UiStrings
+import dev.dimension.flare.ui.model.UiText
+import dev.dimension.flare.ui.model.UiTimelineV2
+import dev.dimension.flare.ui.model.asText
+import dev.dimension.flare.ui.model.contentPostOrNull
+import dev.dimension.flare.ui.model.map
+import dev.dimension.flare.ui.model.mapper.VVO_COMMENT_ID_PARAM
+import dev.dimension.flare.ui.model.mapper.VVO_COMMENT_REPLIES_PAGE_ID
+import dev.dimension.flare.ui.model.mapper.VVO_ROOT_STATUS_ID_PARAM
+import dev.dimension.flare.ui.model.mapper.render
+import dev.dimension.flare.ui.model.mapper.renderVVOText
+import dev.dimension.flare.ui.model.mapper.withVvoExtendedText
+import dev.dimension.flare.ui.model.UiTranslatableText
+import dev.dimension.flare.ui.model.toUi
+import dev.dimension.flare.ui.render.toUi
+import dev.dimension.flare.ui.render.toUiPlainText
+import dev.dimension.flare.ui.presenter.compose.ComposeStatus
+import dev.dimension.flare.ui.route.DeeplinkRoute
+import io.ktor.client.HttpClient
+import io.ktor.client.HttpClientConfig
+import kotlinx.collections.immutable.ImmutableList
+import kotlinx.collections.immutable.toImmutableList
+import kotlinx.collections.immutable.persistentListOf
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
+
+private val MEDIA_COMPRESSION =
+    ComposeConfig.Media.Compression(
+        maxSizeBytes = 5L * 1024 * 1024,
+        maxWidth = 4096,
+        maxHeight = 4096,
+    )
+
+internal fun ComposeType.vvoVisibility(): ComposeConfig.Visibility? =
+    if (this == ComposeType.New || this == ComposeType.Quote) {
+        ComposeConfig.Visibility(
+            allVisibilities =
+                persistentListOf(
+                    UiTimelineV2.Post.Visibility.Public,
+                    UiTimelineV2.Post.Visibility.Friends,
+                    UiTimelineV2.Post.Visibility.SelfOnly,
+                ),
+        )
+    } else {
+        null
+    }
+
+private const val MEDIA_COUNT_TIMEOUT_MILLIS = 8_000L
+
+internal fun UiTimelineV2.Post.Visibility.toVvoVisible(): String? =
+    when (this) {
+        UiTimelineV2.Post.Visibility.Public -> null
+        UiTimelineV2.Post.Visibility.Friends -> "6"
+        UiTimelineV2.Post.Visibility.SelfOnly -> "1"
+        else -> error("Unsupported Weibo visibility: $this")
+    }
+
+@OptIn(ExperimentalPagingApi::class)
+internal class VVODataSource(
+    override val accountKey: MicroBlogKey,
+    credentialFlow: Flow<VVoCredential>,
+    private val replaceCredential: suspend (VVoCredential, VVoCredential) -> Boolean = { _, _ -> false },
+    private val httpClientFactory: ((HttpClientConfig<*>.() -> Unit) -> HttpClient)? = null,
+) : AuthenticatedMicroblogDataSource,
+    NotificationTimelineDataSource,
+    ComposeDataSource,
+    NotificationDataSource,
+    UserDataSource,
+    RelationDataSource,
+    TimelineTabConfigurationDataSource,
+    PinnableTimelineTabDataSource,
+    TimelinePageDataSource,
+    PostDataSource,
+    DirectMessageDataSource,
+    AccountHttpCapability,
+    UserPostsSearchCapability,
+    PostEventHandler.Handler,
+    dev.dimension.flare.data.datasource.microblog.datasource.EditHistoryDataSource,
+    AutoCloseable {
+    override val pluginId: String = VVO_PLATFORM_ID
+    override val packageHash: String = ""
+    private val timelinePageRevision = MutableStateFlow(0L)
+    override val revision: StateFlow<Long> = timelinePageRevision
+
+    override val accountOrigin = "https://m.weibo.cn"
+    override val origins: Set<String> = setOf("https://m.weibo.cn", "https://weibo.com")
+
+    override suspend fun authenticate(request: AccountHttpRequest): Map<String, String> = service.extensionAuthHeaders(request.url)
+
+    override suspend fun authenticateMedia(url: String): Map<String, String> = service.directMessageImageHeaders(url)
+
+    private val imageCompressor: ImageCompressor by koinInject()
+    private val cacheLookup: MicroblogCacheLookup by koinInject()
+    private val service by lazy {
+        val proxy = ProxyRef.forAccount(accountKey)
+        val silentCookieRenewer =
+            org.koin.mp.KoinPlatformTools
+                .defaultContext()
+                .getOrNull()
+                ?.getOrNull<dev.dimension.flare.data.repository.SilentWebCookieRenewer>()
+        VVOService(
+            proxy = proxy,
+            accountKey = accountKey,
+            silentCookieRenewer = silentCookieRenewer,
+            credentialFlow = credentialFlow,
+            httpClientFactory = httpClientFactory ?: { ktorClient(proxy, config = it) },
+            refreshCookieWhenStale = true,
+            replaceCredential = replaceCredential,
+        )
+    }
+
+    private val loader by lazy {
+        VVOLoader(
+            accountKey = accountKey,
+            service = service,
+        )
+    }
+
+    private val appScope: CoroutineScope by koinInject()
+    private val messageScope =
+        lazy {
+            CoroutineScope(appScope.coroutineContext + SupervisorJob(appScope.coroutineContext[Job]))
+        }
+
+    override val directMessageHandler by lazy {
+        DirectMessageHandler(accountKey, VVODirectMessageLoader(service, accountKey), messageScope.value)
+    }
+
+    override val supportsLeavingDirectMessage: Boolean = false
+    override val supportsSendingDirectMessageImage: Boolean = true
+
+    override fun close() {
+        if (messageScope.isInitialized()) messageScope.value.cancel()
+    }
+
+    private val notificationBadgeStore: VVONotificationBadgeStore by lazy {
+        VVONotificationBadgeStore(loader) { total ->
+            notificationHandler.update(total)
+        }
+    }
+
+    override val pinnableTimelineTabs: List<PinnableTimelineTabSection> by lazy {
+        listOf(
+            PinnableTimelineTabSection(
+                title = UiStrings.List,
+                data = Pager(config = pagingConfig) { VVOGroupPagingSource(service, accountKey) }.flow,
+            ),
+        )
+    }
+
+    fun groupTimeline(groupId: String): RemoteLoader<UiTimelineV2> =
+        VVOFeedTimelineRemoteMediator(service, accountKey, VVOFeed.Group(groupId))
+
+    fun friendsCircleTimeline(): RemoteLoader<UiTimelineV2> = VVOFeedTimelineRemoteMediator(service, accountKey, VVOFeed.Circle)
+
+    fun privateFollowingTimeline(): RemoteLoader<UiTimelineV2> = VVOFeedTimelineRemoteMediator(service, accountKey, VVOFeed.Private)
+
+    override val defaultTabs by lazy {
+        persistentListOf(
+            CommonTimelineSpecs.home
+                .candidate(
+                    data = TimelineSpec.AccountBasedData(accountKey),
+                    icon = IconType.Material(UiIcon.Weibo),
+                    title = UiText.Raw("Weibo"),
+                ),
+        )
+    }
+
+    override val builtInTimelineTabs by lazy {
+        persistentListOf(
+            CommonTimelineSpecs.home.candidate(
+                data = TimelineSpec.AccountBasedData(accountKey),
+                icon = IconType.Material(UiIcon.Weibo),
+            ),
+            CommonTimelineSpecs.discover.candidate(
+                data = TimelineSpec.AccountBasedData(accountKey),
+                icon = IconType.Material(UiIcon.Weibo),
+            ),
+            VvoPlatformSpec.favoriteTimelineSpec.candidate(TimelineSpec.AccountBasedData(accountKey)),
+            VvoPlatformSpec.likedTimelineSpec.candidate(TimelineSpec.AccountBasedData(accountKey)),
+            VvoPlatformSpec.friendsCircleTimelineSpec.candidate(TimelineSpec.AccountBasedData(accountKey)),
+            VvoPlatformSpec.privateFollowingTimelineSpec.candidate(TimelineSpec.AccountBasedData(accountKey)),
+        )
+    }
+
+    override val shortcuts by lazy {
+        persistentListOf(
+            ShortcutSpec(
+                title = UiStrings.DirectMessage,
+                icon = UiIcon.Messages,
+                target =
+                    ShortcutSpec.Target.Route(
+                        DeeplinkRoute.AllDirectMessages(accountKey),
+                    ),
+            ),
+            ShortcutSpec(
+                title = UiStrings.Featured,
+                icon = UiIcon.Featured,
+                target =
+                    ShortcutSpec.Target.Timeline(
+                        CommonTimelineSpecs.discover.candidate(TimelineSpec.AccountBasedData(accountKey)),
+                    ),
+            ),
+            ShortcutSpec(
+                title = UiStrings.Bookmark,
+                icon = UiIcon.Bookmark,
+                target =
+                    ShortcutSpec.Target.Timeline(
+                        VvoPlatformSpec.favoriteTimelineSpec.candidate(TimelineSpec.AccountBasedData(accountKey)),
+                    ),
+            ),
+            ShortcutSpec(
+                title = UiStrings.Liked,
+                icon = UiIcon.Heart,
+                target =
+                    ShortcutSpec.Target.Timeline(
+                        VvoPlatformSpec.likedTimelineSpec.candidate(TimelineSpec.AccountBasedData(accountKey)),
+                    ),
+            ),
+            ShortcutSpec(
+                title = UiStrings.WeiboFriendsCircle,
+                icon = UiIcon.Follow,
+                target =
+                    ShortcutSpec.Target.Timeline(
+                        VvoPlatformSpec.friendsCircleTimelineSpec.candidate(TimelineSpec.AccountBasedData(accountKey)),
+                    ),
+            ),
+            ShortcutSpec(
+                title = UiStrings.WeiboPrivateFollowing,
+                icon = UiIcon.Eye,
+                target =
+                    ShortcutSpec.Target.Timeline(
+                        VvoPlatformSpec.privateFollowingTimelineSpec.candidate(TimelineSpec.AccountBasedData(accountKey)),
+                    ),
+            ),
+        )
+    }
+
+    private val emojiHandler by lazy {
+        EmojiHandler(
+            host = accountKey.host,
+            loader = loader,
+        )
+    }
+
+    override val notificationHandler: NotificationHandler by lazy {
+        NotificationHandler(
+            accountKey = accountKey,
+            loader = loader,
+            fetchBadgeCount = {
+                notificationBadgeStore.refreshAndGetTotal()
+            },
+        )
+    }
+
+    override val userHandler by lazy {
+        UserHandler(
+            proxy = ProxyRef.forAccount(accountKey),
+            host = accountKey.host,
+            loader = loader,
+        )
+    }
+
+    override val postHandler by lazy {
+        PostHandler(
+            accountType = AccountType.Specific(accountKey),
+            loader = loader,
+        )
+    }
+
+    override val relationHandler by lazy {
+        RelationHandler(
+            dataSource = loader,
+            accountType = AccountType.Specific(accountKey),
+        )
+    }
+
+    override val supportedRelationTypes: Set<dev.dimension.flare.data.datasource.microblog.loader.RelationActionType>
+        get() = loader.supportedTypes
+
+    override val postEventHandler by lazy {
+        PostEventHandler(
+            accountType = AccountType.Specific(accountKey),
+            handler = this,
+        )
+    }
+
+    override suspend fun handle(
+        event: PostEvent,
+        updater: DatabaseUpdater,
+    ) {
+        require(event is PostEvent.VVO)
+        when (event) {
+            is PostEvent.VVO.Favorite -> favorite(event)
+            is PostEvent.VVO.Like -> like(event)
+            is PostEvent.VVO.LikeComment -> likeComment(event)
+        }
+    }
+
+    override fun homeTimeline() =
+        HomeTimelineRemoteMediator(
+            service = service,
+            accountKey = accountKey,
+        )
+
+    override fun notification(type: NotificationFilter): RemoteLoader<UiTimelineV2> =
+        when (type) {
+            NotificationFilter.All -> {
+                MentionRemoteMediator(
+                    service = service,
+                    accountKey = accountKey,
+                    onClearMarker = {
+                        notificationBadgeStore.clearAll()
+                    },
+                )
+            }
+
+            NotificationFilter.Mention -> {
+                MentionRemoteMediator(
+                    service = service,
+                    accountKey = accountKey,
+                    onClearMarker = {
+                        notificationBadgeStore.clear(NotificationFilter.Mention)
+                    },
+                )
+            }
+
+            NotificationFilter.Comment -> {
+                CommentPagingSource(
+                    service = service,
+                    accountKey = accountKey,
+                    onClearMarker = {
+                        notificationBadgeStore.clear(NotificationFilter.Comment)
+                    },
+                )
+            }
+
+            NotificationFilter.Like -> {
+                LikePagingSource(
+                    service = service,
+                    accountKey = accountKey,
+                    onClearMarker = {
+                        notificationBadgeStore.clear(NotificationFilter.Like)
+                    },
+                )
+            }
+        }
+
+    override val supportedNotificationFilter: List<NotificationFilter>
+        get() =
+            listOf(
+                NotificationFilter.Mention,
+                NotificationFilter.Comment,
+                NotificationFilter.Like,
+            )
+
+    override fun userTimeline(
+        userKey: MicroBlogKey,
+        mediaOnly: Boolean,
+    ) = UserTimelineRemoteMediator(
+        userKey = userKey,
+        service = service,
+        accountKey = accountKey,
+        mediaOnly = mediaOnly,
+    )
+
+    override suspend fun postDetailTabs(statusKey: MicroBlogKey): PostDetailTabs {
+        val comments =
+            PostDetailTab(
+                id = "comments",
+                title = UiStrings.Comments.asText(),
+                filter =
+                    PostDetailFilter(
+                        options =
+                            listOf(
+                                PostDetailFilterOption(StatusCommentSort.Hot.id, UiStrings.ByPopularity.asText()),
+                                PostDetailFilterOption(StatusCommentSort.Time.id, UiStrings.ByTime.asText()),
+                            ),
+                        defaultOptionId = StatusCommentSort.Hot.id,
+                    ),
+                loader = { filterId ->
+                    StatusCommentRemoteMediator(
+                        service = service,
+                        accountKey = accountKey,
+                        statusKey = statusKey,
+                        sort = if (filterId == StatusCommentSort.Time.id) StatusCommentSort.Time else StatusCommentSort.Hot,
+                    )
+                },
+            )
+        return PostDetailTabs(
+            tabs =
+                listOf(
+                    comments,
+                    PostDetailTab(id = "reposts", title = UiStrings.Reposts.asText(), loader = { statusRepost(statusKey) }),
+                    PostDetailTab(
+                        id = "liked-by",
+                        title = UiStrings.LikedBy.asText(),
+                        loader = { StatusLikedByLoader(service, accountKey, statusKey) },
+                    ),
+                ),
+            replyTabId = comments.id,
+        )
+    }
+
+    override fun postDetailPost(statusKey: MicroBlogKey): Flow<UiState<UiTimelineV2>> =
+        postHandler.post(statusKey).toUi().combine(statusExtendedText(statusKey)) { status, extendedText ->
+            status.map { item ->
+                if (extendedText is UiState.Success && extendedText.data.isNotBlank()) {
+                    item.withVvoExtendedText(renderVVOText(extendedText.data, accountKey))
+                } else {
+                    item
+                }
+            }
+        }
+
+    override fun shareReplies(statusKey: MicroBlogKey): RemoteLoader<UiTimelineV2> =
+        ShareRepliesLoader(statusComment(statusKey), statusKey, comments = true)
+
+    override fun shareReplyChildren(reply: UiTimelineV2): RemoteLoader<UiTimelineV2>? =
+        reply
+            .contentPostOrNull()
+            ?.takeIf { post ->
+                post.actions.filterIsInstance<dev.dimension.flare.data.datasource.microblog.ActionMenu.Item>().any {
+                    it.actionFamily == dev.dimension.flare.data.datasource.microblog.PostActionFamily.Comment && (it.count?.value ?: 0) > 0
+                }
+            }?.let { ShareRepliesLoader(commentChild(it.statusKey), it.statusKey, comments = true) }
+
+    override fun context(statusKey: MicroBlogKey): RemoteLoader<UiTimelineV2> =
+        object : RemoteLoader<UiTimelineV2> {
+            override suspend fun load(
+                pageSize: Int,
+                request: PagingRequest,
+            ): PagingResult<UiTimelineV2> {
+                when (request) {
+                    is PagingRequest.Prepend,
+                    is PagingRequest.Append,
+                    -> {
+                        return PagingResult(
+                            endOfPaginationReached = true,
+                        )
+                    }
+
+                    PagingRequest.Refresh -> {}
+                }
+
+                val status = loadStatusDetail(statusKey)
+                val comments =
+                    service
+                        .getHotComments(
+                            id = statusKey.id,
+                            mid = statusKey.id,
+                            maxId = null,
+                        ).data
+                        ?.data
+                        .orEmpty()
+                        .map { it.render(accountKey) }
+
+                return PagingResult(
+                    endOfPaginationReached = true,
+                    data = listOf(status) + comments,
+                )
+            }
+        }
+
+    override val searchOperations: Set<SearchOperation> = SearchOperation.entries.toSet() - SearchOperation.DiscoverProfiles
+
+    override fun searchStatus(query: String) =
+        if (query.trim().startsWith("from:")) {
+            // “from:<uid> <keyword>”：按用户过滤的关键词搜索（个人主页菜单入口）
+            UserKeywordSearchRemoteMediator(
+                service = service,
+                accountKey = accountKey,
+                query = query.trim(),
+            )
+        } else {
+            SearchStatusRemoteMediator(
+                service = service,
+                accountKey = accountKey,
+                query = query,
+            )
+        }
+
+    override fun searchUser(query: String): RemoteLoader<UiProfile> =
+        SearchUserPagingSource(
+            service = service,
+            accountKey = accountKey,
+            query = query,
+        )
+
+    override fun discoverUsers(): RemoteLoader<UiProfile> = notSupported()
+
+    override fun discoverStatuses() =
+        DiscoverStatusRemoteMediator(
+            service = service,
+            accountKey = accountKey,
+        )
+
+    override fun discoverHashtags(): RemoteLoader<UiHashtag> =
+        TrendHashtagPagingSource(
+            accountKey = accountKey,
+            service = service,
+        )
+
+    override fun following(userKey: MicroBlogKey): RemoteLoader<UiProfile> =
+        FollowingPagingSource(
+            service = service,
+            userKey = userKey,
+            accountKey = accountKey,
+        )
+
+    override fun fans(userKey: MicroBlogKey): RemoteLoader<UiProfile> =
+        FansPagingSource(
+            service = service,
+            userKey = userKey,
+            accountKey = accountKey,
+        )
+
+    override fun userPostsSearchMenuItem(
+        accountType: AccountType,
+        userKey: MicroBlogKey,
+        userHandle: String?,
+    ): ActionMenu.Item =
+        ActionMenu.Item(
+            icon = UiIcon.Search,
+            text = ActionMenu.Item.Text.Raw("搜索该用户的微博"),
+            clickEvent =
+                ClickEvent.Deeplink(
+                    DeeplinkRoute.Search(
+                        accountType = accountType,
+                        query = "from:${userKey.id} ",
+                    ),
+                ),
+        )
+
+    override suspend fun profileTabs(userKey: MicroBlogKey): ImmutableList<ProfileTab> {
+        val mediaCount =
+            runCatching {
+                kotlinx.coroutines.withTimeoutOrNull(MEDIA_COUNT_TIMEOUT_MILLIS) {
+                    service.userMediaCount(userKey.id)
+                }
+            }.getOrNull()
+        return persistentListOf(
+            ProfileTab(
+                name = UiStrings.Posts,
+                loader = userTimeline(userKey, false),
+            ),
+            ProfileTab(
+                name =
+                    if (mediaCount != null) {
+                        UiText.Raw("媒体 $mediaCount")
+                    } else {
+                        UiStrings.Media.asText()
+                    },
+                displayType = ProfileTab.DisplayType.Gallery,
+                loader = userTimeline(userKey, true),
+            ),
+        )
+    }
+
+    override suspend fun publish(
+        data: ComposeData,
+        progress: () -> Unit,
+    ) {
+        val visible = data.visibility?.toVvoVisible()
+        val st = ensureLogin()
+
+        val mediaIds =
+            data.medias.mapIndexed { index, (it, _) ->
+                uploadMedia(it, st).also {
+                    progress()
+                }
+            }
+        val mediaId = mediaIds.joinToString(",")
+        val referenceStatus = data.referenceStatus
+        val composeStatus = referenceStatus?.composeStatus
+        if (composeStatus is ComposeStatus.VVOComment) {
+            service.replyComment(
+                cid = composeStatus.statusKey.id,
+                reply = composeStatus.statusKey.id,
+                id = composeStatus.rootId,
+                mid = composeStatus.rootId,
+                content = data.content,
+                st = st,
+                picId = mediaId,
+            )
+            timelinePageRevision.update { it + 1 }
+        } else if (composeStatus is ComposeStatus.Reply) {
+            service.commentStatus(
+                id = composeStatus.statusKey.id,
+                content = data.content,
+                st = st,
+                picId = mediaId,
+            )
+        } else if (composeStatus is ComposeStatus.Quote) {
+            service.repostStatus(
+                id = composeStatus.statusKey.id,
+                content = data.content,
+                st = st,
+                visible = visible,
+                picId = mediaId,
+            )
+        } else {
+            service.updateStatus(
+                content = data.content,
+                st = st,
+                visible = visible,
+                picId = mediaId,
+            )
+        }
+    }
+
+    override fun composeConfig(type: ComposeType): ComposeConfig =
+        ComposeConfig(
+            text = ComposeConfig.Text(2000),
+            visibility = type.vvoVisibility(),
+            media =
+                ComposeConfig.Media(
+                    if (type == ComposeType.New) 18 else 1,
+                    false,
+                    altTextMaxLength = -1,
+                    allowMediaOnly = false,
+                    compression = MEDIA_COMPRESSION,
+                ),
+            emoji =
+                ComposeConfig.Emoji(
+                    emoji = emojiHandler.emoji,
+                    mergeTag = "vvo@${accountKey.host}",
+                    accountKey = accountKey,
+                ),
+        )
+
+    private suspend fun like(event: PostEvent.VVO.Like) {
+        val st = ensureLogin()
+        if (event.liked) {
+            service.unlikeStatus(id = event.postKey.id, st = st)
+        } else {
+            service.likeStatus(id = event.postKey.id, st = st)
+        }
+    }
+
+    private suspend fun likeComment(event: PostEvent.VVO.LikeComment) {
+        val st = ensureLogin()
+        if (event.liked) {
+            service.likesDestroy(id = event.postKey.id, st = st)
+        } else {
+            service.likesUpdate(id = event.postKey.id, st = st)
+        }
+    }
+
+    private suspend fun favorite(event: PostEvent.VVO.Favorite) {
+        val st = ensureLogin()
+        if (event.favorited) {
+            service.unfavoriteStatus(id = event.postKey.id, st = st)
+        } else {
+            service.favoriteStatus(id = event.postKey.id, st = st)
+        }
+    }
+
+    fun favouriteTimeline() =
+        FavouriteRemoteMediator(
+            service = service,
+            accountKey = accountKey,
+        )
+
+    fun likeRemoteMediator() =
+        LikeRemoteMediator(
+            service = service,
+            accountKey = accountKey,
+        )
+
+    fun statusComment(statusKey: MicroBlogKey): RemoteLoader<UiTimelineV2> =
+        StatusCommentRemoteMediator(
+            service = service,
+            accountKey = accountKey,
+            statusKey = statusKey,
+            sort = null,
+        )
+
+    fun statusRepost(statusKey: MicroBlogKey): RemoteLoader<UiTimelineV2> =
+        StatusRepostRemoteMediator(
+            service = service,
+            accountKey = accountKey,
+            statusKey = statusKey,
+        )
+
+    override fun timelinePage(
+        pageId: String,
+        parameters: Map<String, String>,
+    ): RemoteLoader<UiTimelineV2> {
+        require(pageId == VVO_COMMENT_REPLIES_PAGE_ID) { "Unknown Weibo timeline page: $pageId" }
+        val commentId =
+            parameters[VVO_COMMENT_ID_PARAM]?.takeIf { it.isNotBlank() }
+                ?: throw IllegalArgumentException("Missing commentId parameter")
+        val commentKey = MicroBlogKey(id = commentId, host = accountKey.host)
+        return CommentChildRemoteMediator(
+            service = service,
+            accountKey = accountKey,
+            commentKey = commentKey,
+            rootStatusId = parameters[VVO_ROOT_STATUS_ID_PARAM],
+            cachedRootComment = {
+                try {
+                    cacheLookup.findPost(AccountType.Specific(accountKey), commentKey)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    null
+                }
+            },
+        )
+    }
+
+    fun commentChild(commentKey: MicroBlogKey): RemoteLoader<UiTimelineV2> =
+        CommentChildRemoteMediator(
+            service = service,
+            accountKey = accountKey,
+            commentKey = commentKey,
+        )
+
+    private fun statusExtendedText(statusKey: MicroBlogKey): Flow<UiState<String>> =
+        MemCacheable(
+            "status_extended_text_${accountKey}_$statusKey",
+        ) {
+            val st = ensureLogin()
+            val response = service.getStatusExtend(statusKey.id, st)
+            response.data?.longTextContent.orEmpty()
+        }.toUi()
+
+    /** 微博编辑历史：桌面端 editHistory 接口（带正文与编辑时间），供「已编辑」标签进入的编辑历史页使用。 */
+    override fun statusEditHistory(
+        statusKey: MicroBlogKey,
+    ): Flow<UiState<kotlinx.collections.immutable.ImmutableList<UiTimelineV2.EditHistoryEntry>>> =
+        MemCacheable(
+            // v3：v2 里 pic_ids 之外的字段仍解析不到（接口字段不统一），服务层改为
+            // 已知字段 + 递归兜底扫描，升键让旧缓存失效重新拉取。
+            "status_edit_history_v3_${accountKey}_$statusKey",
+        ) {
+            service
+                .statusEditHistory(statusKey.id, accountKey)
+                .mapNotNull { item ->
+                    // 正文可能是 HTML：去掉标签、保留换行（可见性行无正文时跳过）。
+                    val plain =
+                        item.text
+                            ?.replace(Regex("<br\\s*/?>", RegexOption.IGNORE_CASE), "\n")
+                            ?.replace(Regex("<[^>]*>"), "")
+                            ?.trim()
+                            .orEmpty()
+                    if (plain.isBlank() && item.historyType == null) return@mapNotNull null
+                    UiTimelineV2.EditHistoryEntry(
+                        editedAt = item.createdAt?.toUi(),
+                        content = UiTranslatableText(original = plain.toUiPlainText(listOf("zh-CN"))),
+                        // 该次编辑版本的附图：服务层已把 pic_ids / pics / pic_infos 多种字段
+                        // 统一归一化为 https 直链。
+                        images = item.images.toImmutableList(),
+                    )
+                }.toImmutableList()
+        }.toUi()
+
+    private suspend fun uploadMedia(
+        fileItem: FileItem,
+        st: String,
+    ): String {
+        val media = fileItem.uploadMedia()
+        require(!media.isVideo) { "Weibo video uploads are not supported" }
+        media.validate("Weibo")
+        val response =
+            service.uploadPic(
+                st = st,
+                media = media.compressImage(imageCompressor, MEDIA_COMPRESSION),
+            )
+        return response.picID ?: throw Exception("upload failed")
+    }
+
+    private suspend fun ensureLogin(): String {
+        val config = service.config()
+        if (config.data?.login != true) {
+            throw LoginExpiredException(
+                accountKey = accountKey,
+                platformId = VVO_PLATFORM_ID,
+            )
+        }
+        return requireNotNull(config.data.st) { "st is null" }
+    }
+
+    private suspend fun loadStatusDetail(statusKey: MicroBlogKey): UiTimelineV2 {
+        val regex =
+            "\\\$render_data\\s*=\\s*(\\[\\{.*?\\}\\])\\[0\\]\\s*\\|\\|\\s*\\{\\};".toRegex()
+        val response =
+            service
+                .getStatusDetail(statusKey.id)
+                .split("\n")
+                .joinToString("")
+        val json =
+            regex
+                .find(response)
+                ?.groupValues
+                ?.get(1)
+                ?.decodeJson<List<StatusDetailItem>>()
+                ?: throw Exception("status not found")
+
+        return json.firstOrNull()?.status?.render(accountKey) ?: throw Exception("status not found")
+    }
+}

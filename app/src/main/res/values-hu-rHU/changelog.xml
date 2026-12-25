@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="changelog_current"><![CDATA[
+            <span>%1$s verzió:</span>
+            <ul>
+                <li>A videók megjegyzik a lejátszási sebességet, és már akár 16×-os sebesség is választható.</li>
+                <li>Váltás az eredeti és a lefordított szöveg között a cikkekben, RSS-bejegyzésekben és a galéria részleteinél.</li>
+                <li>A Keresés és a Felfedezés csak a kiválasztott fiók által támogatott szakaszokat mutatja.</li>
+                <li>Javítottunk néhány webes bejelentkezési hibát.</li>
+            </ul>
+        ]]></string>
+    <string name="changelog_title">Üdv újra!</string>
+    <string name="changelog_message">Néhány változtatást végeztünk a legutóbbi bejelentkezésed óta. Íme a részletek:</string>
+</resources>

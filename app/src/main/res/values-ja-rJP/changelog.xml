@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="changelog_title">おかえりなさい！</string>
+    <string name="changelog_message">最後にログインしてからいくつかの変更がありました。詳細は次のとおりです:</string>
+    <string name="changelog_current"><![CDATA[
+            <span>バージョン %1$s:</span>
+            <ul>
+                <li>動画の再生速度を記憶し、最大16倍速まで選べるようになりました。</li>
+                <li>記事、RSS項目、ギャラリーの詳細で、原文と翻訳を切り替えられます。</li>
+                <li>検索と見つける画面には、選択中のアカウントで利用できる項目のみが表示されます。</li>
+                <li>Webログインに失敗することがある問題を修正しました。</li>
+            </ul>
+        ]]></string>
+</resources>

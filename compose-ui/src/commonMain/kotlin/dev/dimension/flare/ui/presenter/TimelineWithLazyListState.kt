@@ -1,0 +1,358 @@
+package dev.dimension.flare.ui.presenter
+
+import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState
+import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.platform.LocalDensity
+import dev.dimension.flare.common.PagingState
+import dev.dimension.flare.common.onSuccess
+import dev.dimension.flare.data.model.tab.UiTimelineTabItem
+import dev.dimension.flare.ui.model.UiTimelineV2
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.withContext
+import moe.tlaster.precompose.molecule.producePresenter
+import kotlin.math.roundToInt
+
+@Immutable
+public interface TimelineWithLazyListState : TimelineItemPresenter.State {
+    public val showNewToots: Boolean
+    public val lazyListState: LazyStaggeredGridState
+    public val newPostsCount: Int
+
+    public fun onNewTootsShown()
+
+    public fun loadGap(message: UiTimelineV2.Gap) {
+        message.onActivate?.invoke {}
+    }
+}
+
+/**
+ * UI-side composable that exposes the timeline paging state plus scroll-bound indicator state
+ * (new-toots banner, scroll-to-top etc.) bound to the supplied [lazyStaggeredGridState].
+ *
+ * The paging/refresh portion runs inside a molecule presenter scoped to a `ViewModel`
+ * (so it survives configuration changes), while the lazyListState-dependent effects run in
+ * plain Composition. This avoids capturing a stale `LazyStaggeredGridState` across Activity
+ * recreation — every fresh Composition rebinds its own [lazyStaggeredGridState] to the effects.
+ */
+@Composable
+public fun rememberTimelineItemPresenterWithLazyListState(
+    item: UiTimelineTabItem,
+    isHomeTimeline: Boolean = false,
+    lazyStaggeredGridState: LazyStaggeredGridState = rememberLazyStaggeredGridState(),
+    leadingItemCount: Int = 0,
+): TimelineWithLazyListState {
+    val baseState by producePresenter("timeline_${item.id}_${item.contentSourceKey}_$isHomeTimeline") {
+        remember(item.id, item.contentSourceKey, isHomeTimeline) { TimelineItemPresenter(item, isHomeTimeline) }.invoke()
+    }
+    return key(item.id, item.contentSourceKey, isHomeTimeline) {
+        rememberTimelineWithLazyListState(baseState, lazyStaggeredGridState, leadingItemCount, LocalDensity.current.density)
+    }
+}
+
+@Composable
+internal fun rememberTimelineWithLazyListState(
+    baseState: TimelineItemPresenter.State,
+    lazyListState: LazyStaggeredGridState,
+    leadingItemCount: Int = 0,
+    density: Float = 1f,
+): TimelineWithLazyListState {
+    val latestReading by rememberUpdatedState(baseState.reading)
+    val currentLeadingItemCount by rememberUpdatedState(leadingItemCount)
+    var restoring by remember { mutableStateOf(false) }
+    var scrollingByUser by remember { mutableStateOf(false) }
+    var gapAnchor by remember { mutableStateOf<GapScrollAnchor?>(null) }
+    var activatingGaps by remember { mutableStateOf(emptySet<Pair<String, Long>>()) }
+    var newPostCount by remember { mutableIntStateOf(0) }
+    val isAtTheTop by remember(lazyListState) {
+        derivedStateOf {
+            lazyListState.firstVisibleItemIndex == 0 &&
+                lazyListState.firstVisibleItemScrollOffset == 0
+        }
+    }
+    LaunchedEffect(lazyListState, baseState.reading != null) {
+        latestReading?.restoreCurrentPosition()
+    }
+    if (baseState.listState is PagingState.Empty) SideEffect { gapAnchor = null }
+    baseState.listState.onSuccess {
+        val currentPagingState by rememberUpdatedState(this)
+        SideEffect {
+            val anchor = gapAnchor
+            if (anchor != null && !lazyListState.isScrollInProgress && latestReading?.restorePosition == null) {
+                val index = indexOfLazyItemKey(anchor.itemKey)
+                val visible = index?.let { at -> lazyListState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == at + leadingItemCount } }
+                if (index != null && (visible?.index != index + leadingItemCount || visible.offset.y != -anchor.scrollOffset)) {
+                    lazyListState.requestScrollToItem(index + leadingItemCount, anchor.scrollOffset)
+                }
+            }
+        }
+        LaunchedEffect(this, gapAnchor, leadingItemCount) {
+            val anchor = gapAnchor ?: return@LaunchedEffect
+            val index = indexOfLazyItemKey(anchor.itemKey)
+            if (index == null) {
+                val keys = (0 until itemCount).mapNotNull { lazyItemKeyAt(it) }.toSet()
+                val oldIndex = anchor.itemOrder.indexOf(anchor.itemKey)
+                // A clipped paging window is not evidence that the reading item was deleted.
+                if (anchor.itemOrder.take(oldIndex).any { it in keys } &&
+                    anchor.itemOrder.drop(oldIndex + 1).any { it in keys }
+                ) {
+                    gapAnchor = null
+                }
+                return@LaunchedEffect
+            }
+            // Queue a remeasure during layout notification, before the displaced item is drawn.
+            withContext(Dispatchers.Main.immediate) {
+                snapshotFlow {
+                    val layout = lazyListState.layoutInfo
+                    layout.totalItemsCount to layout.visibleItemsInfo.map { Triple(it.key, it.offset, it.size) }
+                }.collect {
+                    if (lazyListState.isScrollInProgress || latestReading?.restorePosition != null) return@collect
+                    val visible = lazyListState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == index + leadingItemCount }
+                    if (visible?.index == index + leadingItemCount && visible.offset.y == -anchor.scrollOffset) return@collect
+                    restoring = true
+                    try {
+                        lazyListState.requestScrollToItem(index + leadingItemCount, anchor.scrollOffset)
+                    } finally {
+                        restoring = false
+                    }
+                }
+            }
+        }
+        val reader = baseState.reading
+        val target = reader?.restorePosition
+        // A replacement page can contain the target without changing itemCount.
+        LaunchedEffect(target, this, lazyListState, leadingItemCount) {
+            if (target == null || reader.restorePosition !== target || lazyListState.isScrollInProgress) return@LaunchedEffect
+            val index =
+                if (target.itemKey != null) {
+                    indexOfLazyItemKey(target.itemKey)
+                } else {
+                    target.index.takeIf { it in 0 until itemCount && peek(it) != null }
+                } ?: return@LaunchedEffect
+            gapAnchor = null
+            restoring = true
+            try {
+                lazyListState.scrollToItem(index + leadingItemCount)
+                if (reader.restorePosition !== target) return@LaunchedEffect
+                val height =
+                    lazyListState.layoutInfo.visibleItemsInfo
+                        .firstOrNull { it.index == index + leadingItemCount }
+                        ?.size
+                        ?.height
+                val offset = (-target.offset * density).roundToInt().coerceAtMost(height?.minus(1)?.coerceAtLeast(0) ?: Int.MAX_VALUE)
+                if (offset != 0) lazyListState.scrollToItem(index + leadingItemCount, offset)
+                reader.restorationFinished()
+            } finally {
+                restoring = false
+            }
+        }
+        LaunchedEffect(lazyListState) {
+            var userScrolled = false
+            snapshotFlow { lazyListState.isScrollInProgress }.distinctUntilChanged().collect { scrolling ->
+                if (restoring) return@collect
+                if (scrolling) {
+                    gapAnchor = null
+                    userScrolled = true
+                    scrollingByUser = true
+                    latestReading?.restorationFinished()
+                } else if (userScrolled) {
+                    lazyListState.layoutInfo.visibleItemsInfo
+                        .filter { info ->
+                            val index = info.index - currentLeadingItemCount
+                            info.offset.y + info.size.height > 0 && index in 0 until currentPagingState.itemCount &&
+                                currentPagingState.matchesLazyItemKey(index, info.key)
+                        }.minWithOrNull(compareBy({ it.offset.y }, { it.offset.x }))
+                        ?.let { visible ->
+                            latestReading?.positionChanged(
+                                visible.index - currentLeadingItemCount,
+                                visible.offset.y.toDouble() / density,
+                                visible.key as? String,
+                            )
+                        }
+                    userScrolled = false
+                    scrollingByUser = false
+                }
+            }
+        }
+        LaunchedEffect(lazyListState) {
+            snapshotFlow {
+                lazyListState.layoutInfo.visibleItemsInfo
+                    .filter { info ->
+                        info.offset.y + info.size.height > 0 && (info.index - currentLeadingItemCount)
+                            .takeIf { it in 0 until currentPagingState.itemCount }
+                            ?.let { currentPagingState.matchesLazyItemKey(it, info.key) } == true
+                    }.minWithOrNull(compareBy({ it.offset.y }, { it.offset.x }))
+                    ?.let { Triple(it.index - currentLeadingItemCount, it.offset.y, it.key as? String) }
+            }.collect { position ->
+                if (!restoring && position != null) {
+                    latestReading?.viewportChanged(position.first, position.second.toDouble() / density, position.third)
+                }
+            }
+        }
+        DisposableEffect(lazyListState) {
+            onDispose {
+                if (scrollingByUser && !restoring && latestReading?.restorePosition == null) {
+                    lazyListState.layoutInfo.visibleItemsInfo
+                        .firstOrNull { info ->
+                            val index = info.index - currentLeadingItemCount
+                            info.offset.y + info.size.height > 0 && index in 0 until currentPagingState.itemCount &&
+                                currentPagingState.matchesLazyItemKey(index, info.key)
+                        }?.let {
+                            latestReading
+                                ?.positionChanged(
+                                    it.index - currentLeadingItemCount,
+                                    it.offset.y.toDouble() / density,
+                                    it.key as? String,
+                                )
+                        }
+                }
+                latestReading?.savePosition()
+            }
+        }
+        LaunchedEffect(lazyListState) {
+            var previousKeys = emptySet<String>()
+            snapshotFlow {
+                val pagingState = currentPagingState
+                (0 until pagingState.itemCount).mapNotNull { pagingState.peek(it)?.itemKey }
+            }.collect { keys ->
+                if (keys.isNotEmpty()) {
+                    // Count the new prefix before the first previously loaded post.
+                    // Scroll indices can already have moved by the time this snapshot arrives.
+                    if (previousKeys.isNotEmpty() && !isAtTheTop) {
+                        newPostCount += keys.takeWhile { it !in previousKeys }.size
+                    }
+                    previousKeys = keys.toSet()
+                }
+            }
+        }
+        LaunchedEffect(lazyListState) {
+            snapshotFlow {
+                val index = lazyListState.firstVisibleItemIndex
+                index to
+                    lazyListState.layoutInfo.visibleItemsInfo
+                        .firstOrNull { it.index == index }
+                        ?.key
+            }.drop(1)
+                .collect { (index, key) ->
+                    if (newPostCount == 0) return@collect
+                    // Consume posts on viewport changes, not paging updates whose
+                    // new indices may arrive before the grid preserves its position.
+                    // A measured item's key also excludes any leading header cards.
+                    val pagingState = currentPagingState
+                    val visiblePostIndex = index - currentLeadingItemCount
+                    val postIndex =
+                        when {
+                            key == null -> index
+                            pagingState.peek(visiblePostIndex)?.itemKey == key -> visiblePostIndex
+                            else -> (0 until pagingState.itemCount).indexOfFirst { pagingState.peek(it)?.itemKey == key }
+                        }
+                    if (postIndex >= 0) {
+                        newPostCount = minOf(newPostCount, postIndex)
+                    }
+                }
+        }
+    }
+    LaunchedEffect(isAtTheTop) {
+        if (isAtTheTop) {
+            newPostCount = 0
+        }
+    }
+    return object :
+        TimelineWithLazyListState,
+        TimelineItemPresenter.State by baseState {
+        override val showNewToots = baseState.reading?.hasNewContent ?: (newPostCount > 0)
+        override val lazyListState = lazyListState
+        override val newPostsCount = newPostCount
+
+        override fun onNewTootsShown() {
+            newPostCount = 0
+        }
+
+        override fun loadGap(message: UiTimelineV2.Gap) {
+            val activate = message.onActivate ?: return
+            val request = message.stableItemKey to message.revision
+            if (message.loading || request in activatingGaps) return
+            activatingGaps += request
+            gapAnchor = null
+            baseState.listState.onSuccess {
+                val gapIndex = (0 until itemCount).firstOrNull { peek(it)?.stableItemKey == message.stableItemKey } ?: return@onSuccess
+                val next = (gapIndex + 1 until itemCount).firstOrNull { peek(it)?.isPaginationGap == false }
+                val visible = lazyListState.layoutInfo.visibleItemsInfo
+                val below =
+                    next?.let { index ->
+                        visible.firstOrNull { it.index == index + leadingItemCount && matchesLazyItemKey(index, it.key) }
+                    }
+                val anchor =
+                    below ?: visible
+                        .filter { info ->
+                            val index = info.index - leadingItemCount
+                            info.offset.y + info.size.height > 0 && index in 0 until itemCount &&
+                                matchesLazyItemKey(index, info.key)
+                        }.minWithOrNull(compareBy({ it.offset.y }, { it.offset.x }))
+                if (anchor != null) {
+                    val index = anchor.index - leadingItemCount
+                    val itemKey = lazyKeyPrefix(checkNotNull(peek(index)))
+                    gapAnchor =
+                        GapScrollAnchor(
+                            itemKey,
+                            -anchor.offset.y,
+                            (0 until itemCount).mapNotNull { lazyItemKeyAt(it) },
+                        )
+                    latestReading?.positionChanged(index, anchor.offset.y.toDouble() / density, itemKey)
+                }
+            }
+            activate { activatingGaps -= request }
+        }
+    }
+}
+
+private data class GapScrollAnchor(
+    val itemKey: String,
+    val scrollOffset: Int,
+    val itemOrder: List<String>,
+)
+
+/**
+ * Lazy 项 key 是 `"${stableItemKey}@${accountType}"`，重复项追加 `#第几次出现`（见 LazyStatusItems.status）。
+ * 位置书签里的 itemKey 也来自这个 key，因此绝不能拿 stableItemKey 直接比较，否则永远不相等，
+ * 位置就永远不会被记录（表现为每次回首页都在顶部）。比较时忽略末尾重复序号，兼容旧版 `#页内下标` 存档。
+ */
+private fun lazyKeyPrefix(item: UiTimelineV2): String = "${item.stableItemKey}@${item.accountType}"
+
+private fun PagingState.Success<UiTimelineV2>.lazyItemKeyAt(index: Int): String? {
+    val item = peek(index) ?: return null
+    if (item.isPaginationGap) return null
+    return lazyKeyPrefix(item)
+}
+
+private fun PagingState.Success<UiTimelineV2>.matchesLazyItemKey(index: Int, key: Any?): Boolean {
+    val raw = key as? String ?: return false
+    val item = peek(index) ?: return false
+    if (item.isPaginationGap) return false
+    val prefix = lazyKeyPrefix(item)
+    return raw == item.stableItemKey || raw == prefix || raw.substringBeforeLast('#') == prefix
+}
+
+private fun PagingState.Success<UiTimelineV2>.indexOfLazyItemKey(key: String?): Int? {
+    if (key == null) return null
+    val wanted = key.substringBeforeLast('#')
+    return (0 until itemCount).firstOrNull { index ->
+        val item = peek(index) ?: return@firstOrNull false
+        !item.isPaginationGap && (wanted == lazyKeyPrefix(item) || wanted == item.stableItemKey)
+    }
+}
