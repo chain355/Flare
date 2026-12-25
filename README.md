@@ -1,6 +1,6 @@
 # Flare（COUI 定制版）
 
-基于 [flaresocialapp/Flare](https://github.com/flaresocialapp/Flare) 的个人定制分支，当前版本 **1.12.1（versionCode 1911）**，包名 `dev.dimension.flare.coui2`。
+基于 [flaresocialapp/Flare](https://github.com/flaresocialapp/Flare) 的个人定制分支，当前版本 **1.12.2（versionCode 1912）**，包名 `dev.dimension.flare.coui2`。
 
 以下仅列出当前版本相对上游官方版仍然有效的功能新增、增强与移除项。
 
@@ -58,7 +58,7 @@
 - 多图帖子在悬浮操作栏上方显示圆点浮标；超过 8 张自动压缩间距。
 - 多图下载改为 COUI 原生菜单「下载当前图片 / 下载全部」，锚定手指位置并带入退场动画。
 - 视频进度条与播放控制合并为 COUI 玻璃胶囊，支持进度拖动 seek 与倍速菜单。
-- 视频画面通过 PixelCopy 抓帧，为上下黑边与控制胶囊提供实时模糊。
+- 视频画面改用 TextureView 承载并从纹理抓帧，兼顾时间线卡片/全屏查看器/玻璃材质图层合成，避免视频黑屏；抓帧同时为上下黑边与控制胶囊提供实时模糊。
 
 ### 首页与时间线
 

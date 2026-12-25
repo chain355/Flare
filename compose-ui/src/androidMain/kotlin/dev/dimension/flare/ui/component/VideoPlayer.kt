@@ -3,14 +3,11 @@
 package dev.dimension.flare.ui.component
 
 import android.app.Activity
-import android.graphics.Bitmap
 import android.app.Application
 import android.content.ComponentCallbacks2
 import android.content.Context
 import android.content.res.Configuration
 import android.os.Bundle
-import android.os.Handler
-import android.os.Looper
 import androidx.annotation.OptIn
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
@@ -47,8 +44,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
-import android.view.PixelCopy
-import android.view.SurfaceView
 import android.view.TextureView
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.LifecycleStartEffect
@@ -58,8 +53,6 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
-import androidx.media3.ui.AspectRatioFrameLayout
-import androidx.media3.ui.PlayerView
 import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.ui.compose.modifiers.resizeWithContentScale
 import androidx.media3.ui.compose.state.rememberPresentationState
@@ -73,15 +66,12 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.suspendCancellableCoroutine
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.koinInject
 import org.koin.core.annotation.Provided
 import org.koin.core.annotation.Single
 import java.util.Collections
 import java.util.WeakHashMap
-import java.util.concurrent.atomic.AtomicBoolean
-import kotlin.coroutines.resume
 
 private val audioAttributes by lazy {
     AudioAttributes
@@ -207,9 +197,9 @@ public fun VideoPlayer(
         }
     val binding = rememberSurfaceBinding(request, playback, muted, playbackSpeed)
     val player = binding.first
-    var videoSurfaceView by remember { mutableStateOf<SurfaceView?>(null) }
+    var videoTextureView by remember { mutableStateOf<TextureView?>(null) }
     // 父级每次重组都会传入新的 lambda；用 rememberUpdatedState 固定副作用 key，
-    // 否则实时模糊采样会反复重启 LaunchedEffect，持续抢占 PixelCopy。
+    // 否则实时模糊采样会随父级重组反复重启 LaunchedEffect。
     val currentOnVideoFrame by rememberUpdatedState(onVideoFrame)
 
     LifecycleResumeEffect(binding.second) {
@@ -250,15 +240,15 @@ public fun VideoPlayer(
                 PlayerSurfaceWithCapture(
                     player = player,
                     modifier = playerModifier,
-                    onSurfaceView = { videoSurfaceView = it },
+                    onTextureView = { videoTextureView = it },
                 )
-                if (onVideoFrame != null && videoSurfaceView != null) {
-                    LaunchedEffect(player, videoSurfaceView) {
-                        val view = videoSurfaceView ?: return@LaunchedEffect
+                if (onVideoFrame != null && videoTextureView != null) {
+                    LaunchedEffect(player, videoTextureView) {
+                        val view = videoTextureView ?: return@LaunchedEffect
                         while (true) {
                             currentOnVideoFrame?.let { callback ->
                                 if (player.isPlaying) {
-                                    captureSurfaceFrame(view)?.let(callback)
+                                    captureTextureFrame(view)?.let(callback)
                                 }
                             }
                             delay(140)
@@ -277,75 +267,54 @@ public fun VideoPlayer(
 
 /**
  * 用 TextureView 承载视频，替代默认的 SurfaceView。
- * TextureView 的内容会进入 View/GraphicsLayer，可以被 COUI 控件作为实时模糊采样源；
- * SurfaceView 走独立合成层，无法被截取，也无法与其上的玻璃材质正确叠加。
+ * TextureView 会进入 View/GraphicsLayer，既能被 COUI 玻璃材质/查看器图层正确合成，
+ * 也能在 Compose 的 Pager、alpha/graphicsLayer 等变换下正常显示；
+ * SurfaceView 走独立合成层，在这些容器中容易变成黑屏。
  */
 @Composable
 private fun PlayerSurfaceWithCapture(
     player: ExoPlayer,
     modifier: Modifier = Modifier,
-    onSurfaceView: (SurfaceView?) -> Unit,
+    onTextureView: (TextureView?) -> Unit,
 ) {
+    val attached = remember { arrayOfNulls<TextureView>(1) }
     AndroidView(
         factory = { context ->
-            PlayerView(context).apply {
-                useController = false
-                resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
-                setShowBuffering(PlayerView.SHOW_BUFFERING_NEVER)
-                setShutterBackgroundColor(android.graphics.Color.TRANSPARENT)
-                setBackgroundColor(android.graphics.Color.TRANSPARENT)
-                setKeepContentOnPlayerReset(true)
-                this.player = player
-                onSurfaceView(videoSurfaceView as? SurfaceView)
+            TextureView(context).also { view ->
+                attached[0] = view
+                onTextureView(view)
+                player.setVideoTextureView(view)
             }
         },
         update = { view ->
-            view.player = player
-            onSurfaceView(view.videoSurfaceView as? SurfaceView)
+            if (attached[0] !== view) {
+                attached[0]?.let { player.clearVideoTextureView(it) }
+                attached[0] = view
+                onTextureView(view)
+            }
+            player.setVideoTextureView(view)
         },
         modifier = modifier,
     )
     DisposableEffect(player) {
         onDispose {
-            onSurfaceView(null)
-            player.clearVideoSurface()
+            attached[0]?.let { player.clearVideoTextureView(it) }
+            attached[0] = null
+            onTextureView(null)
         }
     }
 }
 
-/** PixelCopy 只做低分辨率采样（96×54），每 140ms 一帧，成本远低于全屏截帧。 */
-private suspend fun captureSurfaceFrame(view: SurfaceView): ImageBitmap? =
-    suspendCancellableCoroutine { continuation ->
-        if (!view.holder.surface.isValid || view.width <= 0 || view.height <= 0) {
-            continuation.resume(null)
-            return@suspendCancellableCoroutine
+/** TextureView 直接从硬件纹理读取低分辨率帧（96×54），用于全屏查看器的实时模糊背板。 */
+private fun captureTextureFrame(view: TextureView): ImageBitmap? =
+    try {
+        if (!view.isAvailable || view.width <= 0 || view.height <= 0) {
+            null
+        } else {
+            view.getBitmap(96, 54)?.asImageBitmap()
         }
-        val bitmap = Bitmap.createBitmap(96, 54, Bitmap.Config.ARGB_8888)
-        // 成功交付给 Compose 后 bitmap 可能仍在模糊背板中显示，
-        // 取消时不能把已交付的 bitmap recycle，否则会画出黑块或崩溃。
-        val delivered = AtomicBoolean(false)
-        continuation.invokeOnCancellation {
-            if (delivered.compareAndSet(false, true)) bitmap.recycle()
-        }
-        try {
-            PixelCopy.request(
-                view,
-                bitmap,
-                { result ->
-                    if (result == PixelCopy.SUCCESS && continuation.isActive) {
-                        delivered.set(true)
-                        continuation.resume(bitmap.asImageBitmap())
-                    } else {
-                        if (delivered.compareAndSet(false, true)) bitmap.recycle()
-                        if (continuation.isActive) continuation.resume(null)
-                    }
-                },
-                Handler(Looper.getMainLooper()),
-            )
-        } catch (_: Throwable) {
-            if (delivered.compareAndSet(false, true)) bitmap.recycle()
-            if (continuation.isActive) continuation.resume(null)
-        }
+    } catch (_: Throwable) {
+        null
     }
 
 @Composable
