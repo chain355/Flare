@@ -33,6 +33,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -79,6 +80,7 @@ import org.koin.core.annotation.Provided
 import org.koin.core.annotation.Single
 import java.util.Collections
 import java.util.WeakHashMap
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.resume
 
 private val audioAttributes by lazy {
@@ -206,6 +208,9 @@ public fun VideoPlayer(
     val binding = rememberSurfaceBinding(request, playback, muted, playbackSpeed)
     val player = binding.first
     var videoSurfaceView by remember { mutableStateOf<SurfaceView?>(null) }
+    // 父级每次重组都会传入新的 lambda；用 rememberUpdatedState 固定副作用 key，
+    // 否则实时模糊采样会反复重启 LaunchedEffect，持续抢占 PixelCopy。
+    val currentOnVideoFrame by rememberUpdatedState(onVideoFrame)
 
     LifecycleResumeEffect(binding.second) {
         resumed = true
@@ -248,11 +253,13 @@ public fun VideoPlayer(
                     onSurfaceView = { videoSurfaceView = it },
                 )
                 if (onVideoFrame != null && videoSurfaceView != null) {
-                    LaunchedEffect(player, videoSurfaceView, onVideoFrame) {
+                    LaunchedEffect(player, videoSurfaceView) {
                         val view = videoSurfaceView ?: return@LaunchedEffect
                         while (true) {
-                            if (player.isPlaying) {
-                                captureSurfaceFrame(view)?.let(onVideoFrame)
+                            currentOnVideoFrame?.let { callback ->
+                                if (player.isPlaying) {
+                                    captureSurfaceFrame(view)?.let(callback)
+                                }
                             }
                             delay(140)
                         }
@@ -314,27 +321,31 @@ private suspend fun captureSurfaceFrame(view: SurfaceView): ImageBitmap? =
             return@suspendCancellableCoroutine
         }
         val bitmap = Bitmap.createBitmap(96, 54, Bitmap.Config.ARGB_8888)
+        // 成功交付给 Compose 后 bitmap 可能仍在模糊背板中显示，
+        // 取消时不能把已交付的 bitmap recycle，否则会画出黑块或崩溃。
+        val delivered = AtomicBoolean(false)
+        continuation.invokeOnCancellation {
+            if (delivered.compareAndSet(false, true)) bitmap.recycle()
+        }
         try {
             PixelCopy.request(
                 view,
                 bitmap,
                 { result ->
-                    if (!continuation.isActive) {
-                        bitmap.recycle()
-                    } else if (result == PixelCopy.SUCCESS) {
+                    if (result == PixelCopy.SUCCESS && continuation.isActive) {
+                        delivered.set(true)
                         continuation.resume(bitmap.asImageBitmap())
                     } else {
-                        bitmap.recycle()
-                        continuation.resume(null)
+                        if (delivered.compareAndSet(false, true)) bitmap.recycle()
+                        if (continuation.isActive) continuation.resume(null)
                     }
                 },
                 Handler(Looper.getMainLooper()),
             )
         } catch (_: Throwable) {
-            bitmap.recycle()
-            continuation.resume(null)
+            if (delivered.compareAndSet(false, true)) bitmap.recycle()
+            if (continuation.isActive) continuation.resume(null)
         }
-        continuation.invokeOnCancellation { bitmap.recycle() }
     }
 
 @Composable

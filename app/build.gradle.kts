@@ -92,6 +92,10 @@ android {
             // 正式发布使用 R8 裁剪、混淆与优化（GitHub Actions 已验证）。
             optimization {
                 enable = true
+                keepRules {
+                    includeDefault = true
+                    files.add(file("proguard-rules.pro"))
+                }
             }
             // START Non-FOSS component
             if (project.file("google-services.json").exists()) {
