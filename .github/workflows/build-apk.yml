@@ -15,6 +15,10 @@ jobs:
     timeout-minutes: 180
     env:
       JAVA_TOOL_OPTIONS: -Djava.awt.headless=true
+      SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
+      KEY_STORE_PASSWORD: ${{ secrets.KEY_STORE_PASSWORD }}
+      KEY_ALIAS: ${{ secrets.ALIAS }}
+      KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -30,6 +34,17 @@ jobs:
         uses: android-actions/setup-android@v4
         with:
           packages: platform-tools
+
+      - name: Apply signing
+        if: env.SIGNING_KEY != ''
+        run: |
+          echo "$SIGNING_KEY" | base64 -d > key.jks
+          cat > signing.properties <<EOF
+          storeFile=key.jks
+          storePassword=$KEY_STORE_PASSWORD
+          keyAlias=$KEY_ALIAS
+          keyPassword=$KEY_PASSWORD
+          EOF
 
       - name: Build release APK
         run: |
