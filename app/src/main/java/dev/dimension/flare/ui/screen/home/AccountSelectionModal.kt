@@ -41,12 +41,14 @@ internal fun AccountSelectionModal(
                 verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
             ) {
                 for (index in 0 until it.size) {
-                    val (accountKey, data) = it[index]
+                    val accountItem = it[index]
+                    val accountKey = accountItem.account.accountKey
+                    val data = accountItem.profile
                     AccountItem(
                         userState = data,
                         shapes = ListItemDefaults.segmentedShapes2(index, it.size),
                         onClick = {
-                            state.setActiveAccount(it)
+                            state.setActiveAccount(accountKey)
                             onBack.invoke()
                         },
                         toLogin = {

@@ -1,621 +1,1779 @@
-package dev.dimension.flare.ui.screen.settings
+package dev.dimension.flare.ui.screen.manga
 
-import androidx.compose.animation.core.AnimationConstants
+import dev.dimension.flare.ui.component.CouiTabRow
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.exclude
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridScope
+import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
+import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
+import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.foundation.shape.RoundedCornerShape
+import dev.dimension.flare.ui.component.CouiAlertDialog as AlertDialog
+import androidx.compose.material3.Button
+import dev.dimension.flare.ui.component.FlareMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItemColors
-import androidx.compose.material3.ListItemDefaults
-import androidx.compose.material3.ListItemElevation
-import androidx.compose.material3.ListItemShapes
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.FilterChip
+import dev.dimension.flare.ui.component.CouiIconButton as IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FloatingToolbarDefaults
+import androidx.compose.material3.HorizontalFloatingToolbar
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.RadioButton
-import androidx.compose.material3.SegmentedListItem
-import androidx.compose.material3.SwipeToDismissBox
-import androidx.compose.material3.SwipeToDismissBoxValue
+import androidx.compose.material3.ScaffoldDefaults
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.rememberSwipeToDismissBoxState
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import compose.icons.FontAwesomeIcons
+import compose.icons.fontawesomeicons.Brands
 import compose.icons.fontawesomeicons.Solid
-import compose.icons.fontawesomeicons.solid.Bars
+import compose.icons.fontawesomeicons.brands.Chrome
+import compose.icons.fontawesomeicons.solid.ArrowsRotate
+import compose.icons.fontawesomeicons.solid.BookOpen
 import compose.icons.fontawesomeicons.solid.EllipsisVertical
-import compose.icons.fontawesomeicons.solid.FaceSadTear
-import compose.icons.fontawesomeicons.solid.Plus
-import compose.icons.fontawesomeicons.solid.Trash
-import compose.icons.fontawesomeicons.solid.UserPlus
+import compose.icons.fontawesomeicons.solid.Images
+import compose.icons.fontawesomeicons.solid.ShareNodes
 import dev.dimension.flare.R
-import dev.dimension.flare.data.model.ProxyRef
-import dev.dimension.flare.data.repository.LoginExpiredException
-import dev.dimension.flare.data.repository.RequireReLoginException
+import dev.dimension.flare.common.PagingState
+import dev.dimension.flare.common.onEmpty
+import dev.dimension.flare.common.onError
+import dev.dimension.flare.common.onLoading
+import dev.dimension.flare.common.onSuccess
+import dev.dimension.flare.data.model.TimelineDisplayMode
+import dev.dimension.flare.model.AccountType
 import dev.dimension.flare.model.MicroBlogKey
-import dev.dimension.flare.model.UnsupportedPlatformException
-import dev.dimension.flare.ui.component.AvatarComponent
-import dev.dimension.flare.ui.component.AvatarComponentDefaults
+import dev.dimension.flare.ui.common.items
 import dev.dimension.flare.ui.component.BackButton
+import dev.dimension.flare.ui.component.ErrorContent
 import dev.dimension.flare.ui.component.FAIcon
-import dev.dimension.flare.ui.component.FlareLargeFlexibleTopAppBar
+import dev.dimension.flare.ui.component.FlareDropdownMenu
 import dev.dimension.flare.ui.component.FlareScaffold
-import dev.dimension.flare.ui.component.NetworkImage
-import dev.dimension.flare.ui.component.RichText
-import dev.dimension.flare.ui.component.TabIcon
-import dev.dimension.flare.ui.component.ThemeIconData
-import dev.dimension.flare.ui.component.ThemedIcon
-import dev.dimension.flare.ui.component.placeholder
-import dev.dimension.flare.ui.component.resolveText
+import dev.dimension.flare.ui.component.FlareTopAppBar
+import dev.dimension.flare.ui.component.LocalTimelineAppearance
+import dev.dimension.flare.ui.component.RefreshContainer
+import dev.dimension.flare.ui.component.platform.isBigScreen
+import dev.dimension.flare.ui.component.status.GalleryTimelineItem
+import dev.dimension.flare.ui.component.status.LazyStatusVerticalStaggeredGrid
 import dev.dimension.flare.ui.component.status.ListEmptyView
+import dev.dimension.flare.ui.component.status.appendStateUI
+import dev.dimension.flare.ui.component.status.status
 import dev.dimension.flare.ui.component.toImageVector
-import dev.dimension.flare.ui.model.UiAccount
+import dev.dimension.flare.ui.model.ClickContext
+import dev.dimension.flare.ui.model.ClickEvent
+import dev.dimension.flare.ui.model.TranslationBarState
 import dev.dimension.flare.ui.model.UiIcon
-import dev.dimension.flare.ui.model.UiProfile
-import dev.dimension.flare.ui.model.UiState
-import dev.dimension.flare.ui.model.UiStrings
-import dev.dimension.flare.ui.model.UiText
-import dev.dimension.flare.ui.model.asType
-import dev.dimension.flare.ui.model.isError
-import dev.dimension.flare.ui.model.isSuccess
+import dev.dimension.flare.ui.model.UiMangaChapter
+import dev.dimension.flare.ui.model.UiMangaDetail
+import dev.dimension.flare.ui.model.UiTimelineV2
 import dev.dimension.flare.ui.model.onError
 import dev.dimension.flare.ui.model.onLoading
 import dev.dimension.flare.ui.model.onSuccess
 import dev.dimension.flare.ui.model.takeSuccess
-import dev.dimension.flare.ui.model.toUiImage
 import dev.dimension.flare.ui.presenter.invoke
-import dev.dimension.flare.ui.presenter.login.ReloginTarget
-import dev.dimension.flare.ui.presenter.settings.AccountsState.AccountItem
+import dev.dimension.flare.ui.presenter.manga.MangaDetailPresenter
+import dev.dimension.flare.ui.presenter.manga.PrimaryReadTarget
+import dev.dimension.flare.ui.route.DeeplinkRoute
+import dev.dimension.flare.ui.route.Route
+import dev.dimension.flare.ui.route.toUri
 import dev.dimension.flare.ui.theme.screenHorizontalPadding
-import dev.dimension.flare.ui.theme.segmentedShapes2
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
+import moe.tlaster.nestedscrollview.NestedScrollViewState
+import moe.tlaster.nestedscrollview.VerticalNestedScrollView
+import moe.tlaster.nestedscrollview.rememberNestedScrollViewState
 import moe.tlaster.precompose.molecule.producePresenter
-import sh.calvin.reorderable.ReorderableItem
-import sh.calvin.reorderable.rememberReorderableLazyListState
 
-internal data class AccountMenuAction(
-    val label: UiStrings,
-    val icon: UiIcon,
-)
+private val MangaGridSpacing = 8.dp
+private val MangaMetaPaneWidth = 360.dp
+private val FloatingToolbarClearance = 96.dp
+private val StandardBottomClearance = 24.dp
 
-internal fun resolveAccountSettingsMenuAction(item: AccountItem): AccountMenuAction? {
-    if (!item.account.platformAvailable || !item.accountSettingsAvailability.isAvailable) {
-        return null
+internal enum class AndroidMangaTab {
+    Chapters,
+    Comments,
+    Recommendations,
+}
+
+internal fun computeAndroidMangaHeroTopBarAlpha(
+    offsetPx: Float,
+    fadeStartPx: Float,
+    fadeEndPx: Float,
+): Float {
+    if (!offsetPx.isFinite() || !fadeStartPx.isFinite() || !fadeEndPx.isFinite() || fadeEndPx <= fadeStartPx) {
+        return 0f
     }
-    return if (item.accountSettingsAvailability.canEditProfile) {
-        AccountMenuAction(label = UiStrings.AccountEditTitle, icon = UiIcon.Edit)
+    val scrolledPx = -offsetPx
+    if (scrolledPx <= fadeStartPx) return 0f
+    return ((scrolledPx - fadeStartPx) / (fadeEndPx - fadeStartPx)).coerceIn(0f, 1f)
+}
+
+internal fun buildAndroidMangaTabs(
+    supportsComments: Boolean,
+    supportsRecommendations: Boolean,
+): List<AndroidMangaTab> =
+    buildList {
+        add(AndroidMangaTab.Chapters)
+        if (supportsComments) add(AndroidMangaTab.Comments)
+        if (supportsRecommendations) add(AndroidMangaTab.Recommendations)
+    }
+
+internal fun resolveActiveAndroidMangaTabIndex(
+    currentPage: Int,
+    tabCount: Int,
+): Int {
+    if (tabCount <= 1) return 0
+    return currentPage.coerceIn(0, tabCount - 1)
+}
+
+internal fun resolveAndroidMangaTabAfterCapabilityChange(
+    selectedTab: AndroidMangaTab,
+    availableTabs: List<AndroidMangaTab>,
+): Int = availableTabs.indexOf(selectedTab).takeIf { it >= 0 } ?: 0
+
+internal fun resolveAndroidPagerActivePage(
+    selectedTab: AndroidMangaTab,
+    availableTabs: List<AndroidMangaTab>,
+    previousTabs: List<AndroidMangaTab>,
+    pagerCurrentPage: Int,
+): Int {
+    val targetIndex =
+        resolveAndroidMangaTabAfterCapabilityChange(
+            selectedTab = selectedTab,
+            availableTabs = availableTabs,
+        )
+    return if (availableTabs != previousTabs) {
+        targetIndex
     } else {
-        AccountMenuAction(label = UiStrings.AccountSettingsTitle, icon = UiIcon.Settings)
+        resolveActiveAndroidMangaTabIndex(
+            currentPage = pagerCurrentPage,
+            tabCount = availableTabs.size,
+        )
+    }
+}
+
+internal fun UiMangaDetail.hasRenderableSynopsis(): Boolean {
+    val text = content ?: return false
+    return !text.isEmpty &&
+        (text.innerText.isNotBlank() || text.imageUrls.isNotEmpty() || text.imageMedias.isNotEmpty())
+}
+
+internal fun shouldShowAndroidMangaSynopsisAndTagsCard(
+    detail: UiMangaDetail,
+    translationBar: TranslationBarState?,
+): Boolean = detail.hasRenderableSynopsis() || detail.tagGroups.any { it.tags.isNotEmpty() } || translationBar != null
+
+internal fun shouldShowAndroidMangaFloatingToolbar(
+    isWideScreen: Boolean,
+    hasLoadedDetail: Boolean,
+    hasPrimaryReadTarget: Boolean,
+    isHeroReadCtaVisible: Boolean,
+): Boolean = !isWideScreen && hasLoadedDetail && hasPrimaryReadTarget && !isHeroReadCtaVisible
+
+internal fun computeAndroidMangaTabBottomClearance(
+    baseBottomPadding: Dp,
+    isWideScreen: Boolean,
+    hasPrimaryReadTarget: Boolean,
+): Dp =
+    baseBottomPadding +
+        if (!isWideScreen && hasPrimaryReadTarget) {
+            FloatingToolbarClearance
+        } else {
+            StandardBottomClearance
+        }
+
+internal fun shouldHideGlobalBottomBarForRoute(route: Route?): Boolean = route is Route.Manga.Detail
+
+internal fun computePodcastBottomClearanceForRoute(
+    route: Route?,
+    isBigScreen: Boolean,
+): Dp =
+    if (shouldHideGlobalBottomBarForRoute(route) && !isBigScreen) {
+        FloatingToolbarClearance
+    } else {
+        0.dp
+    }
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun MangaDetailScreen(
+    mangaKey: MicroBlogKey,
+    accountType: AccountType,
+    navigate: (Route) -> Unit,
+    onBack: () -> Unit,
+) {
+    val state by producePresenter("manga_detail_$accountType-$mangaKey") {
+        remember(accountType, mangaKey) {
+            MangaDetailPresenter(accountType = accountType, mangaKey = mangaKey)
+        }.invoke()
+    }
+    MangaDetailContent(
+        state = state,
+        navigate = navigate,
+        onBack = onBack,
+        onRetry = state::refresh,
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun MangaCommentsScreen(
+    mangaKey: MicroBlogKey,
+    accountType: AccountType,
+    onBack: () -> Unit,
+) {
+    val state by producePresenter("manga_comments_$accountType-$mangaKey") {
+        remember(accountType, mangaKey) {
+            MangaDetailPresenter(accountType = accountType, mangaKey = mangaKey)
+        }.invoke()
+    }
+    val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
+    MangaCardTimeline {
+        FlareScaffold(
+            topBar = {
+                FlareTopAppBar(
+                    title = { Text(stringResource(R.string.manga_detail_tab_comments)) },
+                    navigationIcon = { BackButton(onBack = onBack) },
+                    scrollBehavior = scrollBehavior,
+                )
+            },
+            modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+        ) { contentPadding ->
+            LazyStatusVerticalStaggeredGrid(
+                columns = StaggeredGridCells.Fixed(1),
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = contentPadding,
+                forceCardMode = true,
+                cardGridPadding = screenHorizontalPadding,
+            ) {
+                status(state.comments)
+            }
+        }
     }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun AccountsScreen(
+internal fun MangaDetailContent(
+    state: MangaDetailPresenter.State,
+    navigate: (Route) -> Unit,
     onBack: () -> Unit,
-    toLogin: () -> Unit,
-    toRelogin: (ReloginTarget) -> Unit,
-    toAccountEdit: (MicroBlogKey) -> Unit,
-    toPlugins: () -> Unit,
+    onRetry: () -> Unit = state::refresh,
 ) {
-    val topAppBarScrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
-    val state by producePresenter {
-        accountsPresenter()
-    }
-    var pendingDeleteAccountKey by remember { mutableStateOf<MicroBlogKey?>(null) }
-    var pendingDeleteAccountLabel by remember { mutableStateOf<String?>(null) }
-    val lazyListState = rememberLazyListState()
-    val haptics = LocalHapticFeedback.current
-    val reorderableLazyColumnState =
-        rememberReorderableLazyListState(lazyListState) { from, to ->
-            state.moveItem(from.key, to.key)
-            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-        }
-    FlareScaffold(
-        topBar = {
-            FlareLargeFlexibleTopAppBar(
-                title = {
-                    Text(text = stringResource(id = R.string.settings_accounts_title))
-                },
-                navigationIcon = {
-                    BackButton(onBack = onBack)
-                },
-                actions = {
-                    IconButton(
-                        onClick = {
-                            toLogin.invoke()
-                        },
-                    ) {
-                        FAIcon(
-                            FontAwesomeIcons.Solid.Plus,
-                            contentDescription = stringResource(R.string.quick_menu_add_account),
-                        )
-                    }
-                },
-                scrollBehavior = topAppBarScrollBehavior,
+    val isWideScreen = isBigScreen()
+    val nestedScrollState = rememberNestedScrollViewState()
+    val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
+    val uriHandler = LocalUriHandler.current
+    var lockedPromptChapter by remember { mutableStateOf<UiMangaChapter?>(null) }
+    val availableTabs =
+        remember(state.supportsComments, state.supportsRecommendations) {
+            buildAndroidMangaTabs(
+                supportsComments = state.supportsComments,
+                supportsRecommendations = state.supportsRecommendations,
             )
-        },
-        modifier =
-            Modifier
-                .nestedScroll(topAppBarScrollBehavior.nestedScrollConnection),
-    ) {
-        LazyColumn(
-            contentPadding = it,
-            modifier =
-                Modifier
-                    .padding(horizontal = screenHorizontalPadding),
-            verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
-            state = lazyListState,
-        ) {
-            if (state.removalFailed) {
-                item {
-                    Text(stringResource(R.string.settings_accounts_remove_failed), color = MaterialTheme.colorScheme.error)
-                }
-            }
-            if (state.accounts.takeSuccess()?.isEmpty() == true && state.currentItems.isEmpty()) {
-                item {
-                    Column(
-                        Modifier.fillParentMaxSize(),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center,
-                    ) {
-                        ListEmptyView(
-                            modifier = Modifier.fillMaxWidth().padding(vertical = 32.dp),
-                            text = stringResource(R.string.empty_accounts),
-                            icon = FontAwesomeIcons.Solid.UserPlus,
-                        )
-                        TextButton(onClick = toLogin) { Text(stringResource(R.string.quick_menu_add_account)) }
-                    }
-                }
-            }
-            itemsIndexed(state.currentItems, key = { _, item -> item.account.accountKey.toString() }) { index, item ->
-                val account = item.account
-                val data = item.profile
-                val accountMenuAction = resolveAccountSettingsMenuAction(item)
-                val swipeState =
-                    rememberSwipeToDismissBoxState()
-                val shape = ListItemDefaults.segmentedShapes2(index, state.currentItems.size)
-                var showMenu by remember { mutableStateOf(false) }
-                val overflowMenu: @Composable () -> Unit = {
-                    IconButton(
-                        onClick = {
-                            showMenu = true
-                        },
-                    ) {
-                        FAIcon(
-                            FontAwesomeIcons.Solid.EllipsisVertical,
-                            contentDescription = stringResource(id = R.string.more),
-                        )
-                    }
-                    Box {
-                        dev.dimension.flare.ui.component.CouiDropdownMenu<() -> Unit>(
-                            expanded = showMenu,
-                            onDismissRequest = { showMenu = false },
-                            items = buildList {
-                                if (accountMenuAction != null) {
-                                    val actionLabel = UiText.Localized(accountMenuAction.label).resolveText()
-                                    add(
-                                        dev.dimension.flare.ui.component.CouiDropdownItem(
-                                            value = {
-                                                showMenu = false
-                                                toAccountEdit(account.accountKey)
-                                            },
-                                            label = actionLabel,
-                                            icon = accountMenuAction.icon.toImageVector(),
-                                        ),
+        }
+    var selectedTab by rememberSaveable { mutableStateOf(AndroidMangaTab.Chapters) }
+    LaunchedEffect(availableTabs) {
+        if (selectedTab !in availableTabs) {
+            selectedTab = AndroidMangaTab.Chapters
+        }
+    }
+
+    val loadedDetail = state.detail.takeSuccess()
+    val hasLoadedDetail = loadedDetail != null
+    val shareUrl = loadedDetail?.url?.trim()?.takeIf { it.isNotEmpty() }
+    val readProgress =
+        remember(state.chapters) {
+            resolveMangaReadProgressSummary(state.chapters)
+        }
+
+    var topBarBottomPx by remember { mutableFloatStateOf(0f) }
+    val heroCtaKey = loadedDetail?.mangaKey
+    val hasReadTarget = state.primaryReadTarget != null
+    var heroCtaBottomPx by remember(heroCtaKey, hasReadTarget) {
+        mutableStateOf<Float?>(null)
+    }
+    val isHeroReadCtaVisible by remember(heroCtaKey, hasReadTarget) {
+        derivedStateOf {
+            val ctaBottom = heroCtaBottomPx
+            ctaBottom == null || ctaBottom > topBarBottomPx
+        }
+    }
+    val showsFloatingToolbar =
+        shouldShowAndroidMangaFloatingToolbar(
+            isWideScreen = isWideScreen,
+            hasLoadedDetail = hasLoadedDetail,
+            hasPrimaryReadTarget = state.primaryReadTarget != null,
+            isHeroReadCtaVisible = isHeroReadCtaVisible,
+        )
+
+    MangaCardTimeline {
+        MangaDetailCoverTheme(cover = loadedDetail?.cover) {
+            Box(modifier = Modifier.fillMaxSize()) {
+                FlareScaffold(
+                    topBar = {
+                        val density = LocalDensity.current
+                        val scrimFadeStartPx = with(density) { 120.dp.toPx() }
+                        val scrimFadeEndPx = with(density) { 240.dp.toPx() }
+                        val titleFadeStartPx = with(density) { 220.dp.toPx() }
+                        val titleFadeEndPx = with(density) { 320.dp.toPx() }
+                        val scrimAlpha by remember(isWideScreen, hasLoadedDetail, scrimFadeStartPx, scrimFadeEndPx) {
+                            derivedStateOf {
+                                if (isWideScreen || !hasLoadedDetail) {
+                                    1f
+                                } else {
+                                    computeAndroidMangaHeroTopBarAlpha(
+                                        offsetPx = nestedScrollState.offset,
+                                        fadeStartPx = scrimFadeStartPx,
+                                        fadeEndPx = scrimFadeEndPx,
                                     )
                                 }
-                                val removeLabel = stringResource(id = R.string.settings_accounts_remove)
-                                add(
-                                    dev.dimension.flare.ui.component.CouiDropdownItem(
-                                        value = {
-                                            showMenu = false
-                                            pendingDeleteAccountKey = account.accountKey
-                                            pendingDeleteAccountLabel =
-                                                when (val profile = data) {
-                                                    is UiState.Success -> profile.data.handle.display
-                                                    is UiState.Error, is UiState.Loading -> account.accountKey.toString()
-                                                }
-                                        },
-                                        label = removeLabel,
-                                        danger = true,
-                                    ),
-                                )
-                            },
-                            onItemClick = { action -> action() },
-                        )
-                    }
-                }
-                val isSwiping =
-                    swipeState.dismissDirection != SwipeToDismissBoxValue.Settled
-                LaunchedEffect(swipeState.settledValue) {
-                    if (swipeState.settledValue != SwipeToDismissBoxValue.Settled) {
-                        delay(AnimationConstants.DefaultDurationMillis.toLong())
-                        pendingDeleteAccountKey = account.accountKey
-                        pendingDeleteAccountLabel =
-                            when (val profile = data) {
-                                is UiState.Success -> profile.data.handle.display
-                                is UiState.Error, is UiState.Loading -> account.accountKey.toString()
                             }
-                        swipeState.snapTo(SwipeToDismissBoxValue.Settled)
-                    }
-                }
-                ReorderableItem(
-                    reorderableLazyColumnState,
-                    key = account.accountKey.toString(),
-                ) { isDragging ->
-                    SwipeToDismissBox(
-                        state = swipeState,
-                        backgroundContent = {
-                            if (swipeState.dismissDirection != SwipeToDismissBoxValue.Settled) {
-                                Box(
+                        }
+                        val titleAlpha by remember(isWideScreen, hasLoadedDetail, titleFadeStartPx, titleFadeEndPx) {
+                            derivedStateOf {
+                                if (isWideScreen || !hasLoadedDetail) {
+                                    1f
+                                } else {
+                                    computeAndroidMangaHeroTopBarAlpha(
+                                        offsetPx = nestedScrollState.offset,
+                                        fadeStartPx = titleFadeStartPx,
+                                        fadeEndPx = titleFadeEndPx,
+                                    )
+                                }
+                            }
+                        }
+                        var moreMenuExpanded by remember { mutableStateOf(false) }
+
+                        Box(
+                            modifier =
+                                Modifier.onGloballyPositioned { coordinates ->
+                                    topBarBottomPx = coordinates.boundsInWindow().bottom
+                                },
+                        ) {
+                            Column(
+                                modifier =
+                                    Modifier.graphicsLayer {
+                                        alpha = scrimAlpha
+                                    },
+                            ) {
+                                Spacer(
                                     modifier =
                                         Modifier
-                                            .fillMaxSize()
-                                            .background(
-                                                color = MaterialTheme.colorScheme.error,
-                                                shape = shape.draggedShape,
-                                            ).padding(16.dp),
-                                    contentAlignment = Alignment.CenterEnd,
-                                ) {
+                                            .fillMaxWidth()
+                                            .windowInsetsTopHeight(WindowInsets.statusBars)
+                                            .background(MaterialTheme.colorScheme.background),
+                                )
+                                Spacer(
+                                    modifier =
+                                        Modifier
+                                            .fillMaxWidth()
+                                            .height(64.dp)
+                                            .background(MaterialTheme.colorScheme.background),
+                                )
+                            }
+                            FlareTopAppBar(
+                                title = {
                                     Text(
-                                        text = stringResource(id = R.string.settings_accounts_remove),
-                                        color = MaterialTheme.colorScheme.onError,
+                                        text = loadedDetail?.title.orEmpty(),
+                                        style = MaterialTheme.typography.titleLargeEmphasized,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier =
+                                            Modifier.graphicsLayer {
+                                                alpha = titleAlpha
+                                            },
                                     )
-                                }
+                                },
+                                navigationIcon = {
+                                    BackButton(onBack = onBack)
+                                },
+                                actions = {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                        modifier = Modifier.padding(end = 8.dp),
+                                    ) {
+                                        val actionContainerColor =
+                                            MaterialTheme.colorScheme.surfaceContainerHighest.copy(
+                                                alpha = if (isWideScreen) 1f else 0.78f + (0.22f * scrimAlpha),
+                                            )
+                                        FilledTonalIconButton(
+                                            enabled = loadedDetail != null && shareUrl != null,
+                                            onClick = {
+                                                if (loadedDetail != null && shareUrl != null) {
+                                                    navigate(
+                                                        Route.Status.ShareSheet(
+                                                            statusKey = loadedDetail.mangaKey,
+                                                            accountType = loadedDetail.accountType,
+                                                            shareUrl = shareUrl,
+                                                        ),
+                                                    )
+                                                }
+                                            },
+                                            colors =
+                                                IconButtonDefaults.filledTonalIconButtonColors(
+                                                    containerColor = actionContainerColor,
+                                                ),
+                                        ) {
+                                            FAIcon(
+                                                imageVector = FontAwesomeIcons.Solid.ShareNodes,
+                                                contentDescription =
+                                                    stringResource(R.string.gallery_detail_share_content_description),
+                                            )
+                                        }
+
+                                        Box {
+                                            FilledTonalIconButton(
+                                                onClick = { moreMenuExpanded = true },
+                                                colors =
+                                                    IconButtonDefaults.filledTonalIconButtonColors(
+                                                        containerColor = actionContainerColor,
+                                                    ),
+                                                modifier = Modifier.testTag("manga_more_menu"),
+                                            ) {
+                                                FAIcon(
+                                                    imageVector = FontAwesomeIcons.Solid.EllipsisVertical,
+                                                    contentDescription = stringResource(R.string.more),
+                                                )
+                                            }
+                                            FlareDropdownMenu(
+                                                expanded = moreMenuExpanded,
+                                                onDismissRequest = { moreMenuExpanded = false },
+                                            ) {
+                                                if (shareUrl != null) {
+                                                    DropdownMenuItem(
+                                                        text = {
+                                                            Text(stringResource(R.string.manga_open_in_browser))
+                                                        },
+                                                        leadingIcon = {
+                                                            FAIcon(
+                                                                imageVector = FontAwesomeIcons.Brands.Chrome,
+                                                                contentDescription = null,
+                                                                modifier = Modifier.size(16.dp),
+                                                            )
+                                                        },
+                                                        onClick = {
+                                                            moreMenuExpanded = false
+                                                            uriHandler.openUri(
+                                                                DeeplinkRoute.OpenLinkDirectly(shareUrl).toUri(),
+                                                            )
+                                                        },
+                                                    )
+                                                }
+                                                DropdownMenuItem(
+                                                    text = {
+                                                        Text(stringResource(R.string.manga_detail_refresh))
+                                                    },
+                                                    leadingIcon = {
+                                                        FAIcon(
+                                                            imageVector = FontAwesomeIcons.Solid.ArrowsRotate,
+                                                            contentDescription = null,
+                                                            modifier = Modifier.size(16.dp),
+                                                        )
+                                                    },
+                                                    onClick = {
+                                                        moreMenuExpanded = false
+                                                        state.refresh()
+                                                    },
+                                                )
+                                            }
+                                        }
+                                    }
+                                },
+                                colors =
+                                    TopAppBarDefaults.topAppBarColors(
+                                        containerColor = Color.Transparent,
+                                        scrolledContainerColor = Color.Transparent,
+                                        actionIconContentColor = MaterialTheme.colorScheme.onSurface,
+                                    ),
+                                scrollBehavior = scrollBehavior,
+                            )
+                        }
+                    },
+            contentWindowInsets =
+                if (isWideScreen) {
+                    ScaffoldDefaults.contentWindowInsets
+                } else {
+                    ScaffoldDefaults.contentWindowInsets.exclude(WindowInsets.statusBars)
+                },
+            containerColor = MaterialTheme.colorScheme.background,
+            modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+        ) { contentPadding ->
+            state.detail
+                .onSuccess { detail ->
+                    RefreshContainer(
+                        isRefreshing = state.isRefreshing,
+                        onRefresh = state::refresh,
+                        indicatorPadding = contentPadding,
+                        modifier = Modifier.fillMaxSize(),
+                        content = {
+                            if (isWideScreen) {
+                                WideAndroidMangaDetailContent(
+                                    detail = detail,
+                                    state = state,
+                                    availableTabs = availableTabs,
+                                    selectedTab = selectedTab,
+                                    onSelectTab = { selectedTab = it },
+                                    contentPadding = contentPadding,
+                                    navigate = navigate,
+                                    onLockedChapterClick = { lockedPromptChapter = it },
+                                )
+                            } else {
+                                CompactAndroidMangaDetailContent(
+                                    detail = detail,
+                                    state = state,
+                                    availableTabs = availableTabs,
+                                    selectedTab = selectedTab,
+                                    onSelectTab = { selectedTab = it },
+                                    nestedScrollState = nestedScrollState,
+                                    contentPadding = contentPadding,
+                                    navigate = navigate,
+                                    onLockedChapterClick = { lockedPromptChapter = it },
+                                )
                             }
                         },
-                        enableDismissFromStartToEnd = false,
-                        enableDismissFromEndToStart = data.isSuccess || data.isError,
-                    ) {
-                        AccountItem(
-                            selected = isSwiping || isDragging,
-                            userState = data,
-                            shapes = shape,
-                            onClick = {
-                                state.setActiveAccount(it)
-                            },
-                            onLongClick = {
-                                showMenu = true
-                            },
-                            toLogin = toLogin,
-                            toRelogin = toRelogin,
-                            unavailableAccount = account.takeUnless { it.platformAvailable },
-                            toPlugins = toPlugins,
-                            errorTrailingContent = overflowMenu,
-                            trailingContent = { user ->
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                ) {
-                                    state.activeAccount.onSuccess {
-                                        RadioButton(
-                                            selected = it.accountKey == user.key,
-                                            onClick = {
-                                                state.setActiveAccount(user.key)
-                                            },
-                                        )
-                                    }
-
-                                    IconButton(
-                                        modifier =
-                                            Modifier.draggableHandle(
-                                                onDragStarted = {
-                                                    haptics.performHapticFeedback(
-                                                        HapticFeedbackType.Confirm,
-                                                    )
-                                                },
-                                                onDragStopped = {
-                                                    haptics.performHapticFeedback(
-                                                        HapticFeedbackType.Confirm,
-                                                    )
-                                                },
-                                            ),
-                                        onClick = {},
-                                    ) {
-                                        FAIcon(
-                                            FontAwesomeIcons.Solid.Bars,
-                                            contentDescription = stringResource(id = R.string.tab_settings_drag),
-                                        )
-                                    }
-
-                                    overflowMenu()
+                    )
+                    lockedPromptChapter?.let { lockedChapter ->
+                        val openUrl = lockedChapter.openUrl(detail.url)
+                        dev.dimension.flare.ui.component.CouiConfirmDialog(
+                            onDismissRequest = { lockedPromptChapter = null },
+                            title = stringResource(R.string.manga_locked_chapter_title),
+                            message = stringResource(R.string.manga_locked_chapter_message, lockedChapter.title),
+                            confirmText = stringResource(R.string.manga_open_in_browser),
+                            confirmEnabled = openUrl != null,
+                            onConfirm = {
+                                lockedPromptChapter = null
+                                openUrl?.let {
+                                    uriHandler.openUri(DeeplinkRoute.OpenLinkDirectly(it).toUri())
                                 }
                             },
+                            dismissText = stringResource(android.R.string.cancel),
+                            onDismiss = { lockedPromptChapter = null },
                         )
                     }
                 }
             }
         }
     }
-    pendingDeleteAccountKey?.let { accountKey ->
-        AlertDialog(
-            onDismissRequest = {
-                pendingDeleteAccountKey = null
-                pendingDeleteAccountLabel = null
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        state.deleteItem(accountKey)
-                        pendingDeleteAccountKey = null
-                        pendingDeleteAccountLabel = null
-                    },
-                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                ) {
-                    Text(text = stringResource(id = R.string.delete))
-                }
-            },
-            dismissButton = {
-                TextButton(
-                    onClick = {
-                        pendingDeleteAccountKey = null
-                        pendingDeleteAccountLabel = null
-                    },
-                ) {
-                    Text(text = stringResource(id = android.R.string.cancel))
-                }
-            },
-            title = {
-                Text(text = stringResource(id = R.string.settings_accounts_remove))
-            },
-            text = {
-                Text(
-                    text =
-                        stringResource(
-                            id = R.string.settings_accounts_remove_confirm,
-                            pendingDeleteAccountLabel ?: accountKey.toString(),
-                        ),
+    }
+}
+
+@Composable
+private fun MangaExpressiveFloatingToolbar(
+    detail: UiMangaDetail,
+    target: PrimaryReadTarget,
+    shareUrl: String?,
+    navigate: (Route) -> Unit,
+) {
+    val uriHandler = LocalUriHandler.current
+    val showBookmark = detail.bookmarkAction != ClickEvent.Noop || detail.isBookmarked
+
+    HorizontalFloatingToolbar(
+        expanded = true,
+        colors = FloatingToolbarDefaults.vibrantFloatingToolbarColors(),
+        modifier = Modifier.testTag("manga_floating_toolbar"),
+    ) {
+        Button(
+            onClick = {
+                navigate(
+                    Route.Manga.Reader(
+                        mangaKey = detail.mangaKey,
+                        chapterId = target.chapterId,
+                        initialPage = target.initialPage,
+                        accountType = detail.accountType,
+                    ),
                 )
             },
+            colors =
+                ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    contentColor = MaterialTheme.colorScheme.primary,
+                ),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+            modifier = Modifier.testTag("manga_floating_read_cta"),
+        ) {
+            FAIcon(
+                imageVector = FontAwesomeIcons.Solid.BookOpen,
+                contentDescription = null,
+                modifier = Modifier.size(16.dp),
+            )
+            Spacer(Modifier.width(6.dp))
+            Text(
+                text =
+                    stringResource(
+                        if (target.isContinue) {
+                            R.string.manga_detail_continue
+                        } else {
+                            R.string.manga_detail_read
+                        },
+                    ),
+                style = MaterialTheme.typography.labelLargeEmphasized,
+                maxLines = 1,
+            )
+        }
+
+        if (showBookmark) {
+            IconButton(
+                onClick = {
+                    detail.onBookmark.invoke(ClickContext(uriHandler::openUri))
+                },
+                enabled = detail.bookmarkAction != ClickEvent.Noop,
+                modifier = Modifier.testTag("manga_floating_bookmark"),
+            ) {
+                FAIcon(
+                    imageVector =
+                        if (detail.isBookmarked) {
+                            UiIcon.Unlike.toImageVector()
+                        } else {
+                            UiIcon.Like.toImageVector()
+                        },
+                    contentDescription =
+                        stringResource(
+                            if (detail.isBookmarked) {
+                                R.string.channel_item_unfavourite
+                            } else {
+                                R.string.channel_item_favourite
+                            },
+                        ),
+                )
+            }
+        }
+
+        if (shareUrl != null) {
+            IconButton(
+                onClick = {
+                    navigate(
+                        Route.Status.ShareSheet(
+                            statusKey = detail.mangaKey,
+                            accountType = detail.accountType,
+                            shareUrl = shareUrl,
+                        ),
+                    )
+                },
+                modifier = Modifier.testTag("manga_floating_share"),
+            ) {
+                FAIcon(
+                    imageVector = FontAwesomeIcons.Solid.ShareNodes,
+                    contentDescription = stringResource(R.string.gallery_detail_share_content_description),
+                )
+            }
+
+            IconButton(
+                onClick = {
+                    uriHandler.openUri(DeeplinkRoute.OpenLinkDirectly(shareUrl).toUri())
+                },
+                modifier = Modifier.testTag("manga_floating_open_browser"),
+            ) {
+                FAIcon(
+                    imageVector = FontAwesomeIcons.Brands.Chrome,
+                    contentDescription = stringResource(R.string.manga_open_in_browser),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun MangaCardTimeline(content: @Composable () -> Unit) {
+    val appearance = LocalTimelineAppearance.current
+    CompositionLocalProvider(
+        LocalTimelineAppearance provides appearance.copy(timelineDisplayMode = TimelineDisplayMode.Card),
+    ) {
+        content()
+    }
+}
+
+@Composable
+private fun WideAndroidMangaDetailContent(
+    detail: UiMangaDetail,
+    state: MangaDetailPresenter.State,
+    readProgress: MangaReadProgressSummary,
+    availableTabs: List<AndroidMangaTab>,
+    selectedTab: AndroidMangaTab,
+    onSelectTab: (AndroidMangaTab) -> Unit,
+    contentPadding: PaddingValues,
+    navigate: (Route) -> Unit,
+    onLockedChapterClick: (UiMangaChapter) -> Unit,
+) {
+    val bottomPadding = contentPadding.calculateBottomPadding()
+    val tabBottomClearance =
+        computeAndroidMangaTabBottomClearance(
+            baseBottomPadding = bottomPadding,
+            isWideScreen = true,
+            hasPrimaryReadTarget = state.primaryReadTarget != null,
+        )
+    Row(
+        modifier =
+            Modifier
+                .fillMaxSize()
+                .padding(top = contentPadding.calculateTopPadding()),
+    ) {
+        Surface(
+            modifier =
+                Modifier
+                    .width(MangaMetaPaneWidth)
+                    .fillMaxHeight(),
+            color = MaterialTheme.colorScheme.background,
+        ) {
+            LazyColumn(
+                contentPadding = PaddingValues(bottom = bottomPadding + 16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.fillMaxSize(),
+            ) {
+                item(key = "hero") {
+                    MangaExpressiveHeroHeader(
+                        detail = detail,
+                        primaryReadTarget = state.primaryReadTarget,
+                        readProgress = readProgress,
+                        topContentPadding = 16.dp,
+                        isWideInspector = true,
+                        navigate = navigate,
+                    )
+                }
+                if (
+                    shouldShowAndroidMangaSynopsisAndTagsCard(
+                        detail = detail,
+                        translationBar = state.translation?.translationBar,
+                    )
+                ) {
+                    item(key = "synopsis_tags") {
+                        Box(modifier = Modifier.padding(horizontal = screenHorizontalPadding)) {
+                            MangaExpressiveSynopsisAndTagsCard(
+                                detail = detail,
+                                translation = state.translation,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+
+        MangaAndroidTabsPager(
+            detail = detail,
+            state = state,
+            availableTabs = availableTabs,
+            selectedTab = selectedTab,
+            onSelectTab = onSelectTab,
+            bottomContentPadding = tabBottomClearance,
+            isWideScreen = true,
+            navigate = navigate,
+            onLockedChapterClick = onLockedChapterClick,
+            modifier =
+                Modifier
+                    .weight(1f)
+                    .fillMaxHeight(),
         )
     }
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun AccountItem(
-    userState: UiState<UiProfile>,
-    onClick: (MicroBlogKey) -> Unit,
-    toLogin: () -> Unit,
-    modifier: Modifier = Modifier,
-    toRelogin: (ReloginTarget) -> Unit = { toLogin() },
-    unavailableAccount: UiAccount? = null,
-    toPlugins: (() -> Unit)? = null,
-    errorTrailingContent: (@Composable () -> Unit)? = null,
-    trailingContent: @Composable (UiProfile) -> Unit = { },
-    headlineContent: @Composable (UiProfile) -> Unit = {
-        RichText(text = it.name, maxLines = 1)
-    },
-    supportingContent: @Composable (UiProfile) -> Unit = {
-        Text(text = it.handle.display, maxLines = 1)
-    },
-    avatarSize: Dp = AvatarComponentDefaults.size,
-    colors: ListItemColors = ListItemDefaults.segmentedColors(),
-    shapes: ListItemShapes = ListItemDefaults.shapes(),
-    elevation: ListItemElevation = ListItemDefaults.elevation(),
-    selected: Boolean = false,
-    onLongClick: (() -> Unit)? = null,
-    onLongClickLabel: String? = null,
+private fun CompactAndroidMangaDetailContent(
+    detail: UiMangaDetail,
+    state: MangaDetailPresenter.State,
+    readProgress: MangaReadProgressSummary,
+    availableTabs: List<AndroidMangaTab>,
+    selectedTab: AndroidMangaTab,
+    onSelectTab: (AndroidMangaTab) -> Unit,
+    nestedScrollState: NestedScrollViewState,
+    contentPadding: PaddingValues,
+    navigate: (Route) -> Unit,
+    onLockedChapterClick: (UiMangaChapter) -> Unit,
+    onPrimaryReadCtaBoundsBottom: (Float) -> Unit,
 ) {
-    Box(modifier = modifier) {
-        userState
-            .onSuccess { data ->
-                SegmentedListItem(
-                    selected = selected,
-                    elevation = elevation,
-                    onClick = {
-                        onClick.invoke(data.key)
-                    },
-                    onLongClick = onLongClick,
-                    onLongClickLabel = onLongClickLabel,
-                    shapes = shapes,
-                    content = {
-                        headlineContent.invoke(data)
-                    },
-//                    modifier =
-//                        modifier
-//                            .clickable {
-//                                onClick.invoke(data.key)
-//                            },
-                    leadingContent = {
-                        AvatarComponent(data = data.avatar, size = avatarSize)
-                    },
-                    trailingContent = {
-                        trailingContent.invoke(data)
-                    },
-                    supportingContent = {
-                        supportingContent.invoke(data)
-                    },
-                    colors = colors,
+    val hasSynopsisOrTags =
+        shouldShowAndroidMangaSynopsisAndTagsCard(
+            detail = detail,
+            translationBar = state.translation?.translationBar,
+        )
+    val tabBottomClearance =
+        computeAndroidMangaTabBottomClearance(
+            baseBottomPadding = contentPadding.calculateBottomPadding(),
+            isWideScreen = false,
+            hasPrimaryReadTarget = state.primaryReadTarget != null,
+        )
+    VerticalNestedScrollView(
+        state = nestedScrollState,
+        contentTopPadding = contentPadding.calculateTopPadding(),
+        header = {
+            Column(
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .background(MaterialTheme.colorScheme.background),
+            ) {
+                MangaExpressiveHeroHeader(
+                    detail = detail,
+                    primaryReadTarget = state.primaryReadTarget,
+                    readProgress = readProgress,
+                    topContentPadding = contentPadding.calculateTopPadding() + 8.dp,
+                    isWideInspector = false,
+                    navigate = navigate,
+                    onPrimaryReadCtaBoundsBottom = onPrimaryReadCtaBoundsBottom,
                 )
-            }.onLoading {
-                SegmentedListItem(
-                    selected = selected,
-                    onClick = {},
-                    onLongClick = onLongClick,
-                    onLongClickLabel = onLongClickLabel,
-                    elevation = elevation,
-                    shapes = shapes,
-                    content = {
-                        Text(text = "Loading...", modifier = Modifier.placeholder(true))
-                    },
-                    leadingContent = {
-                        AvatarComponent(
-                            data = null,
-                            modifier = Modifier.placeholder(true, shape = CircleShape),
-                            size = avatarSize,
+                if (hasSynopsisOrTags) {
+                    Box(
+                        modifier =
+                            Modifier.padding(
+                                start = screenHorizontalPadding,
+                                end = screenHorizontalPadding,
+                                bottom = 8.dp,
+                            ),
+                    ) {
+                        MangaExpressiveSynopsisAndTagsCard(
+                            detail = detail,
+                            translation = state.translation,
                         )
-                    },
-                    supportingContent = {
-                        Text(text = "Loading...", modifier = Modifier.placeholder(true))
-                    },
-                    colors = colors,
-                )
-            }.onError { throwable ->
-                val reloginTarget =
-                    when (throwable) {
-                        is LoginExpiredException -> ReloginTarget(throwable.accountKey, throwable.platformId)
-                        is RequireReLoginException -> ReloginTarget(throwable.accountKey, throwable.platformId)
-                        else -> null
                     }
-                SegmentedListItem(
-                    selected = selected,
-                    onClick = {},
-                    onLongClick = onLongClick,
-                    onLongClickLabel = onLongClickLabel,
-                    elevation = elevation,
-                    shapes = shapes,
-                    content = {
-                        if (throwable is UnsupportedPlatformException) {
-                            Text(text = unavailableAccount?.platformDisplayNameText?.resolveText() ?: throwable.platformId)
-                        } else if (reloginTarget != null) {
-                            Text(
-                                text =
-                                    stringResource(
-                                        id = R.string.login_expired,
-                                        reloginTarget.accountKey.toString(),
-                                    ),
-                            )
-                        } else {
-                            Text(text = stringResource(id = R.string.account_item_error_title))
-                        }
-                    },
-                    leadingContent = {
-                        if (throwable is UnsupportedPlatformException) {
-                            TabIcon(
-                                icon = unavailableAccount?.platformIcon ?: UiIcon.World.asType(),
-                                contentDescription = unavailableAccount?.platformDisplayName ?: throwable.platformId,
-                                size = avatarSize,
-                            )
-                        } else {
-                            ThemedIcon(
-                                FontAwesomeIcons.Solid.FaceSadTear,
-                                contentDescription = stringResource(id = R.string.account_item_error_title),
-                                color = ThemeIconData.Color.ImperialMagenta,
-                                size = avatarSize,
-                            )
-                        }
-                    },
-                    supportingContent = {
-                        if (throwable is UnsupportedPlatformException) {
-                            Text(text = throwable.accountKey?.toString() ?: throwable.platformId)
-                        } else if (reloginTarget != null) {
-                            Text(text = reloginTarget.accountKey.toString())
-                        } else {
-                            Text(text = stringResource(id = R.string.account_item_error_message))
-                        }
-                    },
-                    trailingContent =
-                        if ((throwable is UnsupportedPlatformException && toPlugins != null) ||
-                            reloginTarget != null ||
-                            errorTrailingContent != null
-                        ) {
-                            {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                ) {
-                                    if (throwable is UnsupportedPlatformException && toPlugins != null) {
-                                        TextButton(onClick = toPlugins) {
-                                            Text(text = stringResource(id = R.string.settings_plugins_title))
-                                        }
-                                    } else if (reloginTarget != null) {
-                                        TextButton(
-                                            onClick = { toRelogin(reloginTarget) },
-                                        ) {
-                                            Text(text = stringResource(id = R.string.login_expired_relogin))
-                                        }
-                                    }
-                                    errorTrailingContent?.invoke()
-                                }
-                            }
-                        } else {
-                            null
-                        },
-                    colors = colors,
-                )
+                }
             }
+        },
+        content = {
+            MangaAndroidTabsPager(
+                detail = detail,
+                state = state,
+                availableTabs = availableTabs,
+                selectedTab = selectedTab,
+                onSelectTab = onSelectTab,
+                bottomContentPadding = tabBottomClearance,
+                isWideScreen = false,
+                navigate = navigate,
+                onLockedChapterClick = onLockedChapterClick,
+                modifier = Modifier.fillMaxSize(),
+            )
+        },
+    )
+}
+
+@Composable
+private fun MangaAndroidTabsPager(
+    detail: UiMangaDetail,
+    state: MangaDetailPresenter.State,
+    availableTabs: List<AndroidMangaTab>,
+    selectedTab: AndroidMangaTab,
+    onSelectTab: (AndroidMangaTab) -> Unit,
+    bottomContentPadding: Dp,
+    isWideScreen: Boolean,
+    navigate: (Route) -> Unit,
+    onLockedChapterClick: (UiMangaChapter) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    if (availableTabs.size == 1) {
+        MangaExpressiveChaptersTab(
+            detail = detail,
+            state = state,
+            bottomContentPadding = bottomContentPadding,
+            isWideScreen = isWideScreen,
+            navigate = navigate,
+            onLockedChapterClick = onLockedChapterClick,
+            modifier = modifier,
+        )
+        return
+    }
+
+    var previousTabs by remember { mutableStateOf(availableTabs) }
+    val currentSelectedTab by rememberUpdatedState(selectedTab)
+    val currentAvailableTabs by rememberUpdatedState(availableTabs)
+    val currentOnSelectTab by rememberUpdatedState(onSelectTab)
+
+    val targetIndex =
+        resolveAndroidMangaTabAfterCapabilityChange(
+            selectedTab = selectedTab,
+            availableTabs = availableTabs,
+        )
+    val pagerState = rememberPagerState(initialPage = targetIndex, pageCount = { availableTabs.size })
+    val activePage =
+        resolveAndroidPagerActivePage(
+            selectedTab = selectedTab,
+            availableTabs = availableTabs,
+            previousTabs = previousTabs,
+            pagerCurrentPage = pagerState.currentPage,
+        )
+    LaunchedEffect(pagerState, availableTabs) {
+        if (availableTabs != previousTabs) {
+            val resolvedIndex =
+                resolveAndroidMangaTabAfterCapabilityChange(
+                    selectedTab = currentSelectedTab,
+                    availableTabs = availableTabs,
+                )
+            val resolvedTab = availableTabs.getOrElse(resolvedIndex) { AndroidMangaTab.Chapters }
+            if (currentSelectedTab != resolvedTab) {
+                currentOnSelectTab(resolvedTab)
+            }
+            try {
+                if (
+                    pagerState.currentPage != resolvedIndex ||
+                    pagerState.settledPage != resolvedIndex ||
+                    pagerState.currentPageOffsetFraction != 0f
+                ) {
+                    pagerState.scrollToPage(resolvedIndex)
+                }
+            } catch (e: CancellationException) {
+                currentCoroutineContext().ensureActive()
+            }
+            previousTabs = availableTabs
+        }
+    }
+    LaunchedEffect(pagerState) {
+        snapshotFlow { pagerState.settledPage to pagerState.isScrollInProgress }
+            .collect { (settledPage, isScrolling) ->
+                val tabs = currentAvailableTabs
+                if (!isScrolling && tabs == previousTabs) {
+                    val settledTab = tabs.getOrElse(settledPage) { AndroidMangaTab.Chapters }
+                    if (currentSelectedTab != settledTab) {
+                        currentOnSelectTab(settledTab)
+                    }
+                }
+            }
+    }
+    val scope = rememberCoroutineScope()
+
+    Column(modifier = modifier) {
+        CouiTabRow(
+            labels =
+                availableTabs.map { tab ->
+                    stringResource(
+                        when (tab) {
+                            AndroidMangaTab.Chapters -> R.string.manga_detail_chapters_title
+                            AndroidMangaTab.Comments -> R.string.manga_detail_tab_comments
+                            AndroidMangaTab.Recommendations -> R.string.manga_detail_tab_recommendations
+                        },
+                    )
+                },
+            selectedIndex = activePage,
+            onSelected = { index ->
+                availableTabs.getOrNull(index)?.let { onSelectTab(it) }
+                scope.launch { pagerState.animateScrollToPage(index) }
+            },
+        )
+
+        HorizontalPager(
+            state = pagerState,
+            key = { page -> availableTabs[page] },
+            modifier = Modifier.weight(1f),
+        ) { page ->
+            when (availableTabs.getOrElse(page) { AndroidMangaTab.Chapters }) {
+                AndroidMangaTab.Chapters -> {
+                    MangaExpressiveChaptersTab(
+                        detail = detail,
+                        state = state,
+                        bottomContentPadding = bottomContentPadding,
+                        isWideScreen = isWideScreen,
+                        navigate = navigate,
+                        onLockedChapterClick = onLockedChapterClick,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+
+                AndroidMangaTab.Comments -> {
+                    LazyStatusVerticalStaggeredGrid(
+                        columns = StaggeredGridCells.Fixed(1),
+                        contentPadding =
+                            PaddingValues(
+                                top = 8.dp,
+                                bottom = bottomContentPadding,
+                            ),
+                        modifier = Modifier.fillMaxSize(),
+                        forceCardMode = true,
+                        cardGridPadding = screenHorizontalPadding,
+                    ) {
+                        status(state.comments)
+                    }
+                }
+
+                AndroidMangaTab.Recommendations -> {
+                    LazyVerticalStaggeredGrid(
+                        columns = StaggeredGridCells.Adaptive(140.dp),
+                        contentPadding =
+                            PaddingValues(
+                                start = screenHorizontalPadding,
+                                top = 8.dp,
+                                end = screenHorizontalPadding,
+                                bottom = bottomContentPadding,
+                            ),
+                        horizontalArrangement = Arrangement.spacedBy(MangaGridSpacing),
+                        verticalItemSpacing = MangaGridSpacing,
+                        modifier = Modifier.fillMaxSize(),
+                    ) {
+                        state.recommendations.onEmpty {
+                            item(span = StaggeredGridItemSpan.FullLine) {
+                                ListEmptyView(
+                                    modifier =
+                                        Modifier
+                                            .fillMaxWidth()
+                                            .padding(vertical = 32.dp),
+                                    text = stringResource(R.string.manga_detail_empty_recommendations),
+                                    icon = FontAwesomeIcons.Solid.Images,
+                                )
+                            }
+                        }
+                        mangaAndroidRecommendationItems(state.recommendations)
+                    }
+                }
+            }
+        }
     }
 }
 
 @Composable
-private fun accountsPresenter() =
-    run {
-        val cacheItems =
-            remember {
-                mutableStateListOf<AccountItem>()
-            }
-
-        val state =
-            remember {
-                AccountManagementPresenter()
-            }.invoke()
-
-        state.accounts.onSuccess {
-            LaunchedEffect(it) {
-                cacheItems.clear()
-                cacheItems.addAll(it)
+private fun MangaAndroidChaptersTab(
+    detail: UiMangaDetail,
+    state: MangaDetailPresenter.State,
+    bottomPadding: Dp,
+    navigate: (Route) -> Unit,
+    onLockedChapterClick: (UiMangaChapter) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val totalChapters = state.chapters.size
+    LazyColumn(
+        contentPadding =
+            PaddingValues(
+                start = screenHorizontalPadding,
+                top = 12.dp,
+                end = screenHorizontalPadding,
+                bottom = bottomPadding + 24.dp,
+            ),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+        modifier = modifier,
+    ) {
+        item(key = "chapters_header") {
+            Box(modifier = Modifier.padding(bottom = 6.dp)) {
+                MangaAndroidChaptersHeader(
+                    detail = detail,
+                    selectedGroupId = state.selectedGroupId,
+                    chapterSortDescending = state.chapterSortDescending,
+                    chapterCount = totalChapters,
+                    onSelectGroup = state::selectGroup,
+                    onToggleSort = state::toggleChapterSort,
+                )
             }
         }
-
-        LaunchedEffect(Unit) {
-            snapshotFlow { cacheItems.toList() }
-                .collect {
-                    state.setOrder(cacheItems.map { it.account.accountKey })
-                }
-        }
-
-        object : AccountManagementPresenter.State by state {
-            val currentItems = cacheItems
-
-            fun moveItem(
-                from: Any,
-                to: Any,
-            ) {
-                val fromKey = MicroBlogKey.valueOf(from.toString())
-                val toKey = MicroBlogKey.valueOf(to.toString())
-                val fromIndex = cacheItems.indexOfFirst { it.account.accountKey == fromKey }
-                val toIndex = cacheItems.indexOfFirst { it.account.accountKey == toKey }
-                if (fromIndex == -1 || toIndex == -1) return
-                cacheItems.add(toIndex, cacheItems.removeAt(fromIndex))
+        if (state.chapters.isEmpty()) {
+            item(key = "chapters_empty") {
+                Text(
+                    text = stringResource(R.string.manga_detail_empty_chapters),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(vertical = 24.dp),
+                )
             }
-
-            fun deleteItem(accountKey: MicroBlogKey) {
-                cacheItems.removeIf { it.account.accountKey == accountKey }
-//                state.updateOrder(cacheItems.map { it.account.accountKey })
-                state.logout(accountKey)
+        } else {
+            itemsIndexed(
+                items = state.chapters,
+                key = { _, item -> "chapter_${item.chapter.id}" },
+            ) { index, item ->
+                MangaAndroidChapterRow(
+                    item = item,
+                    index = index,
+                    totalCount = totalChapters,
+                    onClick = {
+                        if (item.chapter.locked) {
+                            onLockedChapterClick(item.chapter)
+                        } else {
+                            navigate(
+                                Route.Manga.Reader(
+                                    mangaKey = detail.mangaKey,
+                                    chapterId = item.chapter.id,
+                                    initialPage = null,
+                                    accountType = detail.accountType,
+                                ),
+                            )
+                        }
+                    },
+                    onSetRead = { isRead ->
+                        state.setChapterRead(item.chapter.id, isRead)
+                    },
+                )
             }
         }
     }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun MangaAndroidHeroHeader(
+    detail: UiMangaDetail,
+    translation: MangaTranslatePresenter.State?,
+    primaryReadTarget: PrimaryReadTarget?,
+    topContentPadding: Dp,
+    navigate: (Route) -> Unit,
+) {
+    val uriHandler = LocalUriHandler.current
+    val authorProfile = detail.author
+    val authorNames =
+        remember(detail.authors, detail.artists) {
+            (detail.authors + detail.artists).distinct().joinToString(" · ")
+        }
+    val backgroundColor = MaterialTheme.colorScheme.background
+    val fallbackContainerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.28f)
+
+    Box(modifier = Modifier.fillMaxWidth()) {
+        Box(
+            modifier =
+                Modifier
+                    .matchParentSize()
+                    .clipToBounds(),
+        ) {
+            val cover = detail.cover
+            if (cover != null) {
+                NetworkImage(
+                    model = cover,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier =
+                        Modifier
+                            .fillMaxSize()
+                            .blur(28.dp),
+                )
+                Box(
+                    modifier =
+                        Modifier
+                            .fillMaxSize()
+                            .background(
+                                Brush.verticalGradient(
+                                    0.0f to backgroundColor.copy(alpha = 0.32f),
+                                    0.55f to backgroundColor.copy(alpha = 0.76f),
+                                    1.0f to backgroundColor,
+                                ),
+                            ),
+                )
+            } else {
+                Box(
+                    modifier =
+                        Modifier
+                            .fillMaxSize()
+                            .background(
+                                Brush.verticalGradient(
+                                    colors = listOf(fallbackContainerColor, backgroundColor),
+                                ),
+                            ),
+                )
+            }
+        }
+
+        Column(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(
+                        start = screenHorizontalPadding,
+                        top = topContentPadding,
+                        end = screenHorizontalPadding,
+                        bottom = 14.dp,
+                    ),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                verticalAlignment = Alignment.Top,
+            ) {
+                detail.cover?.let { cover ->
+                    Surface(
+                        shadowElevation = 6.dp,
+                        shape = MaterialTheme.shapes.medium,
+                        modifier =
+                            Modifier
+                                .width(116.dp)
+                                .aspectRatio(2f / 3f),
+                    ) {
+                        NetworkImage(
+                            model = cover,
+                            contentDescription = detail.title,
+                            contentScale = ContentScale.Crop,
+                            modifier =
+                                Modifier
+                                    .fillMaxSize()
+                                    .clickable {
+                                        navigate(
+                                            Route.Media.RawMedia(
+                                                medias = persistentListOf(cover),
+                                                index = 0,
+                                                preview = cover.previewUrl,
+                                            ),
+                                        )
+                                    },
+                        )
+                    }
+                }
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(
+                        text = detail.title,
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    detail.altTitles.firstOrNull { it.isNotBlank() }?.let { alt ->
+                        Text(
+                            text = alt,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    if (authorProfile != null) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier =
+                                Modifier.clickable {
+                                    navigate(Route.Profile.User(detail.accountType, authorProfile.key))
+                                },
+                        ) {
+                            AvatarComponent(data = authorProfile.avatar, size = 24.dp)
+                            RichText(
+                                text = authorProfile.name,
+                                textStyle = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    } else if (authorNames.isNotBlank()) {
+                        Text(
+                            text = authorNames,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        itemVerticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        detail.status?.let { status ->
+                            MangaAndroidStatusBadge(status = status)
+                        }
+                        detail.updatedAt?.let { updated ->
+                            DateTimeText(
+                                data = updated,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (translation?.isTranslating == true) {
+                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+            }
+            if (translation?.error != null) {
+                TranslationRetryButton(onClick = translation::retry)
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                primaryReadTarget?.let { target ->
+                    Button(
+                        onClick = {
+                            navigate(
+                                Route.Manga.Reader(
+                                    mangaKey = detail.mangaKey,
+                                    chapterId = target.chapterId,
+                                    initialPage = target.initialPage,
+                                    accountType = detail.accountType,
+                                ),
+                            )
+                        },
+                        modifier =
+                            Modifier
+                                .weight(1f)
+                                .testTag("manga_primary_read_cta"),
+                    ) {
+                        FAIcon(
+                            imageVector = FontAwesomeIcons.Solid.BookOpen,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text =
+                                when {
+                                    target.isContinue -> stringResource(R.string.manga_detail_continue_chapter, target.chapterTitle)
+                                    target.isSingleChapterWork -> stringResource(R.string.manga_detail_read)
+                                    else -> stringResource(R.string.manga_detail_start_chapter, target.chapterTitle)
+                                },
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                } ?: Spacer(Modifier.weight(1f))
+
+                if (detail.actions.isEmpty() && (detail.bookmarkAction != ClickEvent.Noop || detail.isBookmarked)) {
+                    FilledTonalIconButton(
+                        onClick = {
+                            detail.onBookmark.invoke(ClickContext(uriHandler::openUri))
+                        },
+                        enabled = detail.bookmarkAction != ClickEvent.Noop,
+                        modifier = Modifier.testTag("manga_cta_bookmark_fallback"),
+                    ) {
+                        FAIcon(
+                            imageVector =
+                                if (detail.isBookmarked) {
+                                    UiIcon.Unlike.toImageVector()
+                                } else {
+                                    UiIcon.Like.toImageVector()
+                                },
+                            contentDescription =
+                                stringResource(
+                                    if (detail.isBookmarked) {
+                                        R.string.channel_item_unfavourite
+                                    } else {
+                                        R.string.channel_item_favourite
+                                    },
+                                ),
+                            tint =
+                                if (detail.isBookmarked) {
+                                    MaterialTheme.colorScheme.error
+                                } else {
+                                    MaterialTheme.colorScheme.onSecondaryContainer
+                                },
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
+            }
+
+            if (detail.actions.isNotEmpty()) {
+                MangaActionsMenu(
+                    actions = detail.actions,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun MangaAndroidStatusBadge(status: UiMangaStatus) {
+    val label =
+        stringResource(
+            when (status) {
+                UiMangaStatus.Ongoing -> R.string.manga_status_ongoing
+                UiMangaStatus.Completed -> R.string.manga_status_completed
+                UiMangaStatus.Hiatus -> R.string.manga_status_hiatus
+                UiMangaStatus.Cancelled -> R.string.manga_status_cancelled
+            },
+        )
+    Box(
+        modifier =
+            Modifier
+                .clip(RoundedCornerShape(12.dp))
+                .background(MaterialTheme.colorScheme.secondaryContainer)
+                .padding(horizontal = 8.dp, vertical = 2.dp),
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSecondaryContainer,
+        )
+    }
+}
+
+@Composable
+private fun MangaAndroidSynopsisAndTagsCard(detail: UiMangaDetail) {
+    AdaptiveCard(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .testTag("manga_synopsis_tags_card"),
+        index = 0,
+        totalCount = 1,
+    ) {
+        Column(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            detail.content?.takeIf { detail.hasRenderableSynopsis() }?.let { content ->
+                MangaAndroidCollapsibleSynopsis(content = content)
+            }
+            MangaTagGroupsSection(
+                tagGroups = detail.tagGroups,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+    }
+}
+
+@Composable
+private fun MangaAndroidCollapsibleSynopsis(content: UiRichText) {
+    var expanded by remember(content.raw) { mutableStateOf(false) }
+    val multiBlockOverflow = content.renderRuns.size > 4 || content.innerText.count { it == '\n' } >= 4
+    var hasOverflow by remember(content.raw) { mutableStateOf(multiBlockOverflow) }
+    val displayedText =
+        remember(content, expanded) {
+            if (!expanded && content.renderRuns.size > 4) {
+                uiRichTextOf(renderRuns = content.renderRuns.take(4), raw = content.raw)
+            } else {
+                content
+            }
+        }
+
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        RichText(
+            text = displayedText,
+            maxLines = if (expanded) Int.MAX_VALUE else 4,
+            overflow = TextOverflow.Ellipsis,
+            onTextLayout = { result ->
+                if (!expanded && (result.hasVisualOverflow || multiBlockOverflow)) {
+                    hasOverflow = true
+                }
+            },
+            modifier = Modifier.fillMaxWidth(),
+        )
+        if (hasOverflow || expanded) {
+            Box(
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable { expanded = !expanded }
+                        .padding(vertical = 4.dp)
+                        .testTag("manga_synopsis_toggle"),
+                contentAlignment = Alignment.Center,
+            ) {
+                FAIcon(
+                    imageVector = if (expanded) FontAwesomeIcons.Solid.ChevronUp else FontAwesomeIcons.Solid.ChevronDown,
+                    contentDescription = stringResource(if (expanded) R.string.expanded else R.string.collapsed),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(14.dp),
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun MangaAndroidChaptersHeader(
+    detail: UiMangaDetail,
+    selectedGroupId: String?,
+    chapterSortDescending: Boolean,
+    chapterCount: Int,
+    onSelectGroup: (String) -> Unit,
+    onToggleSort: () -> Unit,
+) {
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(
+                text = "${stringResource(R.string.manga_detail_chapters_title)} ($chapterCount)",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+            )
+            TextButton(
+                onClick = onToggleSort,
+                modifier = Modifier.testTag("manga_chapter_sort_toggle"),
+            ) {
+                FAIcon(
+                    imageVector =
+                        if (chapterSortDescending) {
+                            FontAwesomeIcons.Solid.ArrowDownWideShort
+                        } else {
+                            FontAwesomeIcons.Solid.ArrowUpWideShort
+                        },
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp),
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    text =
+                        stringResource(
+                            if (chapterSortDescending) {
+                                R.string.manga_detail_sort_descending
+                            } else {
+                                R.string.manga_detail_sort_ascending
+                            },
+                        ),
+                )
+            }
+        }
+
+        if (detail.chapterGroups.size > 1 || detail.chapterGroups.any { it.title != null }) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                detail.chapterGroups.forEach { group ->
+                    val label = group.title?.resolveText()?.takeIf { it.isNotBlank() } ?: group.id
+                    FilterChip(
+                        selected = group.id == selectedGroupId,
+                        onClick = { onSelectGroup(group.id) },
+                        label = { Text(label) },
+                        modifier = Modifier.testTag("manga_chapter_group_${group.id}"),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MangaAndroidChapterRow(
+    item: UiMangaChapterItem,
+    index: Int,
+    totalCount: Int,
+    onClick: () -> Unit,
+    onSetRead: (Boolean) -> Unit,
+) {
+    val chapter = item.chapter
+    var menuExpanded by remember { mutableStateOf(false) }
+    val titleColor =
+        when {
+            item.isCurrent -> MaterialTheme.colorScheme.primary
+            item.isRead || chapter.locked -> MaterialTheme.colorScheme.onSurfaceVariant
+            else -> MaterialTheme.colorScheme.onSurface
+        }
+
+    AdaptiveCard(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .testTag("manga_chapter_row_${chapter.id}"),
+        index = index,
+        totalCount = totalCount,
+    ) {
+        Box(modifier = Modifier.fillMaxWidth()) {
+            if (item.isCurrent) {
+                Box(modifier = Modifier.matchParentSize()) {
+                    Spacer(
+                        modifier =
+                            Modifier
+                                .align(Alignment.CenterStart)
+                                .width(3.dp)
+                                .fillMaxHeight()
+                                .background(MaterialTheme.colorScheme.primary),
+                    )
+                }
+            }
+
+            Row(
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(end = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Row(
+                    modifier =
+                        Modifier
+                            .weight(1f)
+                            .clickable(onClick = onClick)
+                            .padding(start = 14.dp, top = 8.dp, bottom = 8.dp, end = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    if (chapter.locked) {
+                        FAIcon(
+                            imageVector = FontAwesomeIcons.Solid.Lock,
+                            contentDescription = stringResource(R.string.manga_locked_chapter_title),
+                            modifier = Modifier.size(16.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    } else if (item.isRead) {
+                        FAIcon(
+                            imageVector = FontAwesomeIcons.Solid.Check,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        Text(
+                            text = chapter.title,
+                            style = MaterialTheme.typography.bodyLarge,
+                            fontWeight = if (item.isCurrent) FontWeight.SemiBold else FontWeight.Normal,
+                            color = titleColor,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            chapter.subtitle?.takeIf { it.isNotBlank() }?.let { sub ->
+                                Text(
+                                    text = sub,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            if (!item.isRead && item.lastPageIndex > 0 && item.pageCount > 0) {
+                                Text(
+                                    text = stringResource(R.string.manga_detail_page_progress, item.lastPageIndex + 1, item.pageCount),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                            }
+                            chapter.uploadedAt?.let { uploaded ->
+                                DateTimeText(
+                                    data = uploaded,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Box {
+                    IconButton(
+                        onClick = { menuExpanded = true },
+                        modifier = Modifier.testTag("manga_chapter_menu_${chapter.id}"),
+                    ) {
+                        FAIcon(
+                            imageVector = FontAwesomeIcons.Solid.EllipsisVertical,
+                            contentDescription = stringResource(R.string.more),
+                        )
+                    }
+                    val markLabel =
+                        stringResource(
+                            if (item.isRead) {
+                                R.string.manga_detail_mark_unread
+                            } else {
+                                R.string.manga_detail_mark_read
+                            },
+                        )
+                    dev.dimension.flare.ui.component.CouiDropdownMenu(
+                        expanded = menuExpanded,
+                        onDismissRequest = { menuExpanded = false },
+                        items =
+                            listOf(
+                                dev.dimension.flare.ui.component.CouiDropdownItem(
+                                    value = Unit,
+                                    label = markLabel,
+                                ),
+                            ),
+                        onItemClick = {
+                            menuExpanded = false
+                            onSetRead(!item.isRead)
+                        },
+                    )
+                }
+            }
+        }
+    }
+}
+
+private fun LazyStaggeredGridScope.mangaAndroidRecommendationItems(recommendations: PagingState<UiTimelineV2>) {
+    with(recommendations) {
+        onSuccess {
+            items(
+                count = itemCount,
+                key = itemKey { it.itemKey ?: it.hashCode() },
+                contentType = itemContentType { it.itemType },
+            ) { index ->
+                GalleryTimelineItem(
+                    item = get(index),
+                    placeholderVariant = index,
+                )
+            }
+            appendStateUI(this)
+        }
+        onLoading {
+            items(6) { index ->
+                GalleryTimelineItem(
+                    item = null,
+                    placeholderVariant = index,
+                )
+            }
+        }
+        onError { error ->
+            item(span = StaggeredGridItemSpan.FullLine) {
+                ErrorContent(
+                    error = error,
+                    onRetry = onRetry,
+                )
+            }
+        }
+    }
+}
