@@ -1,5 +1,13 @@
 package dev.dimension.flare.ui.component.status
 
+import compose.icons.fontawesomeicons.solid.TriangleExclamation
+
+import compose.icons.fontawesomeicons.solid.Language
+
+import androidx.compose.animation.AnimatedContent
+
+import dev.dimension.flare.ui.component.platform.PlatformCircularProgressIndicator
+
 import dev.dimension.flare.ui.render.toTranslatableText
 
 import dev.dimension.flare.ui.model.asType
@@ -1185,6 +1193,7 @@ internal fun StatusActionsDropdownMenu(
     items: ImmutableList<ActionMenu>,
     expanded: Boolean,
     onDismissRequest: () -> Unit,
+    @Suppress("UNUSED_PARAMETER") anchor: Any? = null,
 ) {
     val appearanceSettings = LocalTimelineAppearance.current
     val postActionLayout = appearanceSettings.postActionLayout
@@ -1309,7 +1318,7 @@ private fun PlatformDropdownMenuScope.StatusActionItemMenu(
 }
 
 @Composable
-private fun ActionMenu.Item.Text.asString(): String =
+internal fun ActionMenu.Item.Text.asString(): String =
     when (this) {
         is ActionMenu.Item.Text.Raw -> {
             text
@@ -1923,3 +1932,54 @@ private fun UiTimelineV2.Post.statusPlatformIcon(): IconType =
         platformId.contains("myal", ignoreCase = true) -> UiIcon.Android.asType()
         else -> platformIcon
     }
+
+@Composable
+internal fun TranslationDisplayBadge(
+    state: TranslationDisplayState,
+    modifier: Modifier = Modifier,
+    iconSize: Dp? = null,
+    color: Color = if (iconSize == null) PlatformTheme.colorScheme.caption else StatusComponentDefaults.secondaryColor,
+) {
+    val description =
+        when (state) {
+            TranslationDisplayState.Translating -> composeString(ComposeUiString.translation_badge_translating)
+            TranslationDisplayState.Translated -> composeString(ComposeUiString.translation_badge_translated)
+            TranslationDisplayState.Failed -> composeString(ComposeUiString.translation_badge_failed)
+            TranslationDisplayState.Hidden -> null
+        }
+    Row(
+        modifier =
+            modifier.semantics {
+                description?.let { contentDescription = it }
+            },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        FAIcon(
+            FontAwesomeIcons.Solid.Language,
+            contentDescription = null,
+            modifier = Modifier.size(iconSize ?: 20.dp),
+            tint = color,
+        )
+        AnimatedContent(state) { st ->
+            when (st) {
+                TranslationDisplayState.Translating -> {
+                    PlatformCircularProgressIndicator(
+                        modifier = Modifier.size(iconSize ?: 12.dp),
+                        color = color,
+                    )
+                }
+                TranslationDisplayState.Translated -> {}
+                TranslationDisplayState.Failed -> {
+                    FAIcon(
+                        FontAwesomeIcons.Solid.TriangleExclamation,
+                        contentDescription = null,
+                        tint = color,
+                        modifier = Modifier.size(iconSize ?: 12.dp),
+                    )
+                }
+                TranslationDisplayState.Hidden -> {}
+            }
+        }
+    }
+}

@@ -19,11 +19,6 @@ import compose.icons.fontawesomeicons.solid.Pen
 import compose.icons.fontawesomeicons.solid.Thumbtack
 import compose.icons.fontawesomeicons.solid.ThumbtackSlash
 import compose.icons.fontawesomeicons.solid.Trash
-import dev.dimension.flare.compose.ui.list_delete
-import dev.dimension.flare.compose.ui.list_edit
-import dev.dimension.flare.compose.ui.more
-import dev.dimension.flare.compose.ui.tab_settings_add
-import dev.dimension.flare.compose.ui.tab_settings_remove
 import dev.dimension.flare.ui.component.FAIcon
 import dev.dimension.flare.ui.component.platform.CouiChoiceMenu
 import dev.dimension.flare.ui.component.platform.couiMenuTouchAnchor

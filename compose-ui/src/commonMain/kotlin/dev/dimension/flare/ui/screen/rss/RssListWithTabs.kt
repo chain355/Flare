@@ -27,15 +27,6 @@ import compose.icons.fontawesomeicons.solid.Pen
 import compose.icons.fontawesomeicons.solid.Thumbtack
 import compose.icons.fontawesomeicons.solid.ThumbtackSlash
 import compose.icons.fontawesomeicons.solid.Trash
-import dev.dimension.flare.compose.ui.delete_rss_source
-import dev.dimension.flare.compose.ui.edit_rss_source
-import dev.dimension.flare.compose.ui.empty_rss_sources
-import dev.dimension.flare.compose.ui.mastodon_federated_timeline
-import dev.dimension.flare.compose.ui.mastodon_local_timeline
-import dev.dimension.flare.compose.ui.mastodon_trending_statuses
-import dev.dimension.flare.compose.ui.more
-import dev.dimension.flare.compose.ui.tab_settings_add
-import dev.dimension.flare.compose.ui.tab_settings_remove
 import dev.dimension.flare.data.database.app.model.SubscriptionType
 import dev.dimension.flare.data.model.ProxyRef
 import dev.dimension.flare.ui.component.FAIcon

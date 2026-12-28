@@ -249,15 +249,12 @@ internal fun StatusActionGroup(
     enabled: Boolean = true,
     withTextMinWidth: Boolean = false,
     isStretched: Boolean = false,
-    /** 顶栏凝光按钮模式：渲染为 COUI TopAppBarButton（个人主页右上角菜单触发钮等）。 */
     useToolbarGlow: Boolean = false,
-    subMenuEntries: List<dev.dimension.flare.ui.component.platform.CouiMenuEntry<ActionMenu.Item>>,
-    onSubMenuSelect: (ActionMenu.Item) -> Unit,
+    subMenus: @Composable dev.dimension.flare.ui.component.platform.PlatformDropdownMenuScope.(closeMenu: () -> Unit, isMenuShown: Boolean) -> Unit,
 ) {
     var showMenu by remember { mutableStateOf(false) }
-    val menuAnchor = rememberCouiMenuTouchAnchor()
     Box(
-        modifier = modifier.couiMenuTouchAnchor(menuAnchor),
+        modifier = modifier,
     ) {
         StatusActionButton(
             icon = icon,
@@ -274,15 +271,20 @@ internal fun StatusActionGroup(
             iconWidth = iconWidth,
             useToolbarGlow = useToolbarGlow,
         )
-        dev.dimension.flare.ui.component.platform.CouiChoiceMenu(
+        dev.dimension.flare.ui.component.platform.PlatformDropdownMenu(
             expanded = showMenu,
             onDismissRequest = { showMenu = false },
-            items = subMenuEntries,
-            onSelect = { item ->
-                showMenu = false
-                onSubMenuSelect(item)
-            },
-            anchor = menuAnchor,
-        )
+        ) {
+            CompositionLocalProvider(
+                PlatformContentColor provides PlatformTheme.colorScheme.text,
+                PlatformTextStyle provides PlatformTheme.typography.body,
+            ) {
+                subMenus.invoke(
+                    this,
+                    { showMenu = false },
+                    showMenu,
+                )
+            }
+        }
     }
 }
