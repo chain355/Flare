@@ -824,6 +824,7 @@ internal class BlueskyDataSource(
                         query = "from:${userHandle ?: userKey.id} ",
                     ),
                 ),
+        )
 
     override fun searchTabs(query: String): ImmutableList<SearchTab> =
         persistentListOf(
@@ -1175,9 +1176,6 @@ internal class BlueskyDataSource(
             }
         }.getOrNull()
 
-    override suspend fun profileTabs(userKey: MicroBlogKey): ImmutableList<ProfileTab> {
-        val mediaCount = userMediaCount(userKey)
-        return listOfNotNull(
     override suspend fun profileTabs(userKey: MicroBlogKey): ImmutableList<ProfileTab> {
         val mediaCount = userMediaCount(userKey)
         val associated =
