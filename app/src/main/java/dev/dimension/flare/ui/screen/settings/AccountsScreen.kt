@@ -14,18 +14,19 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
-import dev.dimension.flare.ui.component.CouiAlertDialog as AlertDialog
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
-import dev.dimension.flare.ui.component.FlareMenuItem
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import dev.dimension.flare.ui.component.CouiIconButton as IconButton
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItemColors
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.ListItemElevation
 import androidx.compose.material3.ListItemShapes
 import androidx.compose.material3.MaterialTheme
-import dev.dimension.flare.ui.component.FlareRadioButton as RadioButton
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
@@ -173,8 +174,7 @@ internal fun AccountsScreen(
             contentPadding = it,
             modifier =
                 Modifier
-                    .padding(horizontal = screenHorizontalPadding)
-                    .padding(bottom = 16.dp),
+                    .padding(horizontal = screenHorizontalPadding),
             verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
             state = lazyListState,
         ) {
@@ -217,58 +217,44 @@ internal fun AccountsScreen(
                             FontAwesomeIcons.Solid.EllipsisVertical,
                             contentDescription = stringResource(id = R.string.more),
                         )
-                        DropdownMenu(
+                    }
+                    Box {
+                        dev.dimension.flare.ui.component.CouiDropdownMenu<() -> Unit>(
                             expanded = showMenu,
-                            onDismissRequest = {
-                                showMenu = false
-                            },
-                        ) {
-                            if (accountMenuAction != null) {
-                                val actionLabel = UiText.Localized(accountMenuAction.label).resolveText()
-                                DropdownMenuItem(
-                                    text = {
-                                        Text(text = actionLabel)
-                                    },
-                                    onClick = {
-                                        showMenu = false
-                                        toAccountEdit(account.accountKey)
-                                    },
-                                    leadingIcon = {
-                                        FAIcon(
-                                            imageVector = accountMenuAction.icon.toImageVector(),
-                                            contentDescription = actionLabel,
-                                        )
-                                    },
+                            onDismissRequest = { showMenu = false },
+                            items = buildList {
+                                if (accountMenuAction != null) {
+                                    val actionLabel = UiText.Localized(accountMenuAction.label).resolveText()
+                                    add(
+                                        dev.dimension.flare.ui.component.CouiDropdownItem(
+                                            value = {
+                                                showMenu = false
+                                                toAccountEdit(account.accountKey)
+                                            },
+                                            label = actionLabel,
+                                            icon = accountMenuAction.icon.toImageVector(),
+                                        ),
+                                    )
+                                }
+                                val removeLabel = stringResource(id = R.string.settings_accounts_remove)
+                                add(
+                                    dev.dimension.flare.ui.component.CouiDropdownItem(
+                                        value = {
+                                            showMenu = false
+                                            pendingDeleteAccountKey = account.accountKey
+                                            pendingDeleteAccountLabel =
+                                                when (val profile = data) {
+                                                    is UiState.Success -> profile.data.handle.display
+                                                    is UiState.Error, is UiState.Loading -> account.accountKey.toString()
+                                                }
+                                        },
+                                        label = removeLabel,
+                                        danger = true,
+                                    ),
                                 )
-                            }
-                            DropdownMenuItem(
-                                text = {
-                                    Text(
-                                        text = stringResource(id = R.string.settings_accounts_remove),
-                                        color = MaterialTheme.colorScheme.error,
-                                    )
-                                },
-                                onClick = {
-                                    showMenu = false
-                                    pendingDeleteAccountKey = account.accountKey
-                                    pendingDeleteAccountLabel =
-                                        when (val profile = data) {
-                                            is UiState.Success -> profile.data.handle.display
-                                            is UiState.Error, is UiState.Loading -> account.accountKey.toString()
-                                        }
-                                },
-                                leadingIcon = {
-                                    FAIcon(
-                                        imageVector = FontAwesomeIcons.Solid.Trash,
-                                        contentDescription =
-                                            stringResource(
-                                                id = R.string.settings_accounts_remove,
-                                            ),
-                                        tint = MaterialTheme.colorScheme.error,
-                                    )
-                                },
-                            )
-                        }
+                            },
+                            onItemClick = { action -> action() },
+                        )
                     }
                 }
                 val isSwiping =
@@ -364,71 +350,7 @@ internal fun AccountsScreen(
                                         )
                                     }
 
-                                    IconButton(
-                                        onClick = {
-                                            showMenu = true
-                                        },
-                                    ) {
-                                        FAIcon(
-                                            FontAwesomeIcons.Solid.EllipsisVertical,
-                                            contentDescription = stringResource(id = R.string.more),
-                                        )
-                                    }
-                                    // COUI 原生 Menu（长按）。
-                                        val accountMenuAction = resolveAccountSettingsMenuAction(account)
-                                        val relayLabel = stringResource(id = R.string.settings_nostr_relays_manage)
-                                        val removeLabel = stringResource(id = R.string.settings_accounts_remove)
-                                        val menuItems =
-                                            buildList {
-                                                if (accountMenuAction != null) {
-                                                    val actionLabel =
-                                                        UiText.Localized(accountMenuAction.label).resolveText()
-                                                    add(
-                                                        dev.dimension.flare.ui.component.CouiDropdownItem<() -> Unit>(
-                                                            value = {
-                                                                showMenu = false
-                                                                toAccountEdit(account.accountKey)
-                                                            },
-                                                            label = actionLabel,
-                                                            icon = accountMenuAction.icon.toImageVector(),
-                                                        ),
-                                                    )
-                                                }
-                                                if (account.supportsRelayManagement) {
-                                                    add(
-                                                        dev.dimension.flare.ui.component.CouiDropdownItem<() -> Unit>(
-                                                            value = {
-                                                                showMenu = false
-                                                                toNostrRelays(account.accountKey)
-                                                            },
-                                                            label = relayLabel,
-                                                        ),
-                                                    )
-                                                }
-                                                add(
-                                                    dev.dimension.flare.ui.component.CouiDropdownItem<() -> Unit>(
-                                                        value = {
-                                                            showMenu = false
-                                                            pendingDeleteAccountKey = account.accountKey
-                                                            pendingDeleteAccountLabel =
-                                                                when (val profile = data) {
-                                                                    is UiState.Success -> profile.data.handle.display
-                                                                    is UiState.Error, is UiState.Loading -> account.accountKey.toString()
-                                                                }
-                                                        },
-                                                        label = removeLabel,
-                                                        danger = true,
-                                                    ),
-                                                )
-                                            }
-                                        dev.dimension.flare.ui.component.CouiDropdownMenu(
-                                            expanded = showMenu,
-                                            onDismissRequest = {
-                                                showMenu = false
-                                            },
-                                            items = menuItems,
-                                            onItemClick = { action -> action() },
-                                        )
+                                    overflowMenu()
                                 }
                             },
                         )
@@ -438,27 +360,44 @@ internal fun AccountsScreen(
         }
     }
     pendingDeleteAccountKey?.let { accountKey ->
-        dev.dimension.flare.ui.component.CouiConfirmDialog(
+        AlertDialog(
             onDismissRequest = {
                 pendingDeleteAccountKey = null
                 pendingDeleteAccountLabel = null
             },
-            title = stringResource(id = R.string.settings_accounts_remove),
-            message =
-                stringResource(
-                    id = R.string.settings_accounts_remove_confirm,
-                    pendingDeleteAccountLabel ?: accountKey.toString(),
-                ),
-            confirmText = stringResource(id = R.string.delete),
-            onConfirm = {
-                state.deleteItem(accountKey)
-                pendingDeleteAccountKey = null
-                pendingDeleteAccountLabel = null
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        state.deleteItem(accountKey)
+                        pendingDeleteAccountKey = null
+                        pendingDeleteAccountLabel = null
+                    },
+                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                ) {
+                    Text(text = stringResource(id = R.string.delete))
+                }
             },
-            dismissText = stringResource(id = android.R.string.cancel),
-            onDismiss = {
-                pendingDeleteAccountKey = null
-                pendingDeleteAccountLabel = null
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        pendingDeleteAccountKey = null
+                        pendingDeleteAccountLabel = null
+                    },
+                ) {
+                    Text(text = stringResource(id = android.R.string.cancel))
+                }
+            },
+            title = {
+                Text(text = stringResource(id = R.string.settings_accounts_remove))
+            },
+            text = {
+                Text(
+                    text =
+                        stringResource(
+                            id = R.string.settings_accounts_remove_confirm,
+                            pendingDeleteAccountLabel ?: accountKey.toString(),
+                        ),
+                )
             },
         )
     }
@@ -483,7 +422,7 @@ fun AccountItem(
         Text(text = it.handle.display, maxLines = 1)
     },
     avatarSize: Dp = AvatarComponentDefaults.size,
-    colors: ListItemColors = settingsRowColors(),
+    colors: ListItemColors = ListItemDefaults.segmentedColors(),
     shapes: ListItemShapes = ListItemDefaults.shapes(),
     elevation: ListItemElevation = ListItemDefaults.elevation(),
     selected: Boolean = false,
@@ -495,7 +434,6 @@ fun AccountItem(
             .onSuccess { data ->
                 SegmentedListItem(
                     selected = selected,
-                    colors = settingsRowColors(),
                     elevation = elevation,
                     onClick = {
                         onClick.invoke(data.key)
@@ -520,11 +458,11 @@ fun AccountItem(
                     supportingContent = {
                         supportingContent.invoke(data)
                     },
+                    colors = colors,
                 )
             }.onLoading {
                 SegmentedListItem(
                     selected = selected,
-                    colors = settingsRowColors(),
                     onClick = {},
                     onLongClick = onLongClick,
                     onLongClickLabel = onLongClickLabel,
@@ -543,6 +481,7 @@ fun AccountItem(
                     supportingContent = {
                         Text(text = "Loading...", modifier = Modifier.placeholder(true))
                     },
+                    colors = colors,
                 )
             }.onError { throwable ->
                 val reloginTarget =
@@ -553,7 +492,6 @@ fun AccountItem(
                     }
                 SegmentedListItem(
                     selected = selected,
-                    colors = settingsRowColors(),
                     onClick = {},
                     onLongClick = onLongClick,
                     onLongClickLabel = onLongClickLabel,
@@ -626,6 +564,7 @@ fun AccountItem(
                         } else {
                             null
                         },
+                    colors = colors,
                 )
             }
     }

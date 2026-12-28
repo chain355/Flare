@@ -1,5 +1,7 @@
 package dev.dimension.flare.ui.screen.settings
 
+import androidx.compose.material3.AlertDialog
+
 import android.content.res.Configuration
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts

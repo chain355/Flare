@@ -84,9 +84,6 @@ internal fun EntryProviderScope<NavKey>.profileEntryBuilder(
                     )
                 )
             },
-            onEditAccountClick = { accountKey ->
-                navigate(Route.Settings.AccountEdit(accountKey))
-            },
         )
     }
     entry<Route.Profile.User> { args ->
@@ -161,9 +158,6 @@ internal fun EntryProviderScope<NavKey>.profileEntryBuilder(
                     )
                 )
             },
-            onEditAccountClick = { accountKey ->
-                navigate(Route.Settings.AccountEdit(accountKey))
-            },
         )
     }
     
@@ -233,9 +227,6 @@ internal fun EntryProviderScope<NavKey>.profileEntryBuilder(
                         userKey = it,
                     )
                 )
-            },
-            onEditAccountClick = { accountKey ->
-                navigate(Route.Settings.AccountEdit(accountKey))
             },
         )
     }
