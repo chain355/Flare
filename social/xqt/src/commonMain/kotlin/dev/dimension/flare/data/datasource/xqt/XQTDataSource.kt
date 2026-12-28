@@ -859,7 +859,6 @@ internal class XQTDataSource(
             userKey = userKey,
             includeHighlights = user?.hasHighlightsTab == true,
             includeArticles = user?.hasArticlesTab == true,
-            mediaCount = user?.legacy?.mediaCount?.toLong()?.takeIf { it > 0 },
         )
     }
 
