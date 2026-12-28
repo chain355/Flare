@@ -164,8 +164,6 @@ import dev.dimension.flare.ui.component.AvatarComponent
 import dev.dimension.flare.ui.component.DateTimeText
 import dev.dimension.flare.ui.component.NetworkImage
 import dev.dimension.flare.ui.component.RichText
-import dev.dimension.flare.ui.component.TranslationButton
-import dev.dimension.flare.ui.component.TranslationRetryButton
 import dev.dimension.flare.ui.component.manga.MangaActionsMenu
 import dev.dimension.flare.ui.component.manga.MangaTagGroupsSection
 import dev.dimension.flare.ui.component.placeholder
@@ -1366,7 +1364,9 @@ private fun MangaAndroidHeroHeader(
                 LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
             }
             if (translation?.error != null) {
-                TranslationRetryButton(onClick = translation::retry)
+                TextButton(onClick = translation::retry) {
+                    Text(text = stringResource(R.string.manga_detail_refresh))
+                }
             }
 
             Row(
