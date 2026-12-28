@@ -1,3 +1,4 @@
+import androidx.compose.ui.semantics.contentDescription
 package dev.dimension.flare.ui.component.status
 
 import compose.icons.fontawesomeicons.solid.TriangleExclamation
