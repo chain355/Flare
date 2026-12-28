@@ -44,7 +44,6 @@ import compose.icons.fontawesomeicons.brands.Telegram
 import compose.icons.fontawesomeicons.solid.AngleRight
 import compose.icons.fontawesomeicons.solid.Bars
 import compose.icons.fontawesomeicons.solid.EllipsisVertical
-import compose.icons.fontawesomeicons.solid.List
 import compose.icons.fontawesomeicons.solid.Lock
 import compose.icons.fontawesomeicons.solid.Plus
 import compose.icons.fontawesomeicons.solid.PuzzlePiece
@@ -62,6 +61,7 @@ import dev.dimension.flare.data.datastore.model.AgentOpenAIApi
 import dev.dimension.flare.data.datastore.model.AppSettings
 import dev.dimension.flare.data.datastore.model.TimelineAutoRefreshInterval
 import dev.dimension.flare.data.model.AvatarShape
+import dev.dimension.flare.data.model.GalleryContentDisplay
 import dev.dimension.flare.data.model.PostActionStyle
 import dev.dimension.flare.data.model.Theme
 import dev.dimension.flare.data.model.TimelineDisplayMode
@@ -80,6 +80,7 @@ import dev.dimension.flare.import_confirmation_title
 import dev.dimension.flare.import_error
 import dev.dimension.flare.model.MicroBlogKey
 import dev.dimension.flare.model.ilink
+import dev.dimension.flare.more
 import dev.dimension.flare.ok
 import dev.dimension.flare.proxy_settings_subtitle
 import dev.dimension.flare.proxy_title
@@ -114,6 +115,7 @@ import dev.dimension.flare.settings_ai_config_enable_tldr
 import dev.dimension.flare.settings_ai_config_extra_body
 import dev.dimension.flare.settings_ai_config_model
 import dev.dimension.flare.settings_ai_config_model_description
+import dev.dimension.flare.settings_ai_config_model_error
 import dev.dimension.flare.settings_ai_config_model_loading
 import dev.dimension.flare.settings_ai_config_model_manual_input
 import dev.dimension.flare.settings_ai_config_model_select
@@ -174,6 +176,11 @@ import dev.dimension.flare.settings_appearance_expand_media
 import dev.dimension.flare.settings_appearance_expand_media_description
 import dev.dimension.flare.settings_appearance_full_width_post
 import dev.dimension.flare.settings_appearance_full_width_post_description
+import dev.dimension.flare.settings_appearance_gallery_content_display
+import dev.dimension.flare.settings_appearance_gallery_content_display_auto
+import dev.dimension.flare.settings_appearance_gallery_content_display_description
+import dev.dimension.flare.settings_appearance_gallery_content_display_hide
+import dev.dimension.flare.settings_appearance_gallery_content_display_show
 import dev.dimension.flare.settings_appearance_layout_group_subtitle
 import dev.dimension.flare.settings_appearance_layout_group_title
 import dev.dimension.flare.settings_appearance_limit_media_grid_to_nine
@@ -183,6 +190,7 @@ import dev.dimension.flare.settings_appearance_limit_single_media_height_descrip
 import dev.dimension.flare.settings_appearance_media_group_subtitle
 import dev.dimension.flare.settings_appearance_media_group_title
 import dev.dimension.flare.settings_appearance_media_layout
+import dev.dimension.flare.settings_appearance_media_layout_auto
 import dev.dimension.flare.settings_appearance_media_layout_carousel
 import dev.dimension.flare.settings_appearance_media_layout_description
 import dev.dimension.flare.settings_appearance_media_layout_grid
@@ -250,7 +258,6 @@ import dev.dimension.flare.settings_mxga_learn_more
 import dev.dimension.flare.settings_mxga_never_refreshed
 import dev.dimension.flare.settings_mxga_refresh_title
 import dev.dimension.flare.settings_mxga_refreshing
-import dev.dimension.flare.settings_nostr_relays_manage
 import dev.dimension.flare.settings_plugins_subtitle
 import dev.dimension.flare.settings_plugins_title
 import dev.dimension.flare.settings_post_action_fixed_width
@@ -302,7 +309,12 @@ import dev.dimension.flare.ui.component.LocalGlobalAppearance
 import dev.dimension.flare.ui.component.LocalTimelineAppearance
 import dev.dimension.flare.ui.component.RichText
 import dev.dimension.flare.ui.component.resolveText
+import dev.dimension.flare.ui.component.toImageVector
+import dev.dimension.flare.ui.model.UiIcon
+import dev.dimension.flare.ui.model.UiProfile
 import dev.dimension.flare.ui.model.UiState
+import dev.dimension.flare.ui.model.UiStrings
+import dev.dimension.flare.ui.model.UiText
 import dev.dimension.flare.ui.model.isSuccess
 import dev.dimension.flare.ui.model.onError
 import dev.dimension.flare.ui.model.onLoading
@@ -315,6 +327,7 @@ import dev.dimension.flare.ui.presenter.home.ActiveAccountPresenter
 import dev.dimension.flare.ui.presenter.home.UserState
 import dev.dimension.flare.ui.presenter.invoke
 import dev.dimension.flare.ui.presenter.login.ReloginTarget
+import dev.dimension.flare.ui.presenter.settings.AccountsState
 import dev.dimension.flare.ui.presenter.settings.AiAgentEnabledPresenter
 import dev.dimension.flare.ui.presenter.settings.AiConfigPresenter
 import dev.dimension.flare.ui.presenter.settings.AiReasoningEffortOption
@@ -367,6 +380,127 @@ import java.io.File
 import java.util.Locale
 import kotlin.time.Instant
 
+internal data class DesktopAccountMenuAction(
+    val label: UiStrings,
+    val icon: UiIcon,
+)
+
+internal fun resolveDesktopAccountSettingsMenuAction(item: AccountsState.AccountItem): DesktopAccountMenuAction? {
+    if (!item.account.platformAvailable || !item.accountSettingsAvailability.isAvailable) {
+        return null
+    }
+    return if (item.accountSettingsAvailability.canEditProfile) {
+        DesktopAccountMenuAction(label = UiStrings.AccountEditTitle, icon = UiIcon.Edit)
+    } else {
+        DesktopAccountMenuAction(label = UiStrings.AccountSettingsTitle, icon = UiIcon.Settings)
+    }
+}
+
+@OptIn(ExperimentalFluentApi::class)
+@Composable
+internal fun AccountRowTrailingActions(
+    account: AccountsState.AccountItem,
+    user: UiProfile?,
+    isActive: Boolean,
+    dragHandleModifier: Modifier,
+    onSelectAccount: (MicroBlogKey) -> Unit,
+    onAccountEdit: (MicroBlogKey) -> Unit,
+    onRequestDelete: (MicroBlogKey, String) -> Unit,
+) {
+    val accountMenuAction = resolveDesktopAccountSettingsMenuAction(account)
+    Row(
+        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        if (user == null && accountMenuAction == null) {
+            SubtleButton(
+                onClick = {
+                    onRequestDelete(account.account.accountKey, account.account.accountKey.toString())
+                },
+            ) {
+                FAIcon(
+                    FontAwesomeIcons.Solid.Trash,
+                    contentDescription = stringResource(Res.string.remove_account),
+                    tint = FluentTheme.colors.system.critical,
+                )
+            }
+        } else {
+            if (user != null) {
+                RadioButton(
+                    selected = isActive,
+                    onClick = {
+                        onSelectAccount(user.key)
+                    },
+                )
+                SubtleButton(
+                    modifier = dragHandleModifier,
+                    onClick = {},
+                    iconOnly = true,
+                ) {
+                    FAIcon(
+                        FontAwesomeIcons.Solid.Bars,
+                        contentDescription = stringResource(Res.string.tab_settings_drag),
+                    )
+                }
+            }
+            MenuFlyoutContainer(
+                flyout = {
+                    if (accountMenuAction != null) {
+                        val actionLabel = UiText.Localized(accountMenuAction.label).resolveText()
+                        MenuFlyoutItem(
+                            text = { Text(actionLabel) },
+                            onClick = {
+                                isFlyoutVisible = false
+                                onAccountEdit(account.account.accountKey)
+                            },
+                            icon = {
+                                FAIcon(
+                                    accountMenuAction.icon.toImageVector(),
+                                    contentDescription = actionLabel,
+                                )
+                            },
+                        )
+                    }
+                    MenuFlyoutItem(
+                        text = {
+                            Text(
+                                stringResource(Res.string.remove_account),
+                                color = FluentTheme.colors.system.critical,
+                            )
+                        },
+                        onClick = {
+                            isFlyoutVisible = false
+                            onRequestDelete(
+                                user?.key ?: account.account.accountKey,
+                                user?.handle?.display ?: account.account.accountKey.toString(),
+                            )
+                        },
+                        icon = {
+                            FAIcon(
+                                FontAwesomeIcons.Solid.Trash,
+                                contentDescription = stringResource(Res.string.remove_account),
+                                tint = FluentTheme.colors.system.critical,
+                            )
+                        },
+                    )
+                },
+            ) {
+                SubtleButton(
+                    onClick = {
+                        isFlyoutVisible = !isFlyoutVisible
+                    },
+                    iconOnly = true,
+                ) {
+                    FAIcon(
+                        FontAwesomeIcons.Solid.EllipsisVertical,
+                        contentDescription = stringResource(Res.string.more),
+                    )
+                }
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalFluentApi::class)
 @Composable
 internal fun SettingsScreen(
@@ -378,7 +512,7 @@ internal fun SettingsScreen(
     toAgentHistory: () -> Unit,
     toAppLog: () -> Unit,
     toRSSManagement: () -> Unit,
-    toNostrRelays: (MicroBlogKey) -> Unit,
+    toAccountEdit: (MicroBlogKey) -> Unit,
     toPostActionLayout: () -> Unit,
 ) {
     var showProxy by remember { mutableStateOf(false) }
@@ -492,101 +626,18 @@ internal fun SettingsScreen(
                                         unavailableAccount = account.account.takeUnless { it.platformAvailable },
                                         toPlugins = toPlugins,
                                         trailingContent = { user ->
-                                            Row(
-                                                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                            ) {
-                                                if (user == null) {
-                                                    SubtleButton(
-                                                        onClick = {
-                                                            pendingDeleteAccountKey = account.account.accountKey
-                                                            pendingDeleteAccountLabel = account.account.accountKey.toString()
-                                                        },
-                                                    ) {
-                                                        FAIcon(
-                                                            FontAwesomeIcons.Solid.Trash,
-                                                            contentDescription = stringResource(Res.string.remove_account),
-                                                            tint = FluentTheme.colors.system.critical,
-                                                        )
-                                                    }
-                                                } else {
-                                                    RadioButton(
-                                                        selected = activeAccount?.key == user.key,
-                                                        onClick = {
-                                                            state.accountState.setActiveAccount(user.key)
-                                                        },
-                                                    )
-                                                    SubtleButton(
-                                                        modifier = Modifier.draggableHandle(),
-                                                        onClick = {},
-                                                        iconOnly = true,
-                                                    ) {
-                                                        FAIcon(
-                                                            FontAwesomeIcons.Solid.Bars,
-                                                            contentDescription = stringResource(Res.string.tab_settings_drag),
-                                                        )
-                                                    }
-                                                    MenuFlyoutContainer(
-                                                        flyout = {
-                                                            if (account.account.supportsRelayManagement) {
-                                                                MenuFlyoutItem(
-                                                                    text = {
-                                                                        Text(
-                                                                            stringResource(Res.string.settings_nostr_relays_manage),
-                                                                        )
-                                                                    },
-                                                                    onClick = {
-                                                                        toNostrRelays(user.key)
-                                                                    },
-                                                                    icon = {
-                                                                        FAIcon(
-                                                                            FontAwesomeIcons.Solid.List,
-                                                                            contentDescription =
-                                                                                stringResource(
-                                                                                    Res.string.settings_nostr_relays_manage,
-                                                                                ),
-                                                                        )
-                                                                    },
-                                                                )
-                                                            }
-                                                            MenuFlyoutItem(
-                                                                text = {
-                                                                    Text(
-                                                                        stringResource(Res.string.remove_account),
-                                                                        color = FluentTheme.colors.system.critical,
-                                                                    )
-                                                                },
-                                                                onClick = {
-                                                                    pendingDeleteAccountKey = user.key
-                                                                    pendingDeleteAccountLabel = user.handle.display
-                                                                },
-                                                                icon = {
-                                                                    FAIcon(
-                                                                        FontAwesomeIcons.Solid.Trash,
-                                                                        contentDescription =
-                                                                            stringResource(
-                                                                                Res.string.remove_account,
-                                                                            ),
-                                                                        tint = FluentTheme.colors.system.critical,
-                                                                    )
-                                                                },
-                                                            )
-                                                        },
-                                                    ) {
-                                                        SubtleButton(
-                                                            onClick = {
-                                                                isFlyoutVisible = !isFlyoutVisible
-                                                            },
-                                                            iconOnly = true,
-                                                        ) {
-                                                            FAIcon(
-                                                                FontAwesomeIcons.Solid.EllipsisVertical,
-                                                                contentDescription = stringResource(Res.string.remove_account),
-                                                            )
-                                                        }
-                                                    }
-                                                }
-                                            }
+                                            AccountRowTrailingActions(
+                                                account = account,
+                                                user = user,
+                                                isActive = user != null && activeAccount?.key == user.key,
+                                                dragHandleModifier = Modifier.draggableHandle(),
+                                                onSelectAccount = state.accountState::setActiveAccount,
+                                                onAccountEdit = toAccountEdit,
+                                                onRequestDelete = { key, label ->
+                                                    pendingDeleteAccountKey = key
+                                                    pendingDeleteAccountLabel = label
+                                                },
+                                            )
                                         },
                                     )
                                 }
@@ -923,6 +974,50 @@ internal fun SettingsScreen(
                 ExpanderItemSeparator()
                 ExpanderItem(
                     heading = {
+                        Text(stringResource(Res.string.settings_appearance_gallery_content_display))
+                    },
+                    caption = {
+                        Text(stringResource(Res.string.settings_appearance_gallery_content_display_description))
+                    },
+                    trailing = {
+                        val items =
+                            remember {
+                                persistentMapOf(
+                                    GalleryContentDisplay.Auto to Res.string.settings_appearance_gallery_content_display_auto,
+                                    GalleryContentDisplay.Show to Res.string.settings_appearance_gallery_content_display_show,
+                                    GalleryContentDisplay.Hide to Res.string.settings_appearance_gallery_content_display_hide,
+                                )
+                            }
+                        MenuFlyoutContainer(
+                            flyout = {
+                                items.forEach { (key, value) ->
+                                    MenuFlyoutItem(
+                                        onClick = {
+                                            state.appearanceState.update(AppearanceKeys.GalleryContentDisplay, key)
+                                            isFlyoutVisible = false
+                                        },
+                                        text = { Text(stringResource(value)) },
+                                    )
+                                }
+                            },
+                            content = {
+                                DropDownButton(
+                                    onClick = { isFlyoutVisible = !isFlyoutVisible },
+                                    content = {
+                                        items[LocalTimelineAppearance.current.galleryContentDisplay]?.let {
+                                            Text(stringResource(it))
+                                        }
+                                    },
+                                )
+                            },
+                            adaptivePlacement = true,
+                            placement = FlyoutPlacement.BottomAlignedEnd,
+                        )
+                    },
+                )
+                ExpanderItemSeparator()
+                ExpanderItem(
+                    heading = {
                         Text(stringResource(Res.string.settings_appearance_full_width_post))
                     },
                     caption = {
@@ -1231,6 +1326,7 @@ internal fun SettingsScreen(
                                 val items =
                                     remember {
                                         persistentMapOf(
+                                            TimelineMediaLayout.Auto to Res.string.settings_appearance_media_layout_auto,
                                             TimelineMediaLayout.Grid to Res.string.settings_appearance_media_layout_grid,
                                             TimelineMediaLayout.Carousel to Res.string.settings_appearance_media_layout_carousel,
                                         )
@@ -1262,7 +1358,7 @@ internal fun SettingsScreen(
                                 )
                             },
                         )
-                        AnimatedVisibility(LocalTimelineAppearance.current.mediaLayout == TimelineMediaLayout.Grid) {
+                        AnimatedVisibility(LocalTimelineAppearance.current.mediaLayout.allowsGrid) {
                             Column {
                                 ExpanderItemSeparator()
                                 ExpanderItem(
@@ -1929,11 +2025,27 @@ internal fun SettingsScreen(
                                         is UiState.Success -> openAIModels.data.isEmpty()
                                         is UiState.Loading -> false
                                     }
+                                LaunchedEffect(shouldShowManualModelInput) {
+                                    if (shouldShowManualModelInput) {
+                                        aiConfigState.setShowModelDropdown(false)
+                                    }
+                                }
+                                val modelLoadError =
+                                    (aiConfigState.openAIModels as? UiState.Error)?.let { error ->
+                                        val prefix = stringResource(Res.string.settings_ai_config_model_error)
+                                        val detail =
+                                            error.throwable.message
+                                                ?.trim()
+                                                .orEmpty()
+                                        if (detail.isBlank()) prefix else "$prefix: $detail"
+                                    }
                                 if (shouldShowManualModelInput) {
                                     AiConfigTextSetting(
                                         title = modelTitle,
                                         value = aiConfigState.openAIModel,
                                         placeholder = modelPlaceholder,
+                                        errorMessage = modelLoadError,
+                                        onRetry = if (modelLoadError != null) aiConfigState::reloadOpenAIModels else null,
                                         onConfirm = aiConfigState::setOpenAIModel,
                                     )
                                     ExpanderItemSeparator()
@@ -1949,12 +2061,16 @@ internal fun SettingsScreen(
                                             ) {
                                                 Text(
                                                     aiConfigState.openAIModel.ifBlank {
-                                                        stringResource(Res.string.settings_ai_config_model_select)
+                                                        if (aiConfigState.openAIModels is UiState.Loading) {
+                                                            stringResource(Res.string.settings_ai_config_model_loading)
+                                                        } else {
+                                                            stringResource(Res.string.settings_ai_config_model_select)
+                                                        }
                                                     },
                                                 )
                                             }
                                             MenuFlyout(
-                                                visible = aiConfigState.showModelDropdown,
+                                                visible = aiConfigState.showModelDropdown && !shouldShowManualModelInput,
                                                 onDismissRequest = { aiConfigState.setShowModelDropdown(false) },
                                                 placement = FlyoutPlacement.BottomAlignedEnd,
                                                 modifier = Modifier.heightIn(max = 200.dp),

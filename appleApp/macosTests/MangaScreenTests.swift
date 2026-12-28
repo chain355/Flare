@@ -15,14 +15,9 @@ import XCTest
 
 @MainActor
 final class MangaScreenTests: XCTestCase {
-    private static let servicesReady: Void = {
-        AppleSharedHelper.shared.initialize(
-            inAppNotification: SilentMacNotification(),
-            swiftFormatter: Formatter.shared,
-            swiftPlatformTextRenderer: PlatformTextRenderer.shared,
-            swiftOnDeviceAI: FoundationModelOnDeviceAI.shared
-        )
-    }()
+    private static var servicesReady: Void {
+        MacStatusActionAnimationTests.servicesReady
+    }
 
     override func setUp() async throws {
         try await super.setUp()
@@ -430,7 +425,6 @@ final class MangaScreenTests: XCTestCase {
         let detailStack = VStack(alignment: .leading, spacing: 12) {
             MangaHeroCardView(
                 detail: detail,
-                translation: nil,
                 primaryReadTarget: primaryTarget,
                 onOpenCover: { _ in },
                 onOpenProfile: { _, _ in },
@@ -501,7 +495,6 @@ final class MangaScreenTests: XCTestCase {
         let guestHeroNoReadTarget = NSHostingView(
             rootView: MangaHeroCardView(
                 detail: detail,
-                translation: nil,
                 primaryReadTarget: nil,
                 onOpenCover: { _ in },
                 onOpenProfile: { _, _ in },

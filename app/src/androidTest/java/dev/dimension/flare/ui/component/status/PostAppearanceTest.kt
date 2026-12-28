@@ -44,6 +44,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.dimension.flare.data.datasource.microblog.ActionMenu
 import dev.dimension.flare.data.model.IconType
@@ -238,19 +239,20 @@ class PostAppearanceTest {
         assertEquals(8f * density.density, quoteFrame.top - media.bottom, 1.1f)
         assertEquals(12f * density.density, quoteText.boundsInRoot.left - quoteFrame.left, 1.1f)
         assertEquals(12f * density.density, quoteFrame.bottom - quoteText.boundsInRoot.bottom, 1.1f)
-        assertEquals(2f * density.density, actions.top - quoteFrame.bottom, 1.1f)
+        assertEquals(8f * density.density, actions.top - quoteFrame.bottom, 1.1f)
         assertEquals(bodyBounds.left - 4f * density.density, actions.left, 1.1f)
         val count = compose.onNodeWithText("10", useUnmergedTree = true)
         val countLayouts = mutableListOf<TextLayoutResult>()
         count.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(countLayouts) }
         val countStyle = countLayouts.single().layoutInput.style
         assertEquals(bodyStyle.fontSize.value - 3, countStyle.fontSize.value, 0.01f)
-        assertEquals(bodyStyle.lineHeight, countStyle.lineHeight)
+        assertEquals(16f, countStyle.lineHeight.value, 0.01f)
         assertEquals(bodyStyle.letterSpacing, countStyle.letterSpacing)
         val countInset = with(density) { (4.dp.roundToPx() + 20.dp.roundToPx() + 2.dp.roundToPx()).toFloat() }
         assertEquals(countInset, count.fetchSemanticsNode().boundsInRoot.left - actions.left, 1.1f)
         val reply = compose.onNodeWithContentDescription("Reply, 10").fetchSemanticsNode().boundsInRoot
         val more = compose.onNodeWithContentDescription("More").fetchSemanticsNode().boundsInRoot
+        assertEquals(reply.height, more.height, 1.1f)
         assertEquals(reply.center.y, more.center.y, 1.1f)
         for ((label, aspectRatio) in listOf("Reply" to 1f, "Repost" to 1.125f)) {
             val icon = compose.onNodeWithContentDescription(label, useUnmergedTree = true).captureToImage().asAndroidBitmap()
@@ -258,17 +260,22 @@ class PostAppearanceTest {
             val glyphWidth = glyphColumns.last() - glyphColumns.first() + 1
             assertEquals(label, with(density) { (15.dp * aspectRatio).toPx() }, glyphWidth.toFloat(), 1.1f)
         }
+        val expectedTopEndIconHeight =
+            (bodyStyle.fontSize.value - 2).sp * StatusComponentDefaults.topEndIconCapHeightRatio
+        val expectedTopEndIconPx = with(density) { expectedTopEndIconHeight.toPx() }
         for ((state, label) in listOf(
             TranslationDisplayState.Translating to "Translating…",
             TranslationDisplayState.Failed to "Translation failed",
             TranslationDisplayState.Translated to "Translated",
         )) {
             compose.runOnIdle { translation = state }
-            for (description in listOf("Platform: X", label)) {
-                val icons = compose.onAllNodesWithContentDescription(description, useUnmergedTree = true).fetchSemanticsNodes()
-                check(icons.isNotEmpty())
-                icons.forEach { assertEquals(with(density) { bodyStyle.fontSize.toPx() }, it.boundsInRoot.height, 1.1f) }
+            val icons = compose.onAllNodesWithContentDescription("Platform: X", useUnmergedTree = true).fetchSemanticsNodes()
+            check(icons.isNotEmpty())
+            icons.forEach { node ->
+                assertEquals(expectedTopEndIconPx, node.boundsInRoot.height, 1.1f)
+                assertTrue(node.boundsInRoot.width > expectedTopEndIconPx * 1.05f)
             }
+            assertEquals(0, compose.onAllNodesWithContentDescription(label, useUnmergedTree = true).fetchSemanticsNodes().size)
         }
         if (InstrumentationRegistry.getArguments().getString("capturePostAppearance") == "1") {
             val directory = checkNotNull(InstrumentationRegistry.getInstrumentation().targetContext.getExternalFilesDir("post-appearance"))
@@ -525,6 +532,14 @@ class PostAppearanceTest {
                 .first { it.role == "handle" }
                 .layout.layoutInput.style.color,
         )
+        assertEquals(
+            texts
+                .first { it.role == "repost" }
+                .layout.layoutInput.style.fontSize,
+            texts
+                .first { it.role == "timestamp" }
+                .layout.layoutInput.style.fontSize,
+        )
         if (InstrumentationRegistry.getArguments().getString("capturePostAppearance") == "1") {
             val directory = checkNotNull(InstrumentationRegistry.getInstrumentation().targetContext.getExternalFilesDir("post-appearance"))
             for ((wide, name) in listOf(false to "android-post-calibration.png", true to "android-post-full-width.png")) {
@@ -722,6 +737,86 @@ class PostAppearanceTest {
         val style = layouts.single().layoutInput.style
         assertEquals(expectedSize, style.fontSize.value, 0.01f)
         assertEquals(FontWeight.Bold, style.fontWeight)
+    }
+
+    @Test
+    fun replyPreviewMatchesMainPostTypographyOnAndroid() {
+        val hiddenDate = Instant.fromEpochMilliseconds(Instant.DISTANT_PAST.toEpochMilliseconds()).toUi()
+        val rootPost =
+            post("main-post", "Main Author", "Main post body").copy(
+                createdAt = hiddenDate,
+            )
+        val reply =
+            post("reply-1", "Reply Author", "Reply preview body").copy(
+                authorSubtitleInternal = "Reply Subtitle",
+                createdAt = (Clock.System.now() - 2.minutes).toUi(),
+            )
+        val cwReply =
+            post("reply-2", "CW Author", "Hidden reply content").copy(
+                contentWarning = UiTranslatableText("Reply CW".toUiPlainText()),
+                createdAt = hiddenDate,
+            )
+        val item =
+            UiTimelineV2.TimelinePostItem(
+                post = rootPost,
+                presentation =
+                    UiTimelineV2.PostPresentation(
+                        replyPreview =
+                            UiTimelineV2.ReplyPreview(
+                                items = persistentListOf(reply, cwReply),
+                                target = ClickEvent.Deeplink("https://example.org/replies"),
+                                totalCount = 5,
+                            ),
+                    ),
+            )
+        lateinit var expectedBodyStyle: TextStyle
+        compose.setContent {
+            CompositionLocalProvider(
+                LocalGlobalAppearance provides GlobalAppearance(fontSizeDiff = 2f, lineHeightDiff = 4f),
+                LocalTimelineAppearance provides TimelineAppearance(showPlatformLogo = false, expandContentWarning = false),
+            ) {
+                FlareTheme(darkTheme = false, dynamicColor = false) {
+                    expectedBodyStyle = MaterialTheme.typography.bodyLarge
+                    Surface(color = MaterialTheme.colorScheme.background) {
+                        Box(Modifier.width(360.dp)) {
+                            StatusItem(item)
+                        }
+                    }
+                }
+            }
+        }
+
+        fun layoutOf(text: String): TextLayoutResult {
+            val layouts = mutableListOf<TextLayoutResult>()
+            compose
+                .onNodeWithText(text, useUnmergedTree = true)
+                .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+            return layouts.single()
+        }
+
+        fun fontSizeOf(text: String): Float =
+            layoutOf(text)
+                .layoutInput.style.fontSize.value
+
+        val expectedBodySize = expectedBodyStyle.fontSize.value
+        val expectedSecondarySize = expectedBodySize - 2f
+        assertEquals(expectedBodySize, fontSizeOf("Main post body"), 0.01f)
+        val replyAuthorLayout = layoutOf("Reply Author")
+        assertEquals(expectedBodySize, replyAuthorLayout.layoutInput.style.fontSize.value, 0.01f)
+        assertEquals(
+            FontWeight.SemiBold,
+            replyAuthorLayout.layoutInput.text.spanStyles
+                .first()
+                .item.fontWeight,
+        )
+        val replyBodyLayout = layoutOf("Reply preview body")
+        assertEquals(expectedBodySize, replyBodyLayout.layoutInput.style.fontSize.value, 0.01f)
+        assertEquals(expectedBodyStyle.lineHeight, replyBodyLayout.layoutInput.style.lineHeight)
+        assertEquals(expectedBodySize, fontSizeOf("Reply CW"), 0.01f)
+        assertEquals(expectedBodySize, fontSizeOf("Show more"), 0.01f)
+        assertEquals(expectedSecondarySize, fontSizeOf("Reply Subtitle"), 0.01f)
+        assertEquals(expectedSecondarySize, fontSizeOf(reply.createdAt.relative), 0.01f)
+        assertEquals(expectedSecondarySize, fontSizeOf("View all replies (5)"), 0.01f)
     }
 
     @Test

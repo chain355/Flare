@@ -140,6 +140,7 @@ public data class LoginCookieProbe(
     )
 }
 
+@HiddenFromObjC
 public fun parseRawCookieHeaderForProbe(
     rawHeader: String?,
     probe: LoginCookieProbe,
@@ -195,6 +196,7 @@ public data class LoginCookieSnapshot(
                 .takeIf(String::isNotBlank)
 }
 
+@HiddenFromObjC
 public interface LoginPlatformProvider {
     public val platformId: String
     public val metadata: PlatformMetadata
@@ -210,6 +212,7 @@ public interface LoginPlatformProvider {
     public fun createHandler(context: LoginContext): LoginMethodHandler
 }
 
+@HiddenFromObjC
 public data class LoginContext(
     val host: String,
     val methodType: LoginMethodType,
@@ -218,6 +221,7 @@ public data class LoginContext(
     val reloginTarget: ReloginTarget? = null,
 )
 
+@HiddenFromObjC
 public fun LoginContext.requireReloginAccount(accountKey: MicroBlogKey) {
     val target = reloginTarget ?: return
     if (accountKey != target.accountKey) {
@@ -228,6 +232,7 @@ public fun LoginContext.requireReloginAccount(accountKey: MicroBlogKey) {
     }
 }
 
+@HiddenFromObjC
 public class ReloginAccountMismatchException(
     public val expected: MicroBlogKey,
     public val actual: MicroBlogKey,
@@ -341,6 +346,7 @@ public class UnsupportedLoginPlatformException(
     public val platformId: String,
 ) : IllegalArgumentException("Login platform is not registered: $platformId")
 
+@HiddenFromObjC
 public val LoginContext.proxy: dev.dimension.flare.data.model.ProxyRef
     get() =
         dev.dimension.flare.data.model.ProxyRef

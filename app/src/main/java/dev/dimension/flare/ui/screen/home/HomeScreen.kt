@@ -3,12 +3,15 @@ package dev.dimension.flare.ui.screen.home
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionLayout
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Badge
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -45,6 +48,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
 import compose.icons.FontAwesomeIcons
 import compose.icons.fontawesomeicons.Solid
@@ -56,6 +60,7 @@ import compose.icons.fontawesomeicons.solid.House
 import compose.icons.fontawesomeicons.solid.MagnifyingGlass
 import compose.icons.fontawesomeicons.solid.Pen
 import compose.icons.fontawesomeicons.solid.PenToSquare
+import compose.icons.fontawesomeicons.solid.Plus
 import compose.icons.fontawesomeicons.solid.Robot
 import compose.icons.fontawesomeicons.solid.SquareRss
 import com.itos.coui.backdrop.couiBackdrop
@@ -68,12 +73,21 @@ import dev.dimension.flare.model.AccountType
 import dev.dimension.flare.ui.common.OnNewIntent
 import dev.dimension.flare.ui.common.isLoginCallbackDeepLink
 import dev.dimension.flare.ui.component.AvatarComponent
+import dev.dimension.flare.ui.component.AvatarComponentDefaults
+import dev.dimension.flare.ui.component.COMPOSE_FAB_SHARED_KEY
 import dev.dimension.flare.ui.component.FAIcon
+import dev.dimension.flare.ui.component.FullScreenDialogOverlayHost
 import dev.dimension.flare.ui.component.InAppNotificationComponent
+import dev.dimension.flare.ui.component.LocalDisplayCornerRadii
+import dev.dimension.flare.ui.component.LocalFullScreenDialogOverlayHost
 import dev.dimension.flare.ui.component.NavigationSuiteScaffold2
+import dev.dimension.flare.ui.component.NavigationSuiteScope2
 import dev.dimension.flare.ui.component.RichText
 import dev.dimension.flare.ui.component.TabIcon
 import dev.dimension.flare.ui.component.TopLevelBackStack
+import dev.dimension.flare.ui.component.platform.isBigScreen
+import dev.dimension.flare.ui.component.rememberDisplayCornerRadii
+import dev.dimension.flare.ui.model.UiProfile
 import dev.dimension.flare.ui.model.asText
 import dev.dimension.flare.ui.model.asType
 import dev.dimension.flare.ui.model.map
@@ -91,10 +105,13 @@ import dev.dimension.flare.ui.presenter.invoke
 import dev.dimension.flare.ui.presenter.settings.AiAgentEnabledPresenter
 import dev.dimension.flare.ui.route.Route
 import dev.dimension.flare.ui.route.Router
+import dev.dimension.flare.ui.screen.manga.computePodcastBottomClearanceForRoute
+import dev.dimension.flare.ui.screen.manga.shouldHideGlobalBottomBarForRoute
 import dev.dimension.flare.ui.screen.serviceselect.LocalAndroidChallengeReloginHandler
 import dev.dimension.flare.ui.screen.splash.SplashScreen
 import kotlinx.coroutines.launch
 import moe.tlaster.precompose.molecule.producePresenter
+import java.text.BreakIterator
 
 @OptIn(
     ExperimentalMaterial3AdaptiveNavigationSuiteApi::class,
@@ -160,9 +177,40 @@ internal fun HomeScreen(afterInit: () -> Unit) {
                 NavigationSuiteScaffoldDefaults.calculateFromAdaptiveInfo(
                     currentWindowAdaptiveInfoV2(),
                 )
+            val topLevelBackStack = state.topLevelBackStack.takeSuccess()
+            val currentBackStackKey = topLevelBackStack?.currentKey
+            val underlyingBackStackKey =
+                topLevelBackStack?.backStack?.let { stack ->
+                    stack.getOrNull(stack.lastIndex - 1)
+                }
+            val fullScreenDialogOverlayHost = remember { FullScreenDialogOverlayHost() }
+            val displayCornerRadii = rememberDisplayCornerRadii()
+            val isComposeFabTargetVisible =
+                fullScreenDialogOverlayHost.isSharedBoundsTargetVisible(COMPOSE_FAB_SHARED_KEY)
+            val useSharedFabTransform =
+                fullScreenDialogOverlayHost.isSharedBoundsActive(COMPOSE_FAB_SHARED_KEY)
+            val isOpeningComposeFromHome =
+                currentBackStackKey == Route.Compose.New && underlyingBackStackKey is Route.Home
+            val hideGlobalBottomBar = shouldHideGlobalBottomBarForRoute(currentBackStackKey)
+            val podcastBottomClearance =
+                computePodcastBottomClearanceForRoute(
+                    route = currentBackStackKey,
+                    isBigScreen = isBigScreen(),
+                )
+            val showPhoneFab =
+                state.canComposeState.takeSuccess() == true &&
+                    (currentBackStackKey is Route.Home || isOpeningComposeFromHome) &&
+                    !isComposeFabTargetVisible
+            val homeUriHandler =
+                remember {
+                    object : UriHandler {
+                        override fun openUri(uri: String) {
+                            state.deeplinkPresenter.handle(uri)
+                        }
+                    }
+                }
             // 长按帖子 →「添加本地过滤词」：面板由本页承载，compose-ui 只通过回调把正文递上来。
             var localFilterText by remember { mutableStateOf<String?>(null) }
-            // 面板的凝光玻璃采样源：只在面板打开时挂到 scaffold 上录制，关闭后不再产生采样开销。
             val localFilterBackdrop =
                 rememberCouiBackdrop(diagnosticName = "local-filter-sheet")
             DisposableEffect(Unit) {
@@ -171,128 +219,130 @@ internal fun HomeScreen(afterInit: () -> Unit) {
                 }
                 onDispose { dev.dimension.flare.ui.component.status.LocalFilterRequests.register(null) }
             }
-            Box {
-                LocalFilterQuickSheet(
-                    text = localFilterText,
-                    onDismiss = { localFilterText = null },
-                    backdrop = localFilterBackdrop,
-                )
-                NavigationSuiteScaffold2(
-                    wideNavigationRailState = state.wideNavigationRailState,
-                    modifier =
-                        Modifier
-                            .fillMaxSize()
-                            .then(
-                                if (localFilterText != null) {
-                                    Modifier.couiBackdrop(localFilterBackdrop)
-                                } else {
-                                    Modifier
-                                },
-                            ),
-                    layoutType = layoutType,
-                    showNavigation =
-                        state.topLevelBackStack.takeSuccess()?.currentKey.let { key ->
-                            key !is Route.Media.Image &&
-                                key !is Route.Media.RawMedia &&
-                                key !is Route.Media.StatusMedia &&
-                                key !is Route.Status.ShareSheet
+            CompositionLocalProvider(
+                LocalFullScreenDialogOverlayHost provides fullScreenDialogOverlayHost,
+                LocalDisplayCornerRadii provides displayCornerRadii,
+                LocalUriHandler provides homeUriHandler,
+                LocalScrollToTopRegistry provides state.scrollToTopRegistry,
+            ) {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    LocalFilterQuickSheet(
+                        text = localFilterText,
+                        onDismiss = { localFilterText = null },
+                        backdrop = localFilterBackdrop,
+                    )
+                    NavigationSuiteScaffold2(
+                        wideNavigationRailState = state.wideNavigationRailState,
+                        modifier =
+                            Modifier
+                                .fillMaxSize()
+                                .then(
+                                    if (localFilterText != null) {
+                                        Modifier.couiBackdrop(localFilterBackdrop)
+                                    } else {
+                                        Modifier
+                                    },
+                                ),
+                        layoutType = layoutType,
+                        showNavigation =
+                            state.topLevelBackStack.takeSuccess()?.currentKey.let { key ->
+                                key !is Route.Media.Image &&
+                                    key !is Route.Media.RawMedia &&
+                                    key !is Route.Media.StatusMedia &&
+                                    key !is Route.Status.ShareSheet
+                            },
+                        hideBottomBar = hideGlobalBottomBar,
+                        podcastBottomClearance = podcastBottomClearance,
+                        showFab = showPhoneFab,
+                        useSharedFabTransform = useSharedFabTransform,
+                        onFabClicked = {
+                            state.navigate(Route.Compose.New)
                         },
-                    showFab =
-                        state.canComposeState.takeSuccess() == true &&
-                            state.topLevelBackStack.takeSuccess()?.currentKey is Route.Home,
-                    onFabClicked = {
-                        state.navigate(Route.Compose.New)
-                    },
-                    navigationSuiteColors =
-                        NavigationSuiteDefaults.colors(
-                            navigationBarContainerColor = MaterialTheme.colorScheme.surface,
-                        ),
-                    railHeader = {
-                        if (layoutType == NavigationSuiteType.NavigationRail) {
-                            IconButton(
-                                onClick = {
-                                    state.openDrawer()
-                                },
-                                modifier =
-                                    Modifier
-                                        .padding(
-                                            horizontal = 24.dp,
-                                        ).padding(top = 12.dp, bottom = 4.dp),
-                            ) {
-                                FAIcon(
-                                    imageVector = FontAwesomeIcons.Solid.Bars,
-                                    contentDescription = stringResource(R.string.open_navigation_menu),
-                                )
-                            }
-
-                            if (layoutType == NavigationSuiteType.NavigationRail &&
-                                state.canComposeState.takeSuccess() == true
-                            ) {
-                                SharedTransitionLayout {
-                                    AnimatedContent(
-                                        state.wideNavigationRailState.currentValue,
-                                        modifier = Modifier.padding(horizontal = 20.dp),
-                                    ) { railState ->
-                                        when (railState) {
-                                            WideNavigationRailValue.Collapsed -> {
-                                                FloatingActionButton(
-                                                    onClick = {
-                                                        state.navigate(Route.Compose.New)
-                                                    },
-                                                    elevation =
-                                                        FloatingActionButtonDefaults.elevation(
-                                                            defaultElevation = 0.dp,
-                                                        ),
-                                                    modifier =
-                                                        Modifier
-                                                            .sharedElement(
-                                                                rememberSharedContentState(key = "compose"),
-                                                                animatedVisibilityScope = this@AnimatedContent,
+                        navigationSuiteColors =
+                            NavigationSuiteDefaults.colors(
+                                navigationBarContainerColor = MaterialTheme.colorScheme.surface,
+                            ),
+                        railHeader = {
+                            if (layoutType == NavigationSuiteType.NavigationRail) {
+                                IconButton(
+                                    onClick = {
+                                        state.openDrawer()
+                                    },
+                                    modifier =
+                                        Modifier
+                                            .padding(
+                                                horizontal = 24.dp,
+                                            ).padding(top = 12.dp, bottom = 4.dp),
+                                ) {
+                                    FAIcon(
+                                        imageVector = FontAwesomeIcons.Solid.Bars,
+                                        contentDescription = stringResource(R.string.open_navigation_menu),
+                                    )
+                                }
+                                if (layoutType == NavigationSuiteType.NavigationRail &&
+                                    state.canComposeState.takeSuccess() == true
+                                ) {
+                                    SharedTransitionLayout {
+                                        AnimatedContent(
+                                            state.wideNavigationRailState.currentValue,
+                                            modifier = Modifier.padding(horizontal = 20.dp),
+                                        ) { railState ->
+                                            when (railState) {
+                                                WideNavigationRailValue.Collapsed -> {
+                                                    FloatingActionButton(
+                                                        onClick = {
+                                                            state.navigate(Route.Compose.New)
+                                                        },
+                                                        elevation =
+                                                            FloatingActionButtonDefaults.elevation(
+                                                                defaultElevation = 0.dp,
                                                             ),
-                                                ) {
-                                                    FAIcon(
-                                                        imageVector = FontAwesomeIcons.Solid.Pen,
-                                                        contentDescription = stringResource(id = R.string.compose_title),
-                                                    )
-                                                }
-                                            }
-
-                                            WideNavigationRailValue.Expanded -> {
-                                                ExtendedFloatingActionButton(
-                                                    onClick = {
-                                                        state.navigate(Route.Compose.New)
-                                                    },
-                                                    icon = {
+                                                        modifier =
+                                                            Modifier
+                                                                .sharedElement(
+                                                                    rememberSharedContentState(key = "compose"),
+                                                                    animatedVisibilityScope = this@AnimatedContent,
+                                                                ),
+                                                    ) {
                                                         FAIcon(
                                                             imageVector = FontAwesomeIcons.Solid.Pen,
-                                                            contentDescription =
-                                                                stringResource(
-                                                                    id = R.string.compose_title,
-                                                                ),
+                                                            contentDescription = stringResource(id = R.string.compose_title),
                                                         )
-                                                    },
-                                                    text = {
-                                                        Text(text = stringResource(id = R.string.compose_title))
-                                                    },
-                                                    elevation =
-                                                        FloatingActionButtonDefaults.elevation(
-                                                            defaultElevation = 0.dp,
-                                                        ),
-                                                    modifier =
-                                                        Modifier
-                                                            .fillMaxWidth()
-                                                            .sharedElement(
-                                                                rememberSharedContentState(key = "compose"),
-                                                                animatedVisibilityScope = this@AnimatedContent,
+                                                    }
+                                                }
+                                                WideNavigationRailValue.Expanded -> {
+                                                    ExtendedFloatingActionButton(
+                                                        onClick = {
+                                                            state.navigate(Route.Compose.New)
+                                                        },
+                                                        icon = {
+                                                            FAIcon(
+                                                                imageVector = FontAwesomeIcons.Solid.Pen,
+                                                                contentDescription = stringResource(id = R.string.compose_title),
+                                                            )
+                                                        },
+                                                        text = {
+                                                            Text(text = stringResource(id = R.string.compose_title))
+                                                        },
+                                                        elevation =
+                                                            FloatingActionButtonDefaults.elevation(
+                                                                defaultElevation = 0.dp,
                                                             ),
-                                                )
+                                                        modifier =
+                                                            Modifier
+                                                                .fillMaxWidth()
+                                                                .sharedElement(
+                                                                    rememberSharedContentState(key = "compose"),
+                                                                    animatedVisibilityScope = this@AnimatedContent,
+                                                                ),
+                                                    )
+                                                }
                                             }
                                         }
                                     }
                                 }
                             }
-                        }
-                    },
+                        },
                     navigationSuiteItems = {
                         tabs.forEach { tab ->
                             item(
@@ -474,6 +524,7 @@ internal fun HomeScreen(afterInit: () -> Unit) {
                             }
                         }
                     },
+                        addAccountItem { state.navigate(Route.ServiceSelect.Selection) }
                     footerItems = {
                         if (layoutType == NavigationSuiteType.NavigationBar) {
                             item(
@@ -556,17 +607,6 @@ internal fun HomeScreen(afterInit: () -> Unit) {
                         )
                     },
                 ) {
-                    CompositionLocalProvider(
-                        LocalUriHandler provides
-                            remember {
-                                object : UriHandler {
-                                    override fun openUri(uri: String) {
-                                        state.deeplinkPresenter.handle(uri)
-                                    }
-                                }
-                            },
-                        LocalScrollToTopRegistry provides state.scrollToTopRegistry,
-                    ) {
                         Router(
                             backStack =
                                 state.topLevelBackStack.takeSuccess()?.backStack
@@ -582,17 +622,87 @@ internal fun HomeScreen(afterInit: () -> Unit) {
                             onBack = state::goBack,
                         )
                     }
+                    fullScreenDialogOverlayHost.overlayContent?.invoke()
+                    InAppNotificationComponent(
+                        modifier = Modifier.align(Alignment.TopCenter),
+                        onRelogin = {
+                            state.navigate(Route.ServiceSelect.Relogin(it))
+                        },
+                    )
                 }
-                InAppNotificationComponent(
-                    modifier = Modifier.align(Alignment.TopCenter),
-                    onRelogin = {
-                        state.navigate(Route.ServiceSelect.Relogin(it))
-                    },
-                )
             }
         }.onLoading {
             SplashScreen()
         }
+}
+
+@OptIn(ExperimentalMaterial3AdaptiveNavigationSuiteApi::class)
+internal fun NavigationSuiteScope2.addAccountItem(onClick: () -> Unit) {
+    item(
+        selected = false,
+        onClick = onClick,
+        inExpandableGroup = true,
+        modifier = Modifier.fillMaxWidth(),
+        icon = {
+            val color = MaterialTheme.colorScheme.primary
+            Box(
+                modifier =
+                    Modifier
+                        .size(AvatarComponentDefaults.size)
+                        .padding(5.dp)
+                        .background(color.copy(alpha = 0.12f), CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                FAIcon(
+                    imageVector = FontAwesomeIcons.Solid.Plus,
+                    contentDescription = null,
+                    height = 16.dp,
+                    tint = color,
+                )
+            }
+        },
+        label = {
+            Text(
+                text = stringResource(R.string.quick_menu_add_account),
+                color = MaterialTheme.colorScheme.primary,
+                style = MaterialTheme.typography.titleMedium,
+            )
+        },
+    )
+}
+
+@Composable
+private fun DrawerAccountAvatar(user: UiProfile) {
+    if (user.avatar != null) {
+        AvatarComponent(user.avatar)
+        return
+    }
+    val initial =
+        remember(user.name.innerText, user.handle) {
+            val name =
+                user.name.innerText
+                    .trim()
+                    .ifEmpty { user.handle.normalizedRaw }
+                    .ifEmpty { "?" }
+            val characters = BreakIterator.getCharacterInstance()
+            characters.setText(name)
+            name.substring(0, characters.next()).uppercase()
+        }
+    Box(
+        modifier =
+            Modifier
+                .size(AvatarComponentDefaults.size)
+                .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.07f), AvatarComponentDefaults.shape)
+                .clearAndSetSemantics {},
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = initial,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.titleMedium,
+            maxLines = 1,
+        )
+    }
 }
 
 private fun getDirection(data: SecondaryTabsPresenter.Tab): Route? =

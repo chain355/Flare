@@ -9,7 +9,9 @@ import dev.dimension.flare.ui.model.UiTimelineV2
 import dev.dimension.flare.ui.model.asText
 import dev.dimension.flare.ui.model.fallbackString
 import kotlinx.serialization.Serializable
+import kotlin.native.HiddenFromObjC
 
+@HiddenFromObjC
 @Immutable
 public data class ProfileTab(
     public val name: UiText,
@@ -17,6 +19,7 @@ public data class ProfileTab(
     public val showAllImagesInGallery: Boolean = true,
     public val loader: RemoteLoader<UiTimelineV2>,
     public val id: String = profileTabId(name, displayType, showAllImagesInGallery, loader),
+    public val parameters: Map<String, String> = emptyMap(),
 ) {
     public constructor(
         name: UiStrings,
@@ -24,17 +27,20 @@ public data class ProfileTab(
         showAllImagesInGallery: Boolean = true,
         loader: RemoteLoader<UiTimelineV2>,
         id: String = profileTabId(name.asText(), displayType, showAllImagesInGallery, loader),
+        parameters: Map<String, String> = emptyMap(),
     ) : this(
         name = name.asText(),
         displayType = displayType,
         showAllImagesInGallery = showAllImagesInGallery,
         loader = loader,
         id = id,
+        parameters = parameters,
     )
 
     public fun toCached(): CachedProfileTab =
         CachedProfileTab(
             id = id,
+            name = name,
             displayType = displayType,
             showAllImagesInGallery = showAllImagesInGallery,
             // 保留原始文案（如 X 的"媒体 123"），离线恢复时仍可显示媒体总数。
@@ -44,6 +50,7 @@ public data class ProfileTab(
                     is dev.dimension.flare.ui.model.UiText.ExternalRef -> text.fallbackText()
                     else -> null
                 },
+            parameters = parameters,
         )
 
     @Serializable
@@ -53,13 +60,16 @@ public data class ProfileTab(
     }
 }
 
+@HiddenFromObjC
 @Serializable
 public data class CachedProfileTab(
     public val id: String,
+    public val name: UiText? = null,
     public val displayType: ProfileTab.DisplayType = ProfileTab.DisplayType.Timeline,
     public val showAllImagesInGallery: Boolean = true,
     /** 原始文案（本地化资源之外的动态标题，如"媒体 123"）；本地化 tab 为 null。 */
     public val title: String? = null,
+    public val parameters: Map<String, String> = emptyMap(),
 )
 
 private fun profileTabId(

@@ -36,7 +36,8 @@ final class MacStatusActionAnimationTests: XCTestCase {
 
     func testTopEndIconsFitBodyPointSizeWithoutOverflow() throws {
         _ = NSApplication.shared
-        let iconSize = NSFont.preferredFont(forTextStyle: .body).pointSize
+        let bodyFont = NSFont.preferredFont(forTextStyle: .body)
+        let iconSize = bodyFont.capHeight * (bodyFont.pointSize - 2) / bodyFont.pointSize
 
         func renderedInkSize<V: View>(_ view: V) throws -> CGSize {
             let canvasSize: CGFloat = 60
@@ -60,31 +61,15 @@ final class MacStatusActionAnimationTests: XCTestCase {
         }
 
         let channelVisibility = StatusVisibilityView(data: .channel, iconSize: iconSize)
-        XCTAssertEqual(NSHostingView(rootView: channelVisibility).fittingSize, CGSize(width: iconSize, height: iconSize))
+        let channelFitting = NSHostingView(rootView: channelVisibility).fittingSize
+        XCTAssertEqual(channelFitting.height, ceil(iconSize), accuracy: 0.5)
+        XCTAssertGreaterThan(channelFitting.width, iconSize * 1.15, "TV visibility icon should keep its natural wider aspect ratio")
         let channelInk = try renderedInkSize(channelVisibility)
         XCTAssertGreaterThan(channelInk.width, 0)
         XCTAssertGreaterThan(channelInk.height, 0)
-        XCTAssertLessThanOrEqual(channelInk.width, iconSize + 0.5)
-        XCTAssertLessThanOrEqual(channelInk.height, iconSize + 0.5)
-
-        let translating = TranslateStatusComponent(data: .translating, iconSize: iconSize)
-        let translatingHost = NSHostingView(rootView: translating)
-        XCTAssertEqual(translatingHost.fittingSize.height, iconSize, accuracy: 0.1)
-        let translatingInk = try renderedInkSize(translating)
-        XCTAssertGreaterThan(translatingInk.height, 0)
-        XCTAssertGreaterThan(translatingInk.width, iconSize + 2, "Translating badge must render both language icon and progress indicator")
-        XCTAssertLessThanOrEqual(translatingInk.height, iconSize + 0.5)
-
-        let footnoteSize = NSFont.preferredFont(forTextStyle: .footnote).pointSize
-        let feedTranslating = TranslateStatusComponent(data: .translating, iconSize: footnoteSize)
-        XCTAssertEqual(NSHostingView(rootView: feedTranslating).fittingSize.height, footnoteSize, accuracy: 0.1)
-        let feedInk = try renderedInkSize(feedTranslating)
-        XCTAssertGreaterThan(feedInk.width, footnoteSize + 2)
-        XCTAssertLessThanOrEqual(feedInk.height, footnoteSize + 0.5)
-
-        let profileTranslating = TranslateStatusComponent(data: .translating).font(.caption)
-        let profileInk = try renderedInkSize(profileTranslating)
-        XCTAssertEqual(profileInk.height, 16, accuracy: 1)
+        XCTAssertLessThanOrEqual(channelInk.width, channelFitting.width + 0.5)
+        XCTAssertLessThanOrEqual(channelInk.height, ceil(iconSize) + 0.5)
+        XCTAssertGreaterThan(channelInk.width, channelInk.height * 1.1)
     }
 
     func testMacOSStatusViewInsightButtonExpandsHitTargetWithoutInflatingHeight() async throws {
@@ -116,6 +101,7 @@ final class MacStatusActionAnimationTests: XCTestCase {
                 absoluteTimestamp: false,
                 showPlatformLogo: true,
                 timelineDisplayMode: .plain,
+                galleryContentDisplay: base.galleryContentDisplay,
                 aiConfig: TimelineAppearance.AiConfig(translation: true, tldr: false, agent: agent, showOriginalWithTranslation: false),
                 lineLimit: base.lineLimit,
                 showTranslateButton: true
@@ -155,22 +141,24 @@ final class MacStatusActionAnimationTests: XCTestCase {
         host.layoutSubtreeIfNeeded()
         try await Task.sleep(for: .milliseconds(80))
 
-        let iconSize = NSFont.preferredFont(forTextStyle: .body).pointSize
+        let bodyFont = NSFont.preferredFont(forTextStyle: .body)
+        let iconHeight = bodyFont.capHeight * (bodyFont.pointSize - 2) / bodyFont.pointSize
+        let robotWidth = iconHeight * 1.25
         let buttonRightX = padding + 380
-        let buttonCenterX = buttonRightX - iconSize / 2
+        let buttonCenterX = buttonRightX - robotWidth / 2
         let topRowTopY = size.height - padding
         let buttonCenterY = topRowTopY - 8
         let outsetPoints = [
             CGPoint(x: buttonCenterX, y: buttonCenterY),
             CGPoint(x: buttonRightX + 2.5, y: buttonCenterY),
             CGPoint(x: buttonCenterX, y: topRowTopY + 1.5),
-            CGPoint(x: buttonCenterX, y: buttonCenterY - iconSize / 2 - 2.5),
+            CGPoint(x: buttonCenterX, y: buttonCenterY - iconHeight / 2 - 2.5),
         ]
         let expectedInsightURL = try XCTUnwrap(URL(string: DeeplinkRoute.StatusInsight(
             accountType: post.accountType,
             statusKey: post.statusKey
         ).toUri()))
-        let postBodyPoint = CGPoint(x: padding + 80, y: buttonCenterY - iconSize - 4)
+        let postBodyPoint = CGPoint(x: padding + 80, y: buttonCenterY - iconHeight - 4)
         for (pt, expectedURL) in outsetPoints.map({ ($0, expectedInsightURL) }) + [(postBodyPoint, postURL)] {
             openedURLs.removeAll()
             let down = try XCTUnwrap(NSEvent.mouseEvent(
@@ -197,6 +185,20 @@ final class MacStatusActionAnimationTests: XCTestCase {
         await fixture.settle(100)
         assertPixels(try fixture.pixels(), expected,
                      "Timeline and detail actions must use the same body size and secondary color")
+    }
+
+    func testPostActionMetricsCenterRowsAndBalanceVerticalSpacing() {
+        XCTAssertEqual(StatusPostLayoutMetrics.topPadding, 12)
+        XCTAssertEqual(StatusPostLayoutMetrics.actionsSpacing, 8)
+        XCTAssertEqual(StatusPostLayoutMetrics.bottomPadding(showsActions: true), 8)
+        XCTAssertEqual(StatusPostLayoutMetrics.bottomPadding(showsActions: false), 12)
+
+        let metrics = StatusActionLayoutMetrics(fontSize: 13, scale: 2, isPostAction: true)
+        XCTAssertEqual(metrics.size(titleWidth: nil, reservesNumberWidth: false).height,
+                       metrics.size(titleWidth: 30, reservesNumberWidth: false).height)
+        let sizes = [CGSize(width: 40, height: 24), CGSize(width: 100, height: 28), CGSize(width: 28, height: 22)]
+        let frames = metrics.frames(width: 300, sizes: sizes, style: .stretch, allowSpacer: true, lastHasNumber: false)
+        XCTAssertTrue(frames.allSatisfy { abs($0.midY - 14) <= 0.5 })
     }
 
     func testProfileToolbarMenuMatchesTheNativeMenuInLightAndDark() async throws {
@@ -556,8 +558,9 @@ final class MacStatusActionAnimationTests: XCTestCase {
                 content: source.content, actions: [], poll: nil, statusKey: MicroBlogKey(id: id, host: "example.invalid"),
                 card: nil, createdAt: source.createdAt, emojiReactions: [], sourceChannel: nil, visibility: nil,
                 replyToHandle: nil, references: [], clickEvent: ClickEventNoop.shared, mediaClickPolicy: .openStatusMedia,
-                accountType: source.accountType, itemKey: id, pluginId: nil, authorSubtitleInternal: nil, communityNote: nil,
-                pluginWidgets: cards
+                accountType: source.accountType, itemKey: id, pluginId: nil, authorSubtitleInternal: nil, communityNote: nil, preferredMediaLayout: .grid,
+                preferredShowGalleryContent: false,
+                pluginWidgets: cards, translationBar: nil, detectedSourceLanguage: nil, translationSuppressed: false, canTriggerTranslation: true
             )
             return StatusView(data: post, isClickable: false, maxLine: 1, forceHideActions: true).frame(width: 320, alignment: .leading)
         }
@@ -613,9 +616,57 @@ final class MacStatusActionAnimationTests: XCTestCase {
         return grouped ? [ActionMenu.Group(displayItem: item, actions: [item])] : [item]
     }
 
+    func testAutoMediaLayoutAndShareCardForceGrid() throws {
+        Self.servicesReady
+        _ = NSApplication.shared
+        let base = TimelineAppearance.companion.Default
+        XCTAssertEqual(base.mediaLayout, .auto)
+        let helper = TimelinePresentationAppearancePatchHelper.shared
+        let gridAppearance = helper.resolve(base: base, patch: helper.setMediaLayout(patch: helper.empty, value: .grid))
+        let carouselAppearance = helper.resolve(base: base, patch: helper.setMediaLayout(patch: helper.empty, value: .carousel))
+        let images: [UiMedia] = (0..<2).map { index in
+            UiMediaImage(
+                url: "https://example.invalid/mac-auto-\(index).png",
+                previewUrl: "https://example.invalid/mac-auto-\(index).png",
+                description: nil,
+                height: 1200,
+                width: 600,
+                sensitive: false,
+                customHeaders: nil,
+                proxy: ProxyRef.Unbound.shared
+            )
+        }
+        let gridPost = previewPost("mac-auto-grid", name: "Alex", text: "Two portrait images", images: images, preferredMediaLayout: .grid)
+        let carouselPost = previewPost("mac-auto-carousel", name: "Alex", text: "Two portrait images", images: images, preferredMediaLayout: .carousel)
+
+        func fittingHeight(_ content: some View, appearance: TimelineAppearance) -> CGFloat {
+            NSHostingView(
+                rootView: content
+                    .frame(width: 360)
+                    .environment(\.timelineAppearance, appearance)
+            ).fittingSize.height
+        }
+
+        let explicitGridHeight = fittingHeight(StatusView(data: gridPost, forceHideActions: true, allowsMediaCarousel: true), appearance: gridAppearance)
+        let explicitCarouselHeight = fittingHeight(StatusView(data: carouselPost, forceHideActions: true, allowsMediaCarousel: true), appearance: carouselAppearance)
+        let autoGridHeight = fittingHeight(StatusView(data: gridPost, forceHideActions: true, allowsMediaCarousel: true), appearance: base)
+        let autoCarouselHeight = fittingHeight(StatusView(data: carouselPost, forceHideActions: true, allowsMediaCarousel: true), appearance: base)
+
+        XCTAssertGreaterThan(explicitCarouselHeight, explicitGridHeight + 50)
+        XCTAssertEqual(autoGridHeight, explicitGridHeight, accuracy: 1)
+        XCTAssertEqual(autoCarouselHeight, explicitCarouselHeight, accuracy: 1)
+
+        let shareGridHeight = fittingHeight(StatusShareContent(data: carouselPost, statusKey: carouselPost.statusKey, replies: []), appearance: gridAppearance)
+        let shareAutoHeight = fittingHeight(StatusShareContent(data: carouselPost, statusKey: carouselPost.statusKey, replies: []), appearance: base)
+        let shareCarouselHeight = fittingHeight(StatusShareContent(data: carouselPost, statusKey: carouselPost.statusKey, replies: []), appearance: carouselAppearance)
+        XCTAssertEqual(shareAutoHeight, shareGridHeight, accuracy: 1)
+        XCTAssertEqual(shareCarouselHeight, shareGridHeight, accuracy: 1)
+    }
+
     private func previewPost(_ id: String, name: String, text: String, isCalibration: Bool = false, images: [UiMedia] = [],
                              translationDisplayState: TranslationDisplayState = .hidden,
-                             clickEvent: ClickEvent = ClickEventNoop.shared) -> UiTimelineV2.Post {
+                             clickEvent: ClickEvent = ClickEventNoop.shared,
+                             preferredMediaLayout: PostMediaLayout = .grid) -> UiTimelineV2.Post {
         func rich(_ value: String) -> UiRichText {
             let style = RenderTextStyle(link: nil, bold: false, italic: false, strikethrough: false,
                                         monospace: false, code: false, underline: false, small: false, time: false, imageLink: nil)
@@ -632,7 +683,8 @@ final class MacStatusActionAnimationTests: XCTestCase {
             platformIcon: platformIcon, clickEvent: ClickEventNoop.shared,
             banner: nil, description: nil, sourceLanguages: [], translationDisplayState: .hidden,
             matrices: UiProfile.Matrices(fansCount: 0, followsCount: 0, statusesCount: 0, platformFansCount: nil),
-            mark: [], bottomContent: nil, pluginId: nil, clearedMarks: [], url: nil)
+            mark: [], bottomContent: nil, pluginId: nil, clearedMarks: [], url: nil,
+            descriptionTranslation: nil, translationBar: nil)
         let actionCounts: [(UiIcon, Int64?)] = isCalibration
             ? [(.reply, nil), (.retweet, nil), (.like, nil), (.more, nil)]
             : [(.reply, 3), (.retweet, 12), (.like, 128), (.bookmark, 0), (.more, nil)]
@@ -648,7 +700,10 @@ final class MacStatusActionAnimationTests: XCTestCase {
             createdAt: KotlinInstant.companion.fromEpochMilliseconds(epochMilliseconds: Int64(Date().timeIntervalSince1970 * 1_000) - (isCalibration ? 39_000 : 600_000)).toUi(),
             emojiReactions: [], sourceChannel: nil, visibility: isCalibration ? nil : .public, replyToHandle: nil,
             references: [], clickEvent: clickEvent, mediaClickPolicy: .openStatusMedia,
-            accountType: AccountType.Guest.shared, itemKey: id, pluginId: nil, authorSubtitleInternal: nil, communityNote: nil)
+            accountType: AccountType.Guest.shared, itemKey: id, pluginId: nil, authorSubtitleInternal: nil, communityNote: nil,
+            preferredMediaLayout: preferredMediaLayout,
+            preferredShowGalleryContent: false,
+            pluginWidgets: [], translationBar: nil, detectedSourceLanguage: nil, translationSuppressed: false, canTriggerTranslation: true)
     }
 
     private func pixelError(_ actual: Data, _ expected: Data) -> Double {

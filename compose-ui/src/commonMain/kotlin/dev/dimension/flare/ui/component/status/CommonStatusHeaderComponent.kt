@@ -18,18 +18,18 @@ import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import dev.dimension.flare.compose.ui.Res
-import dev.dimension.flare.compose.ui.profile_open_user
 import dev.dimension.flare.model.MicroBlogKey
 import dev.dimension.flare.ui.component.AvatarComponent
-import dev.dimension.flare.ui.component.AvatarComponentDefaults
+import dev.dimension.flare.ui.component.AvatarScaleRole
 import dev.dimension.flare.ui.component.RichText
 import dev.dimension.flare.ui.component.platform.PlatformText
+import dev.dimension.flare.ui.component.scaledAvatarSize
 import dev.dimension.flare.ui.model.ClickContext
 import dev.dimension.flare.ui.model.ClickEvent
 import dev.dimension.flare.ui.model.UiProfile
+import dev.dimension.flare.ui.strings.ComposeUiString
+import dev.dimension.flare.ui.strings.composeString
 import dev.dimension.flare.ui.theme.PlatformTheme
-import org.jetbrains.compose.resources.stringResource
 
 @Composable
 public fun CommonStatusHeaderComponent(
@@ -47,10 +47,10 @@ public fun CommonStatusHeaderComponent(
         Box(avatarModifier, propagateMinConstraints = true) {
             AvatarComponent(
                 data = data.avatar,
-                size = if (isPost) StatusComponentDefaults.avatarSize else AvatarComponentDefaults.size,
+                size = scaledAvatarSize(if (isPost) AvatarScaleRole.Post else AvatarScaleRole.Standard),
                 contentDescription =
                     if (onUserClick != null) {
-                        stringResource(Res.string.profile_open_user, data.handle.display)
+                        composeString(ComposeUiString.profile_open_user, data.handle.display)
                     } else {
                         null
                     },
@@ -83,7 +83,7 @@ public fun CommonStatusHeaderComponent(
                 Box(Modifier.weight(1f, fill = false)) {
                     PlatformText(
                         text = subtitle,
-                        style = if (isPost) PlatformTheme.typography.postBody else PlatformTheme.typography.caption,
+                        style = profileHandleTextStyle(isPost),
                         color = if (isPost) StatusComponentDefaults.secondaryColor else PlatformTheme.colorScheme.caption,
                         modifier =
                             handleModifier.profileTextClick(data.key, onUserClick),

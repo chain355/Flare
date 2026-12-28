@@ -2,6 +2,12 @@ package dev.dimension.flare.ui.component
 
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.ModalBottomSheetProperties
@@ -12,12 +18,25 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.ProvidableCompositionLocal
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.scene.OverlayScene
 import androidx.navigation3.scene.Scene
 import androidx.navigation3.scene.SceneStrategy
 import androidx.navigation3.scene.SceneStrategyScope
+import dev.dimension.flare.ui.component.platform.LocalWindowSizeClass
+import dev.dimension.flare.ui.component.platform.WindowSizeClass
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+internal val LocalBottomSheetExpandRequest: ProvidableCompositionLocal<() -> Unit> =
+    compositionLocalOf { {} }
 
 @OptIn(ExperimentalMaterial3Api::class)
 private class BottomSheetScene<T : Any>(
@@ -104,10 +123,25 @@ private class BottomSheetScene<T : Any>(
                 }
             }
         } else {
-            sheetState =
-                rememberBottomSheetState(
-                    initialValue =
-                        if (properties.expandFully) SheetValue.Expanded else SheetValue.PartiallyExpanded,
+            val useDialog =
+                properties.adaptiveDialog && LocalWindowSizeClass.current != WindowSizeClass.Compact
+            if (useDialog) {
+                Dialog(
+                    onDismissRequest = { onBack() },
+                    properties = properties.dialogProperties,
+                ) {
+                    Box(modifier = Modifier.padding(24.dp).imePadding()) {
+                        CompositionLocalProvider(LocalBottomSheetExpandRequest provides {}) {
+                            entry.Content()
+                        }
+                    }
+                }
+            } else {
+                val scope = rememberCoroutineScope()
+                sheetState =
+                    rememberBottomSheetState(
+                        initialValue =
+                            if (properties.expandFully) SheetValue.Expanded else SheetValue.PartiallyExpanded,
                     enabledValues =
                         if (properties.expandFully) {
                             setOf(SheetValue.Hidden, SheetValue.Expanded)
@@ -119,8 +153,22 @@ private class BottomSheetScene<T : Any>(
                 onDismissRequest = { onBack() },
                 properties = properties.properties,
                 sheetState = sheetState,
+                contentWindowInsets = {
+                    if (properties.adaptiveDialog) {
+                        BottomSheetDefaults.modalWindowInsets.only(WindowInsetsSides.Top)
+                    } else {
+                        BottomSheetDefaults.modalWindowInsets
+                    }
+                },
             ) {
-                entry.Content()
+                CompositionLocalProvider(
+                    LocalBottomSheetExpandRequest provides {
+                        scope.launch { sheetState.expand() }
+                    },
+                ) {
+                    entry.Content()
+                }
+            }
             }
         }
     }
@@ -137,7 +185,7 @@ private class BottomSheetScene<T : Any>(
                 couiVisible.value = false
                 delay(420)
             }
-        } else {
+        } else if (::sheetState.isInitialized) {
             sheetState.hide()
         }
     }
@@ -197,6 +245,8 @@ internal class BottomSheetSceneStrategy<T : Any> : SceneStrategy<T> {
             dismissOnClickOutside: Boolean = true,
             /** COUI 分支：分享面板以整屏高度呈现全屏 sheet。 */
             fullScreen: Boolean = false,
+            adaptiveDialog: Boolean = false,
+            dialogProperties: DialogProperties = DialogProperties(usePlatformDefaultWidth = false),
         ): Map<String, Any> =
             mapOf(
                 BOTTOMSHEET_KEY to
@@ -205,6 +255,8 @@ internal class BottomSheetSceneStrategy<T : Any> : SceneStrategy<T> {
                         expandFully = expandFully,
                         couiDismissOnClickOutside = dismissOnClickOutside,
                         fullScreen = fullScreen,
+                        adaptiveDialog = adaptiveDialog,
+                        dialogProperties = dialogProperties,
                     ),
             )
     }
@@ -216,4 +268,6 @@ private data class BottomSheetProperties(
     val expandFully: Boolean,
     val couiDismissOnClickOutside: Boolean = true,
     val fullScreen: Boolean = false,
+    val adaptiveDialog: Boolean,
+    val dialogProperties: DialogProperties,
 )

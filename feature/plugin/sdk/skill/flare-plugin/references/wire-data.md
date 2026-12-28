@@ -195,8 +195,8 @@ translation state, render hashes and callbacks remain Host-owned.
 Navigation targets are `{ type: "post" | "profile" | "article" | "gallery" | "manga", key }`,
 `{ type: "mangaChapter", key, chapterId }` (direct chapter entry into the manga reader),
 or `{ type: "link", url }`. API v2 also accepts
-`{ type: "timelinePage", pageId, title: WireTextV1, parameters?: Record<string, string> }`
-on posts (including quote posts), feeds and messages. A Post's optional target
+`{ type: "timelinePage", pageId, title: WireTextV1, parameters?: Record<string, string>, display?: "List" | "Grid" }`
+on posts (including quote posts), feeds, messages, and manga tags. A Post's optional target
 overrides navigation without changing existing detailType hit/media handling.
 Keep the target stable for an entity key and include it in full entity updates.
 See [temporary pages](capabilities.md#api-v2-temporary-timeline-pages).
@@ -205,7 +205,12 @@ See [temporary pages](capabilities.md#api-v2-temporary-timeline-pages).
 uses the author's handle by default. `mediaClickPolicy: "openTarget"` lets a
 media thumbnail use the same navigation as the post. `"openMedia"` uses the
 post media viewer when `post.detail` is available and uses the post target
-otherwise. Omission uses the `detailType` behavior.
+otherwise. Omission uses the `detailType` behavior. `preferredMediaLayout`
+accepts `"grid"` or `"carousel"` and overrides the platform's
+`platform.mediaLayout` default for that post (omitting both defaults to
+`"grid"`). `showGalleryContent` accepts a boolean on `PostV1` and `FeedV1` and
+overrides the platform's `platform.showGalleryContent` default for that item
+(`item > platform > false`).
 
 Report friends-only and self-only posts with `extendedVisibility: "friends"`
 or `"selfOnly"` and omit `visibility`. An older additive Host omits the
@@ -233,7 +238,11 @@ video downloadUrl. URLs must be credential-free HTTPS, including nested content.
 
 For declared like, repost and reply controls, the Host prefers
 `actions[].count`. When that count is absent it uses the corresponding
-`favouritesCount`, `repostsCount` or `repliesCount`.
+`favouritesCount`, `repostsCount` or `repliesCount`. A disabled `Reply`
+descriptor (`enabled: false`) with a count (or `repliesCount`) renders as a
+read-only counter even when `compose` is unavailable or in guest mode.
+The action row and More menu show the number when the user enables counts and
+the value is positive. A zero count keeps the disabled Reply action visible.
 
 Polls have 2..100 options, zero-based ownVotes, multiple, optional expiresAt,
 enabled and actionToken. The Host calculates percentages and renders its normal
@@ -330,8 +339,11 @@ credentials in `flare.credential`, and do not encode URLs that bypass origin che
 | GalleryV1 | key, title, createdAt, url, nonempty images; all MediaV1 types are supported; orientation defaults vertical |
 | MangaV1 | key, title, optional image-only cover, author/authors/artists, status, content, url, updatedAt, readingDirection, mutually exclusive tags/tagGroups, mutually exclusive ascending chapters/chapterGroups |
 | MangaPagesV1 | 1..2,000 MangaPageV1 items; optional offset/totalCount (1..50,000)/nextCursor/endReached (defaults true); each page supplies strictly one of image/gif media or pageToken (when manga.pageImage is negotiated) |
-| TimelineDescriptorV1 | id, title as WireText, icon; display defaults List; optional string parameters |
+| TimelineDescriptorV1 | id, title as WireText, icon; display defaults List; optional string parameters and HTTPS iconUrl (requires mediaNetwork; falls back to icon) |
 | TimelineSectionV1 | id, title as WireText, timelines as PageV1 of descriptors |
+
+Pinned catalog tabs use the account's media proxy for `iconUrl`. If the plugin
+loses `mediaNetwork`, the Host displays `icon` and stops loading the remote image.
 
 Gallery orientations are `horizontal`/`vertical`. These enum spellings intentionally
 differ from manifest notification filter IDs and List/Grid display values.

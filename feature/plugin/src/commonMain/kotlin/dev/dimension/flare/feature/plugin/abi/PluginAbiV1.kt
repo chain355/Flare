@@ -1,5 +1,8 @@
 package dev.dimension.flare.feature.plugin.abi
 
+import kotlin.native.HiddenFromObjC
+
+@HiddenFromObjC
 public object PluginAbiV1 {
     public const val API_VERSION: Int = 1
     public val supportedApiVersions: Set<Int> = setOf(1, 2)
@@ -13,9 +16,11 @@ public object PluginAbiV1 {
 
     internal val capabilityIdPattern = Regex("[a-z0-9.-]+/[a-z0-9.-]+")
     internal val postContextTabOperations = setOf("contextTabs", "contextPage")
+    internal val searchV2Operations = setOf("searchPage", "suggest")
 
     public object Capabilities {
         public const val ACCOUNT_CAPABILITIES: String = "flare.datasource.account-capabilities/v1"
+        public const val ACCOUNT_EDIT: String = "flare.datasource.account-edit/v1"
         public const val ACCOUNT_HTTP: String = "flare.datasource.account-http/v1"
         public const val SESSION_CHALLENGE: String = "flare.datasource.session-challenge/v1"
         public const val TIMELINE_PAGE: String = "flare.datasource.timeline-page/v1"
@@ -40,6 +45,7 @@ public object PluginAbiV1 {
     public val knownCapabilityOperations: Map<String, Set<String>> =
         mapOf(
             Capabilities.ACCOUNT_CAPABILITIES to setOf("negotiate"),
+            Capabilities.ACCOUNT_EDIT to setOf("load", "update"),
             Capabilities.ACCOUNT_HTTP to setOf("authenticate"),
             Capabilities.SESSION_CHALLENGE to setOf("complete"),
             Capabilities.TIMELINE_PAGE to setOf("load"),
@@ -51,7 +57,7 @@ public object PluginAbiV1 {
                     "discoverPosts",
                     "discoverProfiles",
                     "discoverHashtags",
-                ),
+                ) + searchV2Operations,
             Capabilities.PROFILE to setOf("byId", "byHandle", "timeline", "following", "followers"),
             Capabilities.POST to setOf("detail", "context", "delete", "mutate") + postContextTabOperations,
             Capabilities.RELATION to setOf("state", "mutate"),
@@ -147,6 +153,7 @@ public object PluginAbiV1 {
         val service =
             when (capabilityId) {
                 Capabilities.ACCOUNT_CAPABILITIES -> "accountCapabilities"
+                Capabilities.ACCOUNT_EDIT -> "accountEdit"
                 Capabilities.ACCOUNT_HTTP -> "accountHttp"
                 Capabilities.SESSION_CHALLENGE -> "sessionChallenge"
                 Capabilities.TIMELINE_PAGE -> "timelinePage"

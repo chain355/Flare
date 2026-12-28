@@ -18,7 +18,9 @@ import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.encodeToJsonElement
+import kotlin.native.HiddenFromObjC
 
+@HiddenFromObjC
 @Serializable(with = PluginTextV1Serializer::class)
 public sealed interface PluginTextV1 {
     public data class Literal(
@@ -39,6 +41,7 @@ internal val PluginTextV1.fallbackText: String
             is PluginTextV1.Localized -> fallback
         }
 
+@HiddenFromObjC
 public object PluginTextV1Serializer : KSerializer<PluginTextV1> {
     override val descriptor: SerialDescriptor =
         buildClassSerialDescriptor("PluginTextV1") {
@@ -78,6 +81,7 @@ public object PluginTextV1Serializer : KSerializer<PluginTextV1> {
     }
 }
 
+@HiddenFromObjC
 public fun PluginTextV1.toUiText(
     pluginId: String,
     args: Map<String, UiTextArgument> = emptyMap(),
@@ -97,6 +101,7 @@ public fun PluginTextV1.toUiText(
         }
     }
 
+@HiddenFromObjC
 public fun WireTextV1.toUiText(pluginId: String): UiText =
     value?.let { UiText.Raw(it) }
         ?: UiText.ExternalRef(
@@ -113,6 +118,7 @@ public fun WireTextV1.toUiText(pluginId: String): UiText =
                 },
         )
 
+@HiddenFromObjC
 @Serializable
 public data class PluginCatalogBundleV1(
     val pluginId: String,
@@ -150,18 +156,18 @@ internal fun PluginTextV1.requireValid(path: String) {
 
 internal fun isValidLocaleTag(value: String): Boolean = LOCALE_TAG.matches(value)
 
-internal fun normalizePluginInvocationLocale(locale: String): String {
+internal fun normalizeLocaleTagOrNull(locale: String): String? {
     val base =
         locale
             .trim()
             .substringBefore('@')
             .substringBefore('.')
     if (base.isBlank() || base.equals("C", ignoreCase = true) || base.equals("POSIX", ignoreCase = true)) {
-        return DEFAULT_INVOCATION_LOCALE
+        return null
     }
     val rawParts = base.replace('_', '-').split('-')
     if (rawParts.any(String::isEmpty) || rawParts.first().equals("POSIX", ignoreCase = true)) {
-        return DEFAULT_INVOCATION_LOCALE
+        return null
     }
     val parts =
         if (rawParts.size > 1 && rawParts.last().equals("POSIX", ignoreCase = true)) {
@@ -169,9 +175,10 @@ internal fun normalizePluginInvocationLocale(locale: String): String {
         } else {
             rawParts
         }
-    val candidate = parts.joinToString("-")
-    return candidate.takeIf(::isValidLocaleTag) ?: DEFAULT_INVOCATION_LOCALE
+    return parts.joinToString("-").takeIf(::isValidLocaleTag)
 }
+
+internal fun normalizePluginInvocationLocale(locale: String): String = normalizeLocaleTagOrNull(locale) ?: DEFAULT_INVOCATION_LOCALE
 
 private const val DEFAULT_INVOCATION_LOCALE = "en"
 

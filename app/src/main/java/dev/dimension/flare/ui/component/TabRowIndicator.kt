@@ -7,19 +7,41 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Tab
 import androidx.compose.material3.TabIndicatorScope
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
+import dev.dimension.flare.ui.model.UiText
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.zIndex
 import com.itos.coui.theme.CouiColor
+
+@Composable
+internal fun PillTab(
+    title: UiText,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    val contentColor = LocalContentColor.current
+    Tab(
+        modifier = Modifier.clip(CircleShape),
+        selected = selected,
+        onClick = onClick,
+        selectedContentColor = contentColor,
+        unselectedContentColor = contentColor,
+    ) {
+        Text(text = title, modifier = Modifier.padding(8.dp))
+    }
+}
 
 /**
  * COUI 风格凝光胶囊 Tab 指示器：选中项以全圆角胶囊高亮，取代 Material 下划线。

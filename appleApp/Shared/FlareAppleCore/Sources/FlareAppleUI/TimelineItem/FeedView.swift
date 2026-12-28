@@ -2,27 +2,21 @@ import SwiftUI
 import KotlinSharedUI
 import FlareAppleCore
 
-#if os(macOS)
-import AppKit
-#endif
-
 struct FeedView: View {
     @Environment(\.openURL) private var openURL
-    #if os(macOS)
-    @ScaledMetric(relativeTo: .footnote) private var metaIconSize = NSFont.preferredFont(forTextStyle: .footnote).pointSize
-    #else
-    @ScaledMetric(relativeTo: .footnote) private var metaIconSize: CGFloat = 13
-    #endif
+    @Environment(\.translateConfig) private var translateConfig
     let data: UiTimelineV2.Feed
-//    @State private var showDetail = false
-    private var descriptionText: String? {
-        guard let description = data.description_, !description.isEmpty else {
-            return nil
-        }
-        return description
+    let showTranslate: Bool
+
+    init(data: UiTimelineV2.Feed, showTranslate: Bool = true) {
+        self.data = data
+        self.showTranslate = showTranslate
     }
+
     var body: some View {
-        let desc = descriptionText
+        let showOriginal = translateConfig.showOriginalWithTranslation
+        let titleParts = data.visibleTitleParts(showOriginal: showOriginal)
+        let descParts = data.visibleDescriptionParts(showOriginal: showOriginal)
         VStack(
             alignment: .leading,
             spacing: 4
@@ -37,23 +31,48 @@ struct FeedView: View {
                     .font(.footnote)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer()
-                if data.translationDisplayState != .hidden {
-                    TranslateStatusComponent(data: data.translationDisplayState, iconSize: metaIconSize)
-                        .flareSecondaryText()
-                }
                 if let date = data.actualCreatedAt {
                     DateTimeText(data: date)
                         .font(.footnote)
                         .flareSecondaryText()
                 }
             }
-            if let title = data.title {
+            if showTranslate, let bar = data.translationBar {
+                TranslationBarView(state: bar)
+                    .padding(.top, 2)
+            }
+            if titleParts.count > 1 {
+                VStack(alignment: .leading, spacing: BilingualStyleMetrics.spacing) {
+                    Text(titleParts[0])
+                        .bilingualOriginalStyle()
+                    BilingualDividerView()
+                    Text(titleParts[1])
+                        .flarePrimaryText()
+                }
+            } else if let title = titleParts.first {
                 Text(title)
                     .flarePrimaryText()
             }
-            if desc != nil || data.media != nil {
+            if !descParts.isEmpty || data.media != nil {
                 HStack(alignment: .top, spacing: 8) {
-                    if let desc {
+                    if descParts.count > 1 {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(descParts[0])
+                                .font(.caption2)
+                                .flareSecondaryText()
+                                .opacity(0.85)
+                                .lineLimit(3)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .fixedSize(horizontal: false, vertical: true)
+                            BilingualDividerView()
+                            Text(descParts[1])
+                                .font(.caption)
+                                .flareSecondaryText()
+                                .lineLimit(4)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    } else if let desc = descParts.first {
                         Text(desc)
                             .font(.caption)
                             .flareSecondaryText()
@@ -62,7 +81,7 @@ struct FeedView: View {
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     if let image = data.media {
-                        if desc != nil {
+                        if !descParts.isEmpty {
                             NetworkImage(data: image)
                                 .frame(width: 80, height: 80)
                                 .clipShape(RoundedRectangle(cornerRadius: 8))

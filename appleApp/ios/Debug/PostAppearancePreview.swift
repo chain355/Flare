@@ -15,12 +15,17 @@ struct PostAppearancePreview: View {
 }
 
 private struct PostAppearanceTimeline: UIViewControllerRepresentable {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
     func makeUIViewController(context: Context) -> UITimelineCollectionViewController {
         let controller = UITimelineCollectionViewController(detailStatusKey: nil)
         let appearance = TimelinePresentationAppearancePatchHelper.shared
         let patch = appearance.setFullWidthPost(patch: appearance.empty,
             value: ProcessInfo.processInfo.arguments.contains("--post-full-width"))
-        controller.appearance = TimelineUIKitAppearance(timeline: appearance.resolve(base: TimelineAppearance.companion.Default, patch: patch))
+        controller.appearance = TimelineUIKitAppearance(
+            timeline: appearance.resolve(base: TimelineAppearance.companion.Default, patch: patch),
+            preferredContentSizeCategory: FlareDynamicType.contentSizeCategory(for: dynamicTypeSize)
+        )
         let quote = post("quote", name: "Design Notes", handle: "design_notes",
                          text: "让文字更容易阅读，也让信息之间的关系更清楚。\n每一个细节，都值得认真对待。")
         let parent = row(post("parent", name: "Alex Chen", handle: "alex",
@@ -85,7 +90,15 @@ private struct PostAppearanceTimeline: UIViewControllerRepresentable {
         return controller
     }
 
-    func updateUIViewController(_ controller: UITimelineCollectionViewController, context: Context) {}
+    func updateUIViewController(_ controller: UITimelineCollectionViewController, context: Context) {
+        let appearance = TimelinePresentationAppearancePatchHelper.shared
+        let patch = appearance.setFullWidthPost(patch: appearance.empty,
+            value: ProcessInfo.processInfo.arguments.contains("--post-full-width"))
+        controller.appearance = TimelineUIKitAppearance(
+            timeline: appearance.resolve(base: TimelineAppearance.companion.Default, patch: patch),
+            preferredContentSizeCategory: FlareDynamicType.contentSizeCategory(for: dynamicTypeSize)
+        )
+    }
 
     private func rich(_ text: String) -> UiRichText {
         let style = RenderTextStyle(link: nil, bold: false, italic: false, strikethrough: false,
@@ -107,7 +120,8 @@ private struct PostAppearanceTimeline: UIViewControllerRepresentable {
             platformIcon: IconType.Material(icon: .x), clickEvent: ClickEventNoop.shared,
             banner: nil, description: nil, sourceLanguages: [], translationDisplayState: .hidden,
             matrices: UiProfile.Matrices(fansCount: 0, followsCount: 0, statusesCount: 0, platformFansCount: nil),
-            mark: [], bottomContent: nil, pluginId: nil, clearedMarks: [], url: nil)
+            mark: [], bottomContent: nil, pluginId: nil, clearedMarks: [], url: nil,
+            descriptionTranslation: nil, translationBar: nil)
         let actions: [ActionMenu] = [
             action("reply", icon: .reply, count: counts[0], family: .reply),
             action("retweet", icon: .retweet, count: counts[1], family: .repost),
@@ -122,7 +136,8 @@ private struct PostAppearanceTimeline: UIViewControllerRepresentable {
             createdAt: KotlinInstant.companion.fromEpochMilliseconds(epochMilliseconds: Int64(Date().timeIntervalSince1970 * 1000) - secondsAgo * 1000).toUi(),
             emojiReactions: [], sourceChannel: nil, visibility: nil, replyToHandle: replyTo,
             references: [], clickEvent: ClickEventNoop.shared, mediaClickPolicy: .openStatusMedia,
-            accountType: AccountType.Guest.shared, itemKey: id, pluginId: nil, authorSubtitleInternal: nil, communityNote: nil)
+            accountType: AccountType.Guest.shared, itemKey: id, pluginId: nil, authorSubtitleInternal: nil, communityNote: nil, preferredMediaLayout: .grid, preferredShowGalleryContent: false,
+            pluginWidgets: [], translationBar: nil, detectedSourceLanguage: nil, translationSuppressed: false, canTriggerTranslation: true)
     }
 
     private func action(_ id: String, icon: UiIcon, count: Int64?, family: PostActionFamily?) -> ActionMenu.Item {

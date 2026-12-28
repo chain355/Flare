@@ -214,6 +214,7 @@ internal fun AppearanceMediaScreen(onBack: () -> Unit) {
                     supporting = { Text(text = stringResource(id = R.string.settings_appearance_media_layout_description)) },
                     items =
                         persistentMapOf(
+                            TimelineMediaLayout.Auto to stringResource(id = R.string.settings_appearance_media_layout_auto),
                             TimelineMediaLayout.Grid to stringResource(id = R.string.settings_appearance_media_layout_grid),
                             TimelineMediaLayout.Carousel to stringResource(id = R.string.settings_appearance_media_layout_carousel),
                         ),
@@ -225,7 +226,7 @@ internal fun AppearanceMediaScreen(onBack: () -> Unit) {
                 )
             }
             AnimatedVisibility(
-                timelineAppearance.showMedia && timelineAppearance.mediaLayout == TimelineMediaLayout.Grid,
+                timelineAppearance.showMedia && timelineAppearance.mediaLayout.allowsGrid,
             ) {
                 SegmentedListItem(
                     colors = settingsRowColors(),

@@ -4,6 +4,7 @@ import dev.dimension.flare.data.datasource.microblog.ActionMenu
 import dev.dimension.flare.data.datasource.microblog.ComposeType
 import dev.dimension.flare.data.datasource.microblog.PostActionFamily
 import dev.dimension.flare.data.model.IconType
+import dev.dimension.flare.data.model.PostMediaLayout
 import dev.dimension.flare.data.model.ProxyRef
 import dev.dimension.flare.feature.plugin.abi.PluginAbiV1
 import dev.dimension.flare.feature.plugin.abi.PluginJsonV1
@@ -17,6 +18,7 @@ import dev.dimension.flare.feature.plugin.wire.EntityKeyV1
 import dev.dimension.flare.feature.plugin.wire.FeedSourceV1
 import dev.dimension.flare.feature.plugin.wire.FeedV1
 import dev.dimension.flare.feature.plugin.wire.GalleryV1
+import dev.dimension.flare.feature.plugin.wire.HostIconV1
 import dev.dimension.flare.feature.plugin.wire.MangaChapterGroupV1
 import dev.dimension.flare.feature.plugin.wire.MangaChapterV1
 import dev.dimension.flare.feature.plugin.wire.MangaPageV1
@@ -28,6 +30,7 @@ import dev.dimension.flare.feature.plugin.wire.MangaTagGroupV1
 import dev.dimension.flare.feature.plugin.wire.MangaTagV1
 import dev.dimension.flare.feature.plugin.wire.MangaV1
 import dev.dimension.flare.feature.plugin.wire.MediaClickPolicyV1
+import dev.dimension.flare.feature.plugin.wire.MediaLayoutV1
 import dev.dimension.flare.feature.plugin.wire.MediaTypeV1
 import dev.dimension.flare.feature.plugin.wire.MediaV1
 import dev.dimension.flare.feature.plugin.wire.MessageV1
@@ -37,10 +40,13 @@ import dev.dimension.flare.feature.plugin.wire.PostPresentationV1
 import dev.dimension.flare.feature.plugin.wire.PostV1
 import dev.dimension.flare.feature.plugin.wire.ProfileV1
 import dev.dimension.flare.feature.plugin.wire.RelationV1
+import dev.dimension.flare.feature.plugin.wire.ReplyPreviewV1
 import dev.dimension.flare.feature.plugin.wire.RichTextFormatV1
 import dev.dimension.flare.feature.plugin.wire.RichTextV1
 import dev.dimension.flare.feature.plugin.wire.SemanticActionV1
 import dev.dimension.flare.feature.plugin.wire.SocialListV1
+import dev.dimension.flare.feature.plugin.wire.TimelineDescriptorV1
+import dev.dimension.flare.feature.plugin.wire.TimelineDisplayV1
 import dev.dimension.flare.feature.plugin.wire.TimelineItemV1
 import dev.dimension.flare.feature.plugin.wire.VisibilityV1
 import dev.dimension.flare.feature.plugin.wire.WireTextV1
@@ -63,6 +69,8 @@ import dev.dimension.flare.ui.model.UiTimelineV2
 import dev.dimension.flare.ui.model.asType
 import dev.dimension.flare.ui.model.withProxy
 import dev.dimension.flare.ui.route.DeeplinkRoute
+import dev.dimension.flare.ui.route.TimelinePageDisplay
+import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.decodeFromJsonElement
@@ -370,6 +378,103 @@ class PluginWireMapperV1Test {
         assertEquals(ClickEvent.Deeplink(DeeplinkRoute.Compose.Quote(account, MicroBlogKey(post.key.id, post.key.host))), quote.clickEvent)
         val unsupported = createMapper(account, supportedComposeTypes = setOf(ComposeType.New, ComposeType.Reply)).post(value).post
         assertEquals(false, unsupported.actions.filterIsInstance<ActionMenu.Item>().any { it.actionFamily == PostActionFamily.Quote })
+    }
+
+    @Test
+    fun disabledReplyActionDisplaysReadOnlyCountWithoutComposeOrAccount() {
+        val account = MicroBlogKey("me", "local.example")
+        val explicitCount =
+            post.copy(
+                actions = listOf(ActionDescriptorV1(SemanticActionV1.Reply, enabled = false, count = 42)),
+            )
+        val fallbackCount =
+            post.copy(
+                repliesCount = 7,
+                actions = listOf(ActionDescriptorV1(SemanticActionV1.Reply, enabled = false)),
+            )
+        val enabledWithoutCompose =
+            post.copy(
+                repliesCount = 7,
+                actions = listOf(ActionDescriptorV1(SemanticActionV1.Reply, enabled = true)),
+            )
+        val disabledWithoutCount =
+            post.copy(
+                actions = listOf(ActionDescriptorV1(SemanticActionV1.Reply, enabled = false)),
+            )
+
+        listOf(
+            createMapper(account, composeAvailable = false),
+            createMapper(account, supportedComposeTypes = setOf(ComposeType.New)),
+            createMapper(null, composeAvailable = false),
+        ).forEach { readOnlyMapper ->
+            val explicitItem =
+                readOnlyMapper
+                    .post(explicitCount)
+                    .post
+                    .actions
+                    .filterIsInstance<ActionMenu.Item>()
+                    .single { it.actionFamily == PostActionFamily.Reply }
+            assertEquals(false, explicitItem.enabled)
+            assertEquals(UiNumber(42), explicitItem.count)
+            assertEquals(ClickEvent.Noop, explicitItem.clickEvent)
+
+            val fallbackItem =
+                readOnlyMapper
+                    .post(fallbackCount)
+                    .post
+                    .actions
+                    .filterIsInstance<ActionMenu.Item>()
+                    .single { it.actionFamily == PostActionFamily.Reply }
+            assertEquals(false, fallbackItem.enabled)
+            assertEquals(UiNumber(7), fallbackItem.count)
+            assertEquals(ClickEvent.Noop, fallbackItem.clickEvent)
+
+            assertEquals(
+                false,
+                readOnlyMapper
+                    .post(enabledWithoutCompose)
+                    .post
+                    .actions
+                    .filterIsInstance<ActionMenu.Item>()
+                    .any { it.actionFamily == PostActionFamily.Reply },
+            )
+            assertEquals(
+                false,
+                readOnlyMapper
+                    .post(disabledWithoutCount)
+                    .post
+                    .actions
+                    .filterIsInstance<ActionMenu.Item>()
+                    .any { it.actionFamily == PostActionFamily.Reply },
+            )
+        }
+    }
+
+    @Test
+    fun timelineDescriptorIconUrlRequiresHttpsAndMediaNetworkPermission() {
+        val url = "https://remote.example/forum-avatar.png"
+        val descriptor =
+            TimelineDescriptorV1(
+                id = "forum-1",
+                title = WireTextV1(value = "Forum"),
+                icon = HostIconV1.List,
+                iconUrl = url,
+            )
+        descriptor.requireValid()
+        val account = MicroBlogKey("me", "local.example")
+        assertEquals(
+            IconType.Url(url, UiIcon.List, ProxyRef.Account(account), "test.plugin"),
+            mapper.tabIcon(descriptor.icon, descriptor.iconUrl),
+        )
+        assertEquals(IconType.Material(UiIcon.List), mapper.tabIcon(descriptor.icon, null))
+        assertEquals(IconType.Material(UiIcon.List), mapper.tabIcon(descriptor.icon, "   "))
+
+        val withoutMedia = createMapper(MicroBlogKey("me", "local.example"), mediaNetwork = false)
+        assertFailsWith<IllegalArgumentException> { withoutMedia.tabIcon(descriptor.icon, descriptor.iconUrl) }
+        assertFailsWith<IllegalArgumentException> { descriptor.copy(iconUrl = "http://remote.example/insecure.png").requireValid() }
+        assertFailsWith<IllegalArgumentException> {
+            descriptor.copy(iconUrl = "https://user:pass@remote.example/avatar.png").requireValid()
+        }
     }
 
     @Test
@@ -1107,17 +1212,228 @@ class PluginWireMapperV1Test {
         )
     }
 
+    @Test
+    fun mapsPreferredMediaLayoutWithPostOverrideOverPlatformDefaultAcrossNestedPosts() {
+        val accountKey = MicroBlogKey("me", "local.example")
+        val quote = post.copy(key = EntityKeyV1("quote-1", "remote.example"))
+        val repost = post.copy(key = EntityKeyV1("repost-1", "remote.example"))
+        val parent = post.copy(key = EntityKeyV1("parent-1", "remote.example"))
+        val reply = post.copy(key = EntityKeyV1("reply-1", "remote.example"))
+        val item =
+            TimelineItemV1.Post(
+                post = post,
+                presentation =
+                    PostPresentationV1(
+                        inlineParents = listOf(TimelineItemV1.Post(parent)),
+                        quotes = listOf(quote),
+                        repost = repost,
+                        replyPreview = ReplyPreviewV1(items = listOf(reply)),
+                    ),
+            )
+
+        val defaultMapped = assertIs<UiTimelineV2.TimelinePostItem>(mapper.timelineItem(item))
+        assertEquals(PostMediaLayout.Grid, defaultMapped.post.preferredMediaLayout)
+
+        val carouselMapper = createMapper(accountKey, defaultMediaLayout = PostMediaLayout.Carousel)
+        val carouselMapped = assertIs<UiTimelineV2.TimelinePostItem>(carouselMapper.timelineItem(item))
+        assertEquals(PostMediaLayout.Carousel, carouselMapped.post.preferredMediaLayout)
+        assertEquals(
+            PostMediaLayout.Carousel,
+            carouselMapped.presentation.quotes
+                .single()
+                .preferredMediaLayout,
+        )
+        assertEquals(PostMediaLayout.Carousel, carouselMapped.presentation.repost?.preferredMediaLayout)
+        assertEquals(
+            PostMediaLayout.Carousel,
+            carouselMapped.presentation.inlineParents
+                .single()
+                .post.preferredMediaLayout,
+        )
+        assertEquals(
+            PostMediaLayout.Carousel,
+            carouselMapped.presentation.replyPreview
+                ?.items
+                ?.single()
+                ?.preferredMediaLayout,
+        )
+
+        val gridOverride = carouselMapper.post(post.copy(preferredMediaLayout = MediaLayoutV1.Grid)).post
+        assertEquals(PostMediaLayout.Grid, gridOverride.preferredMediaLayout)
+
+        val carouselOverride = mapper.post(post.copy(preferredMediaLayout = MediaLayoutV1.Carousel)).post
+        assertEquals(PostMediaLayout.Carousel, carouselOverride.preferredMediaLayout)
+    }
+
+    @Test
+    fun mapsPreferredShowGalleryContentWithItemOverrideOverPlatformDefaultAcrossPostsAndFeeds() {
+        val accountKey = MicroBlogKey("me", "local.example")
+        val quote = post.copy(key = EntityKeyV1("quote-1", "remote.example"))
+        val repost = post.copy(key = EntityKeyV1("repost-1", "remote.example"))
+        val parent = post.copy(key = EntityKeyV1("parent-1", "remote.example"))
+        val reply = post.copy(key = EntityKeyV1("reply-1", "remote.example"))
+        val item =
+            TimelineItemV1.Post(
+                post = post,
+                presentation =
+                    PostPresentationV1(
+                        inlineParents = listOf(TimelineItemV1.Post(parent)),
+                        quotes = listOf(quote),
+                        repost = repost,
+                        replyPreview = ReplyPreviewV1(items = listOf(reply)),
+                    ),
+            )
+        val feed = FeedV1("https://remote.example/feed", post.createdAt, FeedSourceV1("Feed"))
+
+        val defaultMapped = assertIs<UiTimelineV2.TimelinePostItem>(mapper.timelineItem(item))
+        assertEquals(false, defaultMapped.post.preferredShowGalleryContent)
+        assertEquals(false, assertIs<UiTimelineV2.Feed>(mapper.timelineItem(TimelineItemV1.Feed(feed))).preferredShowGalleryContent)
+
+        val showMapper = createMapper(accountKey, defaultShowGalleryContent = true)
+        val showMapped = assertIs<UiTimelineV2.TimelinePostItem>(showMapper.timelineItem(item))
+        assertEquals(true, showMapped.post.preferredShowGalleryContent)
+        assertEquals(
+            true,
+            showMapped.presentation.quotes
+                .single()
+                .preferredShowGalleryContent,
+        )
+        assertEquals(true, showMapped.presentation.repost?.preferredShowGalleryContent)
+        assertEquals(
+            true,
+            showMapped.presentation.inlineParents
+                .single()
+                .post.preferredShowGalleryContent,
+        )
+        assertEquals(
+            true,
+            showMapped.presentation.replyPreview
+                ?.items
+                ?.single()
+                ?.preferredShowGalleryContent,
+        )
+        assertEquals(true, assertIs<UiTimelineV2.Feed>(showMapper.timelineItem(TimelineItemV1.Feed(feed))).preferredShowGalleryContent)
+
+        val postFalseOverride = showMapper.post(post.copy(showGalleryContent = false)).post
+        assertEquals(false, postFalseOverride.preferredShowGalleryContent)
+        val feedFalseOverride =
+            assertIs<UiTimelineV2.Feed>(showMapper.timelineItem(TimelineItemV1.Feed(feed.copy(showGalleryContent = false))))
+        assertEquals(false, feedFalseOverride.preferredShowGalleryContent)
+
+        val postTrueOverride = mapper.post(post.copy(showGalleryContent = true)).post
+        assertEquals(true, postTrueOverride.preferredShowGalleryContent)
+        val feedTrueOverride =
+            assertIs<UiTimelineV2.Feed>(mapper.timelineItem(TimelineItemV1.Feed(feed.copy(showGalleryContent = true))))
+        assertEquals(true, feedTrueOverride.preferredShowGalleryContent)
+    }
+
+    @Test
+    fun timelinePageTargetMapsDisplayModeAndRejectsInvalidWireValues() {
+        val omitted =
+            assertIs<NavigationTargetV1.TimelinePage>(
+                PluginJsonV1.decodeFromString<NavigationTargetV1>(
+                    """{"type":"timelinePage","pageId":"replies","title":{"value":"Replies"}}""",
+                ),
+            )
+        assertEquals(TimelineDisplayV1.List, omitted.display)
+
+        val explicitList =
+            assertIs<NavigationTargetV1.TimelinePage>(
+                PluginJsonV1.decodeFromString<NavigationTargetV1>(
+                    """{"type":"timelinePage","pageId":"replies","title":{"value":"Replies"},"display":"List"}""",
+                ),
+            )
+        assertEquals(TimelineDisplayV1.List, explicitList.display)
+
+        val explicitGrid =
+            assertIs<NavigationTargetV1.TimelinePage>(
+                PluginJsonV1.decodeFromString<NavigationTargetV1>(
+                    """{"type":"timelinePage","pageId":"tag","title":{"value":"Sci-Fi"},"parameters":{"tag":"sci-fi"},"display":"Grid"}""",
+                ),
+            )
+        assertEquals(TimelineDisplayV1.Grid, explicitGrid.display)
+
+        assertFailsWith<SerializationException> {
+            PluginJsonV1.decodeFromString<NavigationTargetV1>(
+                """{"type":"timelinePage","pageId":"tag","title":{"value":"Bad"},"display":"gallery"}""",
+            )
+        }
+        assertFailsWith<SerializationException> {
+            PluginJsonV1.decodeFromString<NavigationTargetV1>(
+                """{"type":"timelinePage","pageId":"tag","title":{"value":"Null"},"display":null}""",
+            )
+        }
+
+        val manga =
+            MangaV1(
+                key = EntityKeyV1("m-tag", "remote.example"),
+                title = "Tagged Manga",
+                tags =
+                    listOf(
+                        MangaTagV1(
+                            name = "Sci-Fi",
+                            target =
+                                NavigationTargetV1.TimelinePage(
+                                    pageId = "tag-manga",
+                                    title = WireTextV1(value = "Sci-Fi"),
+                                    parameters = mapOf("tag" to "sci-fi"),
+                                    display = TimelineDisplayV1.Grid,
+                                ),
+                        ),
+                        MangaTagV1(
+                            name = "DefaultList",
+                            target =
+                                NavigationTargetV1.TimelinePage(
+                                    pageId = "tag-list",
+                                    title = WireTextV1(value = "DefaultList"),
+                                ),
+                        ),
+                    ),
+            )
+        val mappedTags =
+            mapper
+                .manga(manga)
+                .tagGroups
+                .single()
+                .tags
+        val gridRoute =
+            assertIs<DeeplinkRoute.Timeline.Page>(
+                DeeplinkRoute.parse(assertIs<ClickEvent.Deeplink>(mappedTags[0].clickEvent).url),
+            )
+        val listRoute =
+            assertIs<DeeplinkRoute.Timeline.Page>(
+                DeeplinkRoute.parse(assertIs<ClickEvent.Deeplink>(mappedTags[1].clickEvent).url),
+            )
+        assertEquals(TimelinePageDisplay.Grid, gridRoute.display)
+        assertEquals(mapOf("tag" to "sci-fi"), gridRoute.parameters)
+        assertEquals(TimelinePageDisplay.List, listRoute.display)
+
+        val withoutTimelinePage = createMapper(MicroBlogKey("me", "local.example"), timelinePageAvailable = false)
+        val disabledTagEvent =
+            withoutTimelinePage
+                .manga(manga)
+                .tagGroups
+                .single()
+                .tags[0]
+                .clickEvent
+        assertEquals(ClickEvent.Noop, disabledTagEvent)
+    }
+
     private fun createMapper(
         accountKey: MicroBlogKey?,
         mediaNetwork: Boolean = true,
         postMutationAvailable: Boolean = true,
+        composeAvailable: Boolean = true,
         platformIcon: IconType = UiIcon.World.asType(),
         supportedComposeTypes: Set<ComposeType> = ComposeType.entries.toSet(),
         profileAvailable: Boolean = true,
         mangaAvailable: Boolean = true,
         pageImageAvailable: Boolean = true,
+        timelinePageAvailable: Boolean = true,
         pluginId: String = "test.plugin",
         platformId: String = "Test",
+        defaultMediaLayout: PostMediaLayout = PostMediaLayout.Grid,
+        defaultShowGalleryContent: Boolean = false,
     ): PluginWireMapperV1 =
         PluginWireMapperV1(
             supportedComposeTypes = supportedComposeTypes,
@@ -1127,6 +1443,8 @@ class PluginWireMapperV1Test {
             platformId = platformId,
             accountKey = accountKey,
             originHost = "local.example",
+            defaultMediaLayout = defaultMediaLayout,
+            defaultShowGalleryContent = defaultShowGalleryContent,
             capabilities =
                 PluginSessionCapabilitiesV1(
                     declarations = emptyMap(),
@@ -1134,7 +1452,16 @@ class PluginWireMapperV1Test {
                         PluginAbiV1.knownCapabilityOperations
                             .filterKeys {
                                 (profileAvailable || it != PluginAbiV1.Capabilities.PROFILE) &&
-                                    (mangaAvailable || it != PluginAbiV1.Capabilities.MANGA)
+                                    (mangaAvailable || it != PluginAbiV1.Capabilities.MANGA) &&
+                                    (timelinePageAvailable || it != PluginAbiV1.Capabilities.TIMELINE_PAGE) &&
+                                    (
+                                        composeAvailable ||
+                                            (
+                                                it != PluginAbiV1.Capabilities.COMPOSE &&
+                                                    it != PluginAbiV1.Capabilities.COMPOSE_V1 &&
+                                                    it != PluginAbiV1.Capabilities.COMPOSE_V3
+                                            )
+                                    )
                             }.mapValues { (id, operations) ->
                                 when (id) {
                                     PluginAbiV1.Capabilities.POST -> if (!postMutationAvailable) operations - "mutate" else operations

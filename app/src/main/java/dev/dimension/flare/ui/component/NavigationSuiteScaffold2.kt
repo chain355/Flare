@@ -10,6 +10,7 @@ import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
@@ -37,7 +38,6 @@ import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.tappableElement
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.BadgedBox
@@ -121,7 +121,10 @@ fun NavigationSuiteScaffold2(
     wideNavigationRailState: WideNavigationRailState,
     modifier: Modifier = Modifier,
     bottomBarAutoHideEnabled: Boolean = true,
+    hideBottomBar: Boolean = false,
+    podcastBottomClearance: Dp = 0.dp,
     showFab: Boolean = true,
+    useSharedFabTransform: Boolean = false,
     onFabClicked: () -> Unit = {},
     layoutType: NavigationSuiteType =
         NavigationSuiteScaffoldDefaults.calculateFromAdaptiveInfo(currentWindowAdaptiveInfoV2()),
@@ -345,6 +348,7 @@ fun NavigationSuiteScaffold2(
                             0.dp
                         } +
                         if (
+                            !hideBottomBar &&
                             scope.itemList.any { item ->
                                 item is NavigationSuiteItem.DefaultItem && item.selected
                             } && layoutType == NavigationSuiteType.NavigationBar
@@ -363,7 +367,7 @@ fun NavigationSuiteScaffold2(
                                 ).getBottom(this)
                                 .toDp()
                         },
-                    LocalBottomBarShowing provides (layoutType == NavigationSuiteType.NavigationBar),
+                    LocalBottomBarShowing provides (layoutType == NavigationSuiteType.NavigationBar && !hideBottomBar),
                 ) {
                     // COUI 底栏凝光材质的内容采样源（仅正文参与取景，底栏自身在采样层之外）。
                     // 同时为路由级弹层（分享面板、账号选择等）提供菜单/面板模糊采样源。
@@ -416,7 +420,13 @@ fun NavigationSuiteScaffold2(
                                     WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom,
                                 ),
                             ).let {
-                                if (!isHidden) {
+                                if (hideBottomBar) {
+                                    if (podcastBottomClearance > 0.dp) {
+                                        it.padding(bottom = podcastBottomClearance)
+                                    } else {
+                                        it
+                                    }
+                                } else if (!isHidden) {
                                     if (isFloating) {
                                         it.padding(bottom = bottomBarHeight)
                                     } else {
@@ -461,15 +471,26 @@ fun NavigationSuiteScaffold2(
                 val couiBarAvailable =
                     dev.dimension.flare.ui.component.CouiRuntime.enabled &&
                         Build.VERSION.SDK_INT >= 34 &&
+                        showNavigation &&
+                        !hideBottomBar &&
                         layoutType == NavigationSuiteType.NavigationBar &&
                         couiDefaultItems.size == scope.itemList.size &&
                         couiDefaultItems.size > 0 &&
                         couiDefaultItems.any { it.selected }
                 val couiBackdropOrNull = couiBackdrop
+                val showBottomChrome =
+                    showNavigation &&
+                        !hideBottomBar &&
+                        layoutType == NavigationSuiteType.NavigationBar &&
+                        scope.itemList.any { item -> item is NavigationSuiteItem.DefaultItem && item.selected } &&
+                        (
+                            bottomBarState != BottomBarState.FloatingHidden &&
+                                bottomBarState != BottomBarState.ClassicHidden
+                        )
                 if (couiBarAvailable && couiBackdropOrNull != null) {
                     val couiSelectedIndex = couiDefaultItems.indexOfFirst { it.selected }.coerceAtLeast(0)
                     androidx.compose.animation.AnimatedVisibility(
-                        showNavigation && !isHidden,
+                        showBottomChrome,
                         enter = slideInVertically { it },
                         exit = slideOutVertically { it },
                         modifier =
@@ -478,9 +499,6 @@ fun NavigationSuiteScaffold2(
                                 .align(Alignment.BottomCenter),
                     ) {
                         ProvideCouiBackdrop(backdrop = couiBackdropOrNull) {
-                            // COUI NavigationBar 库对「已选中项」的点击在 couiNavigationReleaseTarget 中
-                            // 返回 null，不会触发 onSelection，导致「单击回顶 / 双击刷新」失效。
-                            // 这里在 Initial pass 观察点击落点（只观察不消费），命中已选中 tab 时补触发 reselect。
                             val onReselect = rememberUpdatedState {
                                 couiDefaultItems.getOrNull(couiSelectedIndex)?.onClick?.invoke()
                             }
@@ -490,17 +508,11 @@ fun NavigationSuiteScaffold2(
                                     selectedIndex = couiSelectedIndex,
                                     onReselect = { onReselect.value() },
                                 )
-                            // 不显式传 backdrop / renderer：底栏内部有多枚浮动表面，
-                            // 传入单主体 renderer 会触发库内 require 直接崩溃（冷启动闪退）。
                             CouiNavigationBar(
                                 modifier = Modifier.fillMaxWidth().then(reselectObserver),
-                                // COUI 17.0.2：拖动跨项时触发系统触感（CLOCK_TICK）。
                                 hapticFeedbackEnabled = true,
-                                // COUI 17.0.2：不绘制选中态胶囊指示器。
                                 showSelectionIndicator = false,
-                                // COUI 17.0.2：纯图标模式（关闭底栏文字时隐藏标题、26dp 图标垂直居中）。
                                 showLabels = showBottomBarLabels,
-                                // 未选中态降低亮度（alpha 0.45），增强与选中态的区分度。
                                 selectedColor =
                                     if (com.itos.coui.theme.CouiTheme.isDark) {
                                         androidx.compose.ui.graphics.Color.White.copy(alpha = 0.92f)
@@ -536,13 +548,7 @@ fun NavigationSuiteScaffold2(
                         }
                     }
                 } else androidx.compose.animation.AnimatedVisibility(
-                    showNavigation &&
-                        layoutType == NavigationSuiteType.NavigationBar &&
-                        scope.itemList.any { item -> item is NavigationSuiteItem.DefaultItem && item.selected } &&
-                        (
-                            bottomBarState != BottomBarState.FloatingHidden &&
-                                bottomBarState != BottomBarState.ClassicHidden
-                        ),
+                    showBottomChrome,
                     enter = slideInVertically { it },
                     exit = slideOutVertically { it },
                     modifier =
@@ -570,7 +576,7 @@ fun NavigationSuiteScaffold2(
                             }
                         }
                         androidx.compose.animation.AnimatedVisibility(
-                            showFab,
+                            visible = showFab,
                             modifier =
                                 Modifier.align(
                                     if (bottomBarStyle == BottomBarStyle.Classic) {
@@ -580,26 +586,27 @@ fun NavigationSuiteScaffold2(
                                     },
                                 ),
                             enter =
-                                materialElevationScaleIn(
-                                    initialAlpha = 0f,
-                                ),
-                            exit =
-                                materialElevationScaleOut(
-                                    targetAlpha = 0f,
-                                ),
-                        ) {
-                            SharedTransitionLayout {
-                                AnimatedContent(
-                                    bottomBarState,
-                                ) { bottomBarState ->
-                                    BottomFab(
-                                        state = bottomBarState,
-                                        bottomBarHeight = bottomBarHeight,
-                                        animatedVisibilityScope = this@AnimatedContent,
-                                        onFabClicked = onFabClicked,
+                                if (useSharedFabTransform) {
+                                    composeFabVisibilityEnter()
+                                } else {
+                                    materialElevationScaleIn(
+                                        initialAlpha = 0f,
                                     )
-                                }
-                            }
+                                },
+                            exit =
+                                if (useSharedFabTransform) {
+                                    composeFabVisibilityExit()
+                                } else {
+                                    materialElevationScaleOut(
+                                        targetAlpha = 0f,
+                                    )
+                                },
+                        ) {
+                            BottomFab(
+                                state = bottomBarState,
+                                bottomBarHeight = bottomBarHeight,
+                                onFabClicked = onFabClicked,
+                            )
                         }
                     }
                 }
@@ -616,11 +623,9 @@ enum class BottomBarState {
     ClassicHidden,
 }
 
-@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
-private fun SharedTransitionScope.BottomFab(
+private fun BottomFab(
     state: BottomBarState,
-    animatedVisibilityScope: AnimatedVisibilityScope,
     onFabClicked: () -> Unit,
     bottomBarHeight: Dp,
     modifier: Modifier = Modifier,
@@ -645,45 +650,47 @@ private fun SharedTransitionScope.BottomFab(
                 BottomBarState.ClassicHidden -> true
             }
         }
-    Glassify(
-        onClick = onFabClicked,
-        shape = CircleShape,
-        shadowElevation = 8.dp,
-        tonalElevation = 8.dp,
-        color = MaterialTheme.colorScheme.primaryContainer,
+    val fabSize by animateDpAsState(
+        targetValue = if (isExpanded) 56.dp else 40.dp,
+        animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
+        label = "BottomFabSize",
+    )
+    val classicBottomOffset by animateDpAsState(
+        targetValue = if (isFloating) 0.dp else bottomBarHeight + 24.dp,
+        animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
+        label = "BottomFabOffset",
+    )
+    val fabCornerRadius = 28.dp
+    val fabShape = RoundedCornerShape(fabCornerRadius)
+    Box(
         modifier =
             modifier
-                .sharedElement(
-                    rememberSharedContentState("compose_fab"),
-                    animatedVisibilityScope = animatedVisibilityScope,
-                ).padding(
+                .padding(
                     horizontal = 16.dp,
                     vertical = 8.dp,
                 ).windowInsetsPadding(
                     WindowInsets.systemBars.only(
                         WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom,
                     ),
-                ).let {
-                    if (isFloating) {
-                        it
-                    } else {
-                        it.padding(
-                            bottom = bottomBarHeight + 24.dp,
-                        )
-                    }
-                }.size(
-                    if (isExpanded) {
-                        56.dp
-                    } else {
-                        40.dp
-                    },
-                ),
+                ).padding(bottom = classicBottomOffset.coerceAtLeast(0.dp)),
     ) {
-        Icon(
-            imageVector = FontAwesomeIcons.Solid.Pen,
-            contentDescription = stringResource(id = R.string.compose_title),
-            modifier = Modifier.size(20.dp),
-        )
+        Glassify(
+            onClick = onFabClicked,
+            shape = fabShape,
+            shadowElevation = 8.dp,
+            tonalElevation = 8.dp,
+            color = MaterialTheme.colorScheme.primaryContainer,
+            modifier =
+                Modifier
+                    .then(composeFabAnchorModifier(cornerRadius = fabCornerRadius))
+                    .size(fabSize.coerceAtLeast(1.dp)),
+        ) {
+            Icon(
+                imageVector = FontAwesomeIcons.Solid.Pen,
+                contentDescription = stringResource(id = R.string.compose_title),
+                modifier = Modifier.size(20.dp),
+            )
+        }
     }
 }
 
@@ -832,36 +839,17 @@ private fun NavigationSuiteItemProvider.segmentedGroupPosition(
     itemIndex: Int,
     isExpanded: (Int) -> Boolean,
 ): SegmentedGroupPosition {
-    val item = itemList[itemIndex]
-    val isExpandable = item is NavigationSuiteItem.ExpandableItem
+    val expandableGroup = itemList[itemIndex].inExpandableGroup
 
+    fun belongsToGroup(index: Int) = itemList[index].inExpandableGroup == expandableGroup && !isExpanded(index)
+
+    if (isExpanded(itemIndex)) return SegmentedGroupPosition(0, 1)
     var groupStart = itemIndex
-    while (groupStart > 0) {
-        if (isExpandable && isExpanded(groupStart)) {
-            break
-        }
-        val previousIsExpandable = itemList[groupStart - 1] is NavigationSuiteItem.ExpandableItem
-        if (previousIsExpandable != isExpandable) {
-            break
-        }
-        if (isExpandable && isExpanded(groupStart - 1)) {
-            break
-        }
+    var groupEnd = itemIndex
+    while (groupStart > 0 && belongsToGroup(groupStart - 1)) {
         groupStart--
     }
-
-    var groupEnd = itemIndex
-    while (groupEnd < itemList.size - 1) {
-        val nextIsExpandable = itemList[groupEnd + 1] is NavigationSuiteItem.ExpandableItem
-        if (nextIsExpandable != isExpandable) {
-            break
-        }
-        if (isExpandable && isExpanded(groupEnd + 1)) {
-            break
-        }
-        if (isExpandable && isExpanded(groupEnd)) {
-            break
-        }
+    while (groupEnd < itemList.size - 1 && belongsToGroup(groupEnd + 1)) {
         groupEnd++
     }
 
@@ -879,58 +867,33 @@ private fun NavigationSuiteItemGroup(
 ) {
     val expandedStates = remember { mutableStateMapOf<Int, Boolean>() }
     DisposableEffect(provider.itemsCount) {
-        expandedStates.keys.removeAll { it >= provider.itemsCount }
+        expandedStates.keys.removeAll { index ->
+            index >= provider.itemsCount || provider.itemList[index] !is NavigationSuiteItem.ExpandableItem
+        }
         onDispose {}
     }
-    if (layoutType == NavigationSuiteType.NavigationBar) {
-        Column(
-            verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
-        ) {
-            provider.itemList.forEachIndexed { index, item ->
-                val groupPosition =
-                    provider.segmentedGroupPosition(index) { expandedIndex ->
-                        expandedStates[expandedIndex] == true
-                    }
+
+    fun isExpanded(index: Int) = provider.itemList[index] is NavigationSuiteItem.ExpandableItem && expandedStates[index] == true
+
+    Column(
+        verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
+    ) {
+        provider.itemList.forEachIndexed { index, item ->
+            if (layoutType != NavigationSuiteType.NavigationBar && item is NavigationSuiteItem.DefaultItem && !item.inExpandableGroup) {
+                NavigationSuiteAdaptiveDefaultItem(
+                    item = item,
+                    actualLayoutType = actualLayoutType,
+                    modifier = Modifier.padding(vertical = 4.dp),
+                )
+            } else {
+                val groupPosition = provider.segmentedGroupPosition(index, ::isExpanded)
                 NavigationSuiteSegmentedItem(
                     item = item,
                     index = groupPosition.index,
                     itemsCount = groupPosition.size,
-                    expanded = expandedStates[index] == true,
+                    expanded = isExpanded(index),
                     onExpandedChange = { expandedStates[index] = it },
                 )
-            }
-        }
-    } else {
-        Column(
-            verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
-        ) {
-            provider.itemList.forEachIndexed { index, item ->
-                when (item) {
-                    is NavigationSuiteItem.DefaultItem -> {
-                        NavigationSuiteAdaptiveDefaultItem(
-                            item = item,
-                            actualLayoutType = actualLayoutType,
-                            modifier =
-                                Modifier.padding(
-                                    vertical = 4.dp,
-                                ),
-                        )
-                    }
-
-                    is NavigationSuiteItem.ExpandableItem -> {
-                        val groupPosition =
-                            provider.segmentedGroupPosition(index) { expandedIndex ->
-                                expandedStates[expandedIndex] == true
-                            }
-                        NavigationSuiteSegmentedItem(
-                            item = item,
-                            index = groupPosition.index,
-                            itemsCount = groupPosition.size,
-                            expanded = expandedStates[index] == true,
-                            onExpandedChange = { expandedStates[index] = it },
-                        )
-                    }
-                }
             }
         }
     }
@@ -1045,6 +1008,7 @@ private fun ColumnScope.NavigationSuiteSegmentedExpandableItem(
     )
     AnimatedVisibility(expanded) {
         Column(
+            modifier = Modifier.padding(bottom = 6.dp),
             verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
         ) {
             item.children.forEachIndexed { subIndex, subItem ->
@@ -1057,7 +1021,7 @@ private fun ColumnScope.NavigationSuiteSegmentedExpandableItem(
                     itemsCount = item.children.size,
                     contentPadding =
                         ListItemDefaults.ContentPadding
-                            .plus(PaddingValues(start = 16.dp)),
+                            .plus(PaddingValues(start = 40.dp)),
                 )
             }
         }
@@ -1084,6 +1048,8 @@ private fun NavigationSuiteAdaptiveDefaultItem(
 }
 
 private sealed interface NavigationSuiteItem {
+    val inExpandableGroup: Boolean
+
     data class DefaultItem(
         val selected: Boolean,
         val onClick: () -> Unit,
@@ -1095,6 +1061,7 @@ private sealed interface NavigationSuiteItem {
         val badge: (@Composable () -> Unit)?,
         val colors: NavigationSuiteItemColors?,
         val interactionSource: MutableInteractionSource?,
+        override val inExpandableGroup: Boolean,
         val onLongClick: (() -> Unit)? = null,
         val couiIcon: ImageVector? = null,
         val couiTitle: String? = null,
@@ -1109,7 +1076,9 @@ private sealed interface NavigationSuiteItem {
         val alwaysShowLabel: Boolean,
         val colors: NavigationSuiteItemColors?,
         val children: MutableObjectList<NavigationSuiteItem>,
-    ) : NavigationSuiteItem
+    ) : NavigationSuiteItem {
+        override val inExpandableGroup: Boolean = true
+    }
 }
 
 /** The scope associated with the [NavigationSuiteScope]. */
@@ -1134,6 +1103,7 @@ interface NavigationSuiteScope2 {
      * @param alwaysShowLabel whether to always show the label for this item. If `false`, the label will
      * only be shown when this item is selected. Note: for [NavigationDrawerItem] this is always `true`
      * @param badge optional badge to show on this item
+     * @param inExpandableGroup render this action alongside the expandable rows, including on wide rails.
      * @param colors [NavigationSuiteItemColors] that will be used to resolve the colors used for this
      * item in different states.
      * @param interactionSource an optional hoisted [MutableInteractionSource] for observing and
@@ -1152,6 +1122,7 @@ interface NavigationSuiteScope2 {
         badge: (@Composable () -> Unit)? = null,
         colors: NavigationSuiteItemColors? = null,
         interactionSource: MutableInteractionSource? = null,
+        inExpandableGroup: Boolean = false,
         onLongClick: (() -> Unit)? = null,
         couiIcon: ImageVector? = null,
         couiTitle: String? = null,
@@ -1184,6 +1155,7 @@ private class NavigationSuiteScopeImpl :
         badge: (@Composable () -> Unit)?,
         colors: NavigationSuiteItemColors?,
         interactionSource: MutableInteractionSource?,
+        inExpandableGroup: Boolean,
         onLongClick: (() -> Unit)?,
         couiIcon: ImageVector?,
         couiTitle: String?,
@@ -1201,6 +1173,7 @@ private class NavigationSuiteScopeImpl :
                 badge = badge,
                 colors = colors,
                 interactionSource = interactionSource,
+                inExpandableGroup = inExpandableGroup,
                 onLongClick = onLongClick,
                 couiIcon = couiIcon,
                 couiTitle = couiTitle,

@@ -14,16 +14,24 @@ public nonisolated enum MangaChapterRowStyle: Equatable, Sendable {
     case listPlain
 }
 
+public nonisolated enum MangaBackdropStyle: Equatable, Sendable {
+    case standard
+    case atmospheric
+}
+
 public struct MangaBlurredCoverBackdropView: View {
     public let cover: UiMediaImage?
     public let targetBackgroundColor: Color
+    public let style: MangaBackdropStyle
 
     public init(
         cover: UiMediaImage?,
-        targetBackgroundColor: Color = .flareSystemGroupedBackground
+        targetBackgroundColor: Color = .flareSystemGroupedBackground,
+        style: MangaBackdropStyle = .standard
     ) {
         self.cover = cover
         self.targetBackgroundColor = targetBackgroundColor
+        self.style = style
     }
 
     public var body: some View {
@@ -34,11 +42,23 @@ public struct MangaBlurredCoverBackdropView: View {
                 if let cover {
                     NetworkImage(data: cover, placeholder: cover.preview, contentMode: .fill)
                         .frame(width: max(proxy.size.width, 1), height: max(proxy.size.height, 1))
-                        .scaleEffect(1.18)
-                        .blur(radius: 28)
+                        .scaleEffect(style == .atmospheric ? 1.25 : 1.18)
+                        .saturation(style == .atmospheric ? 1.15 : 1.0)
+                        .blur(radius: style == .atmospheric ? 40 : 28)
                         .overlay {
-                            targetBackgroundColor.opacity(0.42)
+                            targetBackgroundColor.opacity(style == .atmospheric ? 0.34 : 0.42)
                         }
+                } else if style == .atmospheric {
+                    RadialGradient(
+                        stops: [
+                            .init(color: Color.accentColor.opacity(0.20), location: 0.0),
+                            .init(color: Color.accentColor.opacity(0.08), location: 0.45),
+                            .init(color: targetBackgroundColor, location: 1.0),
+                        ],
+                        center: .top,
+                        startRadius: 10,
+                        endRadius: max(proxy.size.width, proxy.size.height) * 0.95
+                    )
                 } else {
                     LinearGradient(
                         colors: [
@@ -51,15 +71,28 @@ public struct MangaBlurredCoverBackdropView: View {
                     )
                 }
 
-                LinearGradient(
-                    stops: [
-                        .init(color: targetBackgroundColor.opacity(0.08), location: 0.0),
-                        .init(color: targetBackgroundColor.opacity(0.56), location: 0.62),
-                        .init(color: targetBackgroundColor, location: 1.0),
-                    ],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
+                if style == .atmospheric {
+                    LinearGradient(
+                        stops: [
+                            .init(color: targetBackgroundColor.opacity(0.04), location: 0.0),
+                            .init(color: targetBackgroundColor.opacity(0.28), location: 0.38),
+                            .init(color: targetBackgroundColor.opacity(0.78), location: 0.76),
+                            .init(color: targetBackgroundColor, location: 1.0),
+                        ],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                } else {
+                    LinearGradient(
+                        stops: [
+                            .init(color: targetBackgroundColor.opacity(0.08), location: 0.0),
+                            .init(color: targetBackgroundColor.opacity(0.56), location: 0.62),
+                            .init(color: targetBackgroundColor, location: 1.0),
+                        ],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                }
             }
             .frame(width: proxy.size.width, height: proxy.size.height)
             .clipped()
@@ -134,6 +167,30 @@ public enum MangaDetailFormatting {
             "manga_detail_start_chapter",
             fallback: "Read: %@",
             arguments: [target.chapterTitle]
+        )
+    }
+
+    public static func compactPrimaryReadButtonTitle(for target: PrimaryReadTarget) -> String {
+        if target.isContinue {
+            return FlareAppleUILocalization.string(
+                "manga_detail_continue",
+                fallback: "Continue"
+            )
+        }
+        return FlareAppleUILocalization.string(
+            "manga_detail_read",
+            fallback: "Read"
+        )
+    }
+
+    public static func readProgressSummary(readCount: Int, totalCount: Int) -> String? {
+        guard totalCount > 1, readCount > 0 else {
+            return nil
+        }
+        return FlareAppleUILocalization.string(
+            "manga_detail_read_progress",
+            fallback: "%1$lld / %2$lld read",
+            arguments: [Int64(readCount), Int64(totalCount)]
         )
     }
 }
@@ -227,8 +284,8 @@ public struct MangaFlowLayout: Layout {
 
 public struct MangaHeroCardView: View {
     @Environment(\.openURL) private var openURL
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     public let detail: UiMangaDetail
-    public let translation: (any MangaTranslatePresenterState)?
     public let primaryReadTarget: PrimaryReadTarget?
     public let onOpenCover: (UiMediaImage) -> Void
     public let onOpenProfile: (AccountType, MicroBlogKey) -> Void
@@ -236,14 +293,12 @@ public struct MangaHeroCardView: View {
 
     public init(
         detail: UiMangaDetail,
-        translation: (any MangaTranslatePresenterState)?,
         primaryReadTarget: PrimaryReadTarget?,
         onOpenCover: @escaping (UiMediaImage) -> Void,
         onOpenProfile: @escaping (AccountType, MicroBlogKey) -> Void,
         onOpenReader: @escaping (String, Int) -> Void
     ) {
         self.detail = detail
-        self.translation = translation
         self.primaryReadTarget = primaryReadTarget
         self.onOpenCover = onOpenCover
         self.onOpenProfile = onOpenProfile
@@ -292,12 +347,13 @@ public struct MangaHeroCardView: View {
                     }
 
                     if let author = detail.author {
+                        let avatarSize = AvatarScaleRole.inlineMedium.scaledSize(for: dynamicTypeSize)
                         Button {
                             onOpenProfile(detail.accountType, author.key)
                         } label: {
                             HStack(spacing: 8) {
                                 AvatarView(data: author.avatar)
-                                    .frame(width: 24, height: 24)
+                                    .frame(width: avatarSize, height: avatarSize)
                                 RichText(text: author.name)
                                     .font(.caption)
                                     .flareSecondaryText()
@@ -325,27 +381,6 @@ public struct MangaHeroCardView: View {
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-            }
-
-            if let translation {
-                if translation.isTranslating {
-                    ProgressView()
-                        .frame(maxWidth: .infinity)
-                }
-                if translation.error != nil {
-                    Button {
-                        translation.retry()
-                    } label: {
-                        Text(
-                            verbatim: FlareAppleUILocalization.string(
-                                "Retry translation",
-                                fallback: "Retry translation"
-                            )
-                        )
-                    }
-                    .buttonStyle(.bordered)
-                    .accessibilityIdentifier("manga_translation_retry")
-                }
             }
 
             HStack(spacing: 10) {
@@ -497,13 +532,16 @@ public struct MangaSynopsisContentView: View {
 
 public struct MangaSynopsisAndTagsCardView: View {
     public let detail: UiMangaDetail
+    public let translation: (any MangaTranslatePresenterState)?
     public let onTagClick: ((UiMangaTag) -> Void)?
 
     public init(
         detail: UiMangaDetail,
+        translation: (any MangaTranslatePresenterState)? = nil,
         onTagClick: ((UiMangaTag) -> Void)? = nil
     ) {
         self.detail = detail
+        self.translation = translation
         self.onTagClick = onTagClick
     }
 
@@ -516,11 +554,22 @@ public struct MangaSynopsisAndTagsCardView: View {
     }
 
     public var body: some View {
-        if hasSynopsis || hasTags {
+        let translationBar = translation?.translationBar
+        if hasSynopsis || hasTags || translationBar != nil {
             ListCardView {
                 VStack(alignment: .leading, spacing: 12) {
-                    if let content = detail.content, hasSynopsis {
-                        MangaSynopsisContentView(content: content)
+                    if translationBar != nil || hasSynopsis {
+                        VStack(alignment: .leading, spacing: 4) {
+                            if let translation, let bar = translationBar {
+                                TranslationBarView(state: bar) {
+                                    translation.onTranslationBarClick()
+                                }
+                            }
+
+                            if let content = detail.content, hasSynopsis {
+                                MangaSynopsisContentView(content: content)
+                            }
+                        }
                     }
 
                     MangaTagGroupsView(
@@ -1041,17 +1090,41 @@ public struct MangaBoundaryCardView: View {
     }
 
     public var body: some View {
+        if boundary is ChapterBoundaryUnlocked || boundary is ChapterBoundaryLocked {
+            cardContent
+                .padding(20)
+                .frame(maxWidth: 360)
+                .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 22, style: .continuous)
+                        .strokeBorder(.white.opacity(0.12), lineWidth: 0.5)
+                }
+                .background {
+                    GeometryReader { proxy in
+                        Color.clear.preference(
+                            key: MangaReaderInteractiveFramesPreferenceKey.self,
+                            value: ["boundary_\(actionIdentifier)": proxy.frame(in: .named("manga_reader_canvas"))]
+                        )
+                    }
+                }
+                .padding(.horizontal, 24)
+        }
+    }
+
+    @ViewBuilder
+    var cardContent: some View {
         if let unlocked = boundary as? ChapterBoundaryUnlocked {
             VStack(spacing: 12) {
-                Image(systemName: "book.fill")
-                    .font(.system(size: 26, weight: .semibold))
+                Image(systemName: "book.pages.fill")
+                    .font(.system(size: 20, weight: .semibold))
                     .foregroundStyle(Color.accentColor)
+                    .frame(width: 48, height: 48)
+                    .background(Color.accentColor.opacity(0.18), in: Circle())
 
                 Text(
                     verbatim: FlareAppleUILocalization.string(
-                        isPrevious ? "manga_boundary_previous_chapter" : "manga_boundary_next_chapter",
-                        fallback: isPrevious ? "Previous chapter: %@" : "Next chapter: %@",
-                        arguments: [unlocked.chapter.title]
+                        isPrevious ? "manga_reader_previous_chapter" : "manga_reader_next_chapter",
+                        fallback: isPrevious ? "Previous chapter" : "Next chapter"
                     )
                 )
                 .font(.caption)
@@ -1075,26 +1148,34 @@ public struct MangaBoundaryCardView: View {
                     )
                 }
                 .buttonStyle(.borderedProminent)
+                .buttonBorderShape(.capsule)
+                .controlSize(.large)
                 .accessibilityIdentifier(actionIdentifier)
             }
-            .padding(20)
-            .frame(maxWidth: 360)
-            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-            .padding(.horizontal, 24)
         } else if let locked = boundary as? ChapterBoundaryLocked {
             VStack(spacing: 12) {
-                Image(fontAwesome: .lock)
-                    .font(.system(size: 24, weight: .semibold))
+                Image(systemName: "lock.fill")
+                    .font(.system(size: 20, weight: .semibold))
                     .foregroundStyle(.secondary)
+                    .frame(width: 48, height: 48)
+                    .background(Color.secondary.opacity(0.16), in: Circle())
+
+                if !isStandaloneLocked {
+                    Text(
+                        verbatim: FlareAppleUILocalization.string(
+                            isPrevious ? "manga_reader_previous_chapter" : "manga_reader_next_chapter",
+                            fallback: isPrevious ? "Previous chapter" : "Next chapter"
+                        )
+                    )
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                }
 
                 Text(
                     verbatim: isStandaloneLocked
                         ? FlareAppleUILocalization.string("manga_locked_chapter_title", fallback: "Locked chapter")
-                        : FlareAppleUILocalization.string(
-                            isPrevious ? "manga_boundary_previous_chapter" : "manga_boundary_next_chapter",
-                            fallback: isPrevious ? "Previous chapter: %@" : "Next chapter: %@",
-                            arguments: [locked.chapter.title]
-                        )
+                        : locked.chapter.title
                 )
                 .font(.headline)
                 .fontWeight(.semibold)
@@ -1124,13 +1205,11 @@ public struct MangaBoundaryCardView: View {
                         )
                     }
                     .buttonStyle(.borderedProminent)
+                    .buttonBorderShape(.capsule)
+                    .controlSize(.large)
                     .accessibilityIdentifier(actionIdentifier)
                 }
             }
-            .padding(20)
-            .frame(maxWidth: 360)
-            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-            .padding(.horizontal, 24)
         }
     }
 }
@@ -1163,21 +1242,32 @@ public struct MangaReaderScrubberView: View {
     public let pageCount: Int
     public let currentPageIndex: Int
     public let isRtl: Bool
+    public let compactSpacing: Bool
+    public let onScrubbingChanged: ((Bool, Int) -> Void)?
     public let onPageSelected: (Int) -> Void
+    public let onDraggingChanged: ((Bool) -> Void)?
 
-    @State private var dragValue: Double = 0
+    @State private var dragValue: Double
     @State private var isDragging = false
 
     public init(
         pageCount: Int,
         currentPageIndex: Int,
         isRtl: Bool,
-        onPageSelected: @escaping (Int) -> Void
+        compactSpacing: Bool = false,
+        onScrubbingChanged: ((Bool, Int) -> Void)? = nil,
+        onPageSelected: @escaping (Int) -> Void,
+        onDraggingChanged: ((Bool) -> Void)? = nil
     ) {
         self.pageCount = pageCount
         self.currentPageIndex = currentPageIndex
         self.isRtl = isRtl
+        self.compactSpacing = compactSpacing
+        self.onScrubbingChanged = onScrubbingChanged
         self.onPageSelected = onPageSelected
+        self.onDraggingChanged = onDraggingChanged
+        let initialMaxPage = max(pageCount - 1, 0)
+        _dragValue = State(initialValue: Double(min(max(currentPageIndex, 0), initialMaxPage)))
     }
 
     private var maxPage: Int {
@@ -1190,9 +1280,9 @@ public struct MangaReaderScrubberView: View {
     }
 
     public var body: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: compactSpacing ? 6 : 10) {
             Text(verbatim: "\(displayedPage + 1)")
-                .font(.caption.monospacedDigit())
+                .font(compactSpacing ? .caption2.monospacedDigit() : .caption.monospacedDigit())
                 .foregroundStyle(.white)
                 .background {
                     GeometryReader { proxy in
@@ -1213,7 +1303,9 @@ public struct MangaReaderScrubberView: View {
                         set: { newValue in
                             let clampedPage = min(max(Int(newValue.rounded()), 0), maxPage)
                             dragValue = Double(clampedPage)
-                            if clampedPage != currentPageIndex {
+                            if isDragging {
+                                onScrubbingChanged?(true, clampedPage)
+                            } else if clampedPage != currentPageIndex {
                                 onPageSelected(clampedPage)
                             }
                         }
@@ -1222,11 +1314,15 @@ public struct MangaReaderScrubberView: View {
                     step: 1,
                     onEditingChanged: { editing in
                         if editing {
-                            dragValue = Double(min(max(currentPageIndex, 0), maxPage))
+                            let clampedPage = min(max(Int(dragValue.rounded()), 0), maxPage)
                             isDragging = true
+                            onDraggingChanged?(true)
+                            onScrubbingChanged?(true, clampedPage)
                         } else {
                             let clampedPage = min(max(Int(dragValue.rounded()), 0), maxPage)
                             isDragging = false
+                            onDraggingChanged?(false)
+                            onScrubbingChanged?(false, clampedPage)
                             if clampedPage != currentPageIndex {
                                 onPageSelected(clampedPage)
                             }
@@ -1257,7 +1353,7 @@ public struct MangaReaderScrubberView: View {
             }
 
             Text(verbatim: "\(pageCount)")
-                .font(.caption.monospacedDigit())
+                .font(compactSpacing ? .caption2.monospacedDigit() : .caption.monospacedDigit())
                 .foregroundStyle(.white)
                 .background {
                     GeometryReader { proxy in
@@ -1277,6 +1373,21 @@ public struct MangaReaderScrubberView: View {
                 if abs(dragValue - target) > 0.001 {
                     dragValue = target
                 }
+            }
+        }
+        .onChange(of: pageCount) { _, _ in
+            let resetPage = min(max(currentPageIndex, 0), maxPage)
+            if isDragging {
+                isDragging = false
+                onDraggingChanged?(false)
+                onScrubbingChanged?(false, resetPage)
+            }
+            dragValue = Double(resetPage)
+        }
+        .onDisappear {
+            if isDragging {
+                isDragging = false
+                onDraggingChanged?(false)
             }
         }
     }

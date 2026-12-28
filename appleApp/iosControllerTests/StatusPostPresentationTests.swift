@@ -21,7 +21,8 @@ final class StatusPostPresentationTests: XCTestCase {
                 platformIcon: IconType.Material(icon: .world), clickEvent: ClickEventNoop.shared,
                 banner: nil, description: nil, sourceLanguages: [], translationDisplayState: .hidden,
                 matrices: UiProfile.Matrices(fansCount: 0, followsCount: 0, statusesCount: 0, platformFansCount: nil),
-                mark: [], bottomContent: nil, pluginId: nil, clearedMarks: [], url: nil
+                mark: [], bottomContent: nil, pluginId: nil, clearedMarks: [], url: nil,
+                descriptionTranslation: nil, translationBar: nil
             )
             return replyPost(id, text: text, user: user, replyToHandle: nil, createdAt: date)
         }
@@ -66,9 +67,13 @@ final class StatusPostPresentationTests: XCTestCase {
         }
         let withoutPreview = try configure(root)
         let withPreview = try configure(row)
-        let hosted = try XCTUnwrap(descendants(view).compactMap { $0 as? TimelineHostedAccessoryView }.first)
+        let previewView = try XCTUnwrap(descendants(view).compactMap { $0 as? ReplyPreviewUIView }.first)
         XCTAssertGreaterThan(withPreview, withoutPreview + 70)
-        XCTAssertGreaterThanOrEqual(hosted.bounds.height, hosted.fittingHeight(for: hosted.bounds.width))
+        XCTAssertGreaterThanOrEqual(previewView.bounds.height, try XCTUnwrap(previewView.timelineHeight(for: previewView.bounds.width)))
+        // Every visible row must fit inside the preview so no text is clipped by the cell.
+        for row in previewView.subviews where !row.isHidden {
+            XCTAssertLessThanOrEqual(row.frame.maxY, previewView.bounds.height + 0.5)
+        }
 
         await Task.yield()
         view.layoutIfNeeded()
@@ -81,7 +86,7 @@ final class StatusPostPresentationTests: XCTestCase {
         add(attachment)
 
         XCTAssertEqual(try configure(root), withoutPreview, accuracy: 1)
-        XCTAssertNil(hosted.superview)
+        XCTAssertNil(previewView.superview)
     }
 
     func testReplyPreviewRemeasuresWhenPostLineSpacingChanges() throws {
@@ -95,13 +100,158 @@ final class StatusPostPresentationTests: XCTestCase {
             let appearance = StatusUIKitAppearance(timeline: TimelineAppearance.companion.Default, postLineSpacing: spacing)
             view.configure(data: root, appearance: appearance, showTranslate: false, replyPreview: preview)
             view.prepareForFitting(width: width)
-            let hosted = try XCTUnwrap(descendants(view).compactMap { $0 as? TimelineHostedAccessoryView }.first)
-            return hosted.fittingHeight(for: width)
+            let preview = try XCTUnwrap(descendants(view).compactMap { $0 as? ReplyPreviewUIView }.first)
+            return try XCTUnwrap(preview.timelineHeight(for: width))
         }
 
         let standardHeight = try height(for: .standard)
         XCTAssertGreaterThan(try height(for: .extraWide), standardHeight)
         XCTAssertEqual(try height(for: .standard), standardHeight, accuracy: 0.5)
+    }
+
+    func testReplyPreviewInlineExpansionGrowsSynchronously() throws {
+        let view = StatusUIKitView()
+        let root = replyPost("root", replyToHandle: nil)
+        let preview = UiTimelineV2.ReplyPreview(
+            items: [replyPost("a", replyToHandle: nil), replyPost("b", replyToHandle: nil), replyPost("c", replyToHandle: nil)],
+            target: nil,
+            totalCount: nil
+        )
+        let width: CGFloat = 320
+        var invalidations = 0
+        view.onLocalHeightInvalidated = { invalidations += 1 }
+        view.configure(data: root, appearance: StatusUIKitAppearance(timeline: TimelineAppearance.companion.Default),
+                       showTranslate: false, replyPreview: preview)
+        view.prepareForFitting(width: width)
+        let collapsed = try XCTUnwrap(view.timelineHeight(for: width))
+        view.frame = CGRect(x: 0, y: 0, width: width, height: collapsed)
+        view.layoutIfNeeded()
+
+        let previewView = try XCTUnwrap(descendants(view).compactMap { $0 as? ReplyPreviewUIView }.first)
+        let button = try XCTUnwrap(previewView.subviews.compactMap { $0 as? UIButton }.first { !$0.isHidden })
+        button.sendActions(for: .primaryActionTriggered)
+
+        XCTAssertEqual(invalidations, 1)
+        let expanded = try XCTUnwrap(view.timelineHeight(for: width))
+        XCTAssertGreaterThan(expanded, collapsed)
+    }
+
+    func testReplyPreviewFontsMatchMainPostBodyAndSecondarySizing() throws {
+        let now = Int64(Date().timeIntervalSince1970 * 1000)
+        let replyDate = KotlinInstant.companion.fromEpochMilliseconds(epochMilliseconds: now - 120_000).toUi()
+        let root = replyPost("root-font", text: "Main post body text", replyToHandle: nil)
+        let replyUser = UiProfile(
+            key: MicroBlogKey(id: "reply-author", host: "weibo.com"),
+            handle: UiHandle(raw: "reply-author", host: "weibo.com", displayOverride: "@reply-author"),
+            avatar: nil as UiMediaImage?,
+            nameInternal: replyPost("reply-name", text: "Reply Author").content.original,
+            platformId: "VVo",
+            platformIcon: IconType.Material(icon: .world),
+            clickEvent: ClickEventNoop.shared,
+            banner: nil,
+            description: nil,
+            sourceLanguages: [],
+            translationDisplayState: .hidden,
+            matrices: UiProfile.Matrices(fansCount: 0, followsCount: 0, statusesCount: 0, platformFansCount: nil),
+            mark: [],
+            bottomContent: nil,
+            pluginId: nil,
+            clearedMarks: [],
+            url: nil,
+            descriptionTranslation: nil,
+            translationBar: nil
+        )
+        let reply = replyPost("reply-1", text: "Reply body text", user: replyUser, replyToHandle: nil,
+                              createdAt: replyDate, authorSubtitle: "Reply Subtitle")
+        let cwReply = replyPost("reply-2", text: "Hidden body", user: replyUser, replyToHandle: nil,
+                                createdAt: replyDate, contentWarning: "Reply CW")
+        let preview = UiTimelineV2.ReplyPreview(
+            items: [reply, cwReply],
+            target: ClickEventDeeplink(url: "https://weibo.example/replies"),
+            totalCount: KotlinLong(value: 8)
+        )
+
+        func renderedFont(in richText: RichTextUIView) -> UIFont? {
+            if let attributed = descendants(richText).compactMap({ ($0 as? UILabel)?.attributedText }).first(where: { $0.length > 0 }),
+               let font = attributed.attribute(.font, at: 0, effectiveRange: nil) as? UIFont {
+                return font
+            }
+            if let attributed = descendants(richText).compactMap({ ($0 as? UITextView)?.attributedText }).first(where: { $0.length > 0 }),
+               let font = attributed.attribute(.font, at: 0, effectiveRange: nil) as? UIFont {
+                return font
+            }
+            return nil
+        }
+
+        for category in [UIContentSizeCategory.medium, .large, .extraExtraExtraLarge] {
+            let expectedBody = UIFont.preferredFont(
+                forTextStyle: .body,
+                compatibleWith: UITraitCollection(preferredContentSizeCategory: category)
+            ).pointSize
+            let expectedSecondary = max(expectedBody - 2, 1)
+
+            let appearance = StatusUIKitAppearance(
+                timeline: TimelineAppearance.companion.Default,
+                preferredContentSizeCategory: category
+            )
+            let statusView = StatusUIKitView()
+            statusView.configure(data: root, appearance: appearance, showTranslate: false, replyPreview: preview)
+            statusView.prepareForFitting(width: 360)
+            statusView.frame = CGRect(x: 0, y: 0, width: 360, height: try XCTUnwrap(statusView.timelineHeight(for: 360)))
+            statusView.layoutIfNeeded()
+
+            let previewView = try XCTUnwrap(descendants(statusView).compactMap { $0 as? ReplyPreviewUIView }.first)
+            let mainPostBodyRichText = try XCTUnwrap(
+                statusView.subviews.compactMap { $0 as? RichTextUIView }.first { !$0.isHidden },
+                "\(category)"
+            )
+            let mainPostBodyFont = try XCTUnwrap(renderedFont(in: mainPostBodyRichText), "\(category)")
+            XCTAssertEqual(mainPostBodyFont.pointSize, expectedBody, accuracy: 0.01, "\(category)")
+
+            let richTexts = descendants(previewView).compactMap { $0 as? RichTextUIView }.filter { !$0.isHidden }
+            XCTAssertEqual(richTexts.count, 4, "\(category)")
+            for richText in richTexts {
+                let font = try XCTUnwrap(renderedFont(in: richText), "\(category)")
+                XCTAssertEqual(font.pointSize, mainPostBodyFont.pointSize, accuracy: 0.01, "\(category)")
+            }
+            let authorRichTexts = richTexts.filter { $0.lineLimit == 1 }
+            XCTAssertEqual(authorRichTexts.count, 2, "\(category)")
+            for author in authorRichTexts {
+                let font = try XCTUnwrap(renderedFont(in: author), "\(category)")
+                let traits = font.fontDescriptor.object(forKey: .traits) as? [UIFontDescriptor.TraitKey: Any]
+                let weight = (traits?[.weight] as? CGFloat) ?? 0
+                XCTAssertGreaterThanOrEqual(weight, UIFont.Weight.semibold.rawValue - 0.05, "\(category)")
+            }
+
+            let dateLabels = descendants(previewView).compactMap { $0 as? DateTimeUILabel }.filter { !$0.isHidden }
+            XCTAssertEqual(dateLabels.count, 2, "\(category)")
+            for label in dateLabels {
+                XCTAssertEqual(label.font.pointSize, expectedSecondary, accuracy: 0.01, "\(category)")
+            }
+
+            let subtitleLabel = try XCTUnwrap(
+                descendants(previewView)
+                    .compactMap { $0 as? UILabel }
+                    .first { !$0.isHidden && $0.text == "Reply Subtitle" },
+                "\(category)"
+            )
+            XCTAssertEqual(subtitleLabel.font.pointSize, expectedSecondary, accuracy: 0.01, "\(category)")
+
+            let actionButton = try XCTUnwrap(previewView.subviews.compactMap { $0 as? UIButton }.first { !$0.isHidden })
+            let actionAttr = try XCTUnwrap(actionButton.attributedTitle(for: .normal))
+            let actionFont = try XCTUnwrap(actionAttr.attribute(.font, at: 0, effectiveRange: nil) as? UIFont)
+            XCTAssertEqual(actionFont.pointSize, expectedSecondary, accuracy: 0.01, "\(category)")
+
+            let cwButton = try XCTUnwrap(
+                descendants(previewView)
+                    .compactMap { $0 as? UIButton }
+                    .first { !$0.isHidden && $0 !== actionButton },
+                "\(category)"
+            )
+            let cwAttr = try XCTUnwrap(cwButton.attributedTitle(for: .normal))
+            let cwFont = try XCTUnwrap(cwAttr.attribute(.font, at: 0, effectiveRange: nil) as? UIFont)
+            XCTAssertEqual(cwFont.pointSize, expectedBody, accuracy: 0.01, "\(category)")
+        }
     }
 
     func testLongRepostNameLeavesRoomForTheLocalizedLabel() throws {
@@ -116,7 +266,8 @@ final class StatusPostPresentationTests: XCTestCase {
                              platformIcon: IconType.Material(icon: .x), clickEvent: ClickEventNoop.shared,
                              banner: nil, description: nil, sourceLanguages: [], translationDisplayState: .hidden,
                              matrices: UiProfile.Matrices(fansCount: 0, followsCount: 0, statusesCount: 0, platformFansCount: nil),
-                             mark: [], bottomContent: nil, pluginId: nil, clearedMarks: [], url: nil)
+                             mark: [], bottomContent: nil, pluginId: nil, clearedMarks: [], url: nil,
+                             descriptionTranslation: nil, translationBar: nil)
         let message = UiTimelineV2.Message(user: user, statusKey: MicroBlogKey(id: "repost", host: "x.com"), icon: .retweet,
                                           type: UiTimelineV2.MessageTypeLocalized(data: .repost, args: []),
                                           createdAt: replyPost("repost").createdAt, clickEvent: ClickEventNoop.shared,
@@ -209,7 +360,7 @@ final class StatusPostPresentationTests: XCTestCase {
             let suffix = try XCTUnwrap(messageView.subviews.compactMap { $0 as? UILabel }.first)
             let name = try XCTUnwrap(messageView.subviews.compactMap { $0 as? RichTextUIView }.first)
             let icon = try XCTUnwrap(messageView.subviews.compactMap { $0 as? UIImageView }.first)
-            let bodyFont = UIFont.preferredFont(forTextStyle: .body, compatibleWith: UITraitCollection(preferredContentSizeCategory: .medium))
+            let bodyFont = UIFont.preferredFont(forTextStyle: .body, compatibleWith: UITraitCollection(preferredContentSizeCategory: view.appearance.preferredContentSizeCategory))
             XCTAssertEqual(suffix.font.pointSize, bodyFont.pointSize - (data is UiTimelineV2.TimelinePostItem ? 2 : 0))
             let nameText = try XCTUnwrap(descendants(name).compactMap { ($0 as? UILabel)?.attributedText }.first)
             let nameFont = try XCTUnwrap(nameText.attribute(.font, at: 0, effectiveRange: nil) as? UIFont)
@@ -219,19 +370,24 @@ final class StatusPostPresentationTests: XCTestCase {
             XCTAssertEqual(suffix.textColor, expectedColor)
             XCTAssertEqual(name.baseTextColor, expectedColor)
             XCTAssertEqual(icon.tintColor, .flarePostSecondaryLabel)
+            if data is UiTimelineV2.TimelinePostItem {
+                let topEnd = try XCTUnwrap(descendants(view).compactMap { $0 as? StatusTopEndView }.first)
+                let timestamp = try XCTUnwrap(topEnd.subviews.compactMap { $0 as? DateTimeUILabel }.first)
+                XCTAssertEqual(timestamp.font.pointSize, suffix.font.pointSize)
+            }
         }
     }
 
     func testReplyContextHasEqualSpacingAndQuoteUsesAttachmentSpacing() throws {
         let row = try XCTUnwrap(makeTimelineTestRow(1, mediaCount: 0, textRepeatCount: 0) as? UiTimelineV2.TimelinePostItem)
         let appearance = StatusUIKitAppearance(timeline: TimelineAppearance.companion.Default)
-        let cases: [(String, Bool, Bool, CGFloat)] = [
-            ("Reply body", true, false, 4),
-            ("", true, true, 4),
-            ("", true, false, 4),
-            ("", false, true, 10),
+        let cases: [(String, Bool, Bool, CGFloat, CGFloat)] = [
+            ("Reply body", true, false, 4, 4),
+            ("", true, true, 4, 4),
+            ("", true, false, 4, StatusPostLayoutMetrics.actionsSpacing),
+            ("", false, true, 10, 10),
         ]
-        for (text, includeReply, includeQuote, spacing) in cases {
+        for (text, includeReply, includeQuote, topSpacing, bottomSpacing) in cases {
             let post = replyPost("spacing", text: text, user: row.post.user,
                                  replyToHandle: includeReply ? "@context" : nil, actions: row.post.actions)
             let view = StatusUIKitView()
@@ -253,10 +409,10 @@ final class StatusPostPresentationTests: XCTestCase {
                 let reply = try XCTUnwrap(descendants(view).compactMap { $0 as? UILabel }
                     .first { $0.text == String(localized: "Reply to \("@context")") })
                 let replyFrame = reply.convert(reply.bounds, to: view)
-                XCTAssertEqual(replyFrame.minY - header.frame.maxY, spacing)
-                XCTAssertEqual(next.convert(next.bounds, to: view).minY - replyFrame.maxY, spacing)
+                XCTAssertEqual(replyFrame.minY - header.frame.maxY, topSpacing)
+                XCTAssertEqual(next.convert(next.bounds, to: view).minY - replyFrame.maxY, bottomSpacing)
             } else {
-                XCTAssertEqual(next.convert(next.bounds, to: view).minY - header.frame.maxY, spacing)
+                XCTAssertEqual(next.convert(next.bounds, to: view).minY - header.frame.maxY, topSpacing)
             }
         }
     }
@@ -319,14 +475,20 @@ final class StatusPostPresentationTests: XCTestCase {
             let quoteContainer = try XCTUnwrap(quote.superview)
             let header = try XCTUnwrap(view.subviews.first { $0 is UserOnelineUIView || $0 is UserCompatUIView })
             let body = try XCTUnwrap(view.subviews.compactMap { $0 as? RichTextUIView }.first)
-            XCTAssertEqual(body.frame.minY - header.frame.maxY, detail ? 8 : 2)
+            XCTAssertEqual(body.frame.minY - header.frame.maxY, detail ? 8 : 4)
             if let fullWidthHeader = header as? UserCompatUIView {
                 let author = try XCTUnwrap(fullWidthHeader.name.superview)
                 XCTAssertEqual(author.center.y, avatar.center.y, accuracy: 1)
-            } else {
+                let font = UIFont.preferredFont(forTextStyle: .body,
+                    compatibleWith: UITraitCollection(preferredContentSizeCategory: appearance.preferredContentSizeCategory))
+                XCTAssertEqual(fullWidthHeader.handleLabel.font.pointSize, font.pointSize - 2)
+            } else if let onelineHeader = header as? UserOnelineUIView {
                 let font = UIFont.preferredFont(forTextStyle: .body,
                     compatibleWith: UITraitCollection(preferredContentSizeCategory: appearance.preferredContentSizeCategory))
                 XCTAssertEqual(avatar.frame.minY - header.frame.minY, font.ascender - font.capHeight, accuracy: 1)
+                XCTAssertEqual(onelineHeader.handleLabel.font.pointSize, font.pointSize - 2)
+            } else {
+                XCTFail("Expected UserOnelineUIView or UserCompatUIView header")
             }
             XCTAssertEqual(quoteContainer.frame.minY - body.frame.maxY, 10)
             XCTAssertEqual(quote.frame.minX, 12)
@@ -393,7 +555,8 @@ final class StatusPostPresentationTests: XCTestCase {
                 avatar: avatar, nameInternal: replyPost(handle, text: name).content.original,
                 platformId: fixtureUser.platformId, platformIcon: fixtureUser.platformIcon, clickEvent: ClickEventNoop.shared,
                 banner: nil, description: nil, sourceLanguages: [], translationDisplayState: .hidden,
-                matrices: fixtureUser.matrices, mark: [], bottomContent: nil, pluginId: nil, clearedMarks: [], url: nil)
+                matrices: fixtureUser.matrices, mark: [], bottomContent: nil, pluginId: nil, clearedMarks: [], url: nil,
+                descriptionTranslation: nil, translationBar: nil)
         }
         let createdAt = KotlinInstant.companion.fromEpochMilliseconds(
             epochMilliseconds: Int64((Date().timeIntervalSince1970 - 300) * 1_000)).toUi()
@@ -509,11 +672,14 @@ final class StatusPostPresentationTests: XCTestCase {
         }
     }
 
-    func testHeaderIconsFollowBodySizeIncludingTranslationProgress() throws {
+    func testHeaderIconsFollowBodySize() throws {
         let view = StatusTopEndView()
         for category in [UIContentSizeCategory.medium, .extraExtraExtraLarge] {
             let font = UIFont.preferredFont(forTextStyle: .body,
                 compatibleWith: UITraitCollection(preferredContentSizeCategory: category))
+            let topEndFont = font.withSize(font.pointSize - 2)
+            let topEndSize = topEndFont.pointSize
+            let expectedIconHeight = topEndFont.capHeight
             for state in [TranslationDisplayState.translated, .translating, .failed] {
                 let post = replyPost("icons", translationDisplayState: state, visibility: .public)
                 view.configure(post: post, showPlatformLogo: true, absoluteTimestamp: false, isDetail: false,
@@ -521,29 +687,25 @@ final class StatusPostPresentationTests: XCTestCase {
                 view.frame = CGRect(origin: .zero, size: view.intrinsicContentSize)
                 view.layoutIfNeeded()
                 for icon in view.subviews.compactMap({ $0 as? UIImageView }).filter({ !$0.isHidden }) {
-                    XCTAssertEqual(icon.bounds.height, font.pointSize)
+                    XCTAssertEqual(icon.bounds.height, expectedIconHeight, accuracy: 0.05)
                 }
-                let badge = try XCTUnwrap(view.subviews.compactMap { $0 as? TranslateStatusStateView }.first)
-                badge.layoutIfNeeded()
-                XCTAssertEqual(badge.bounds.height, font.pointSize)
-                if state == .translating {
-                    let spinner = try XCTUnwrap(badge.subviews.compactMap { $0 as? UIActivityIndicatorView }.first)
-                    XCTAssertEqual(spinner.frame.height, font.pointSize, accuracy: 0.01)
-                } else if state == .failed {
-                    let icons = badge.subviews.compactMap { $0 as? UIImageView }.filter { !$0.isHidden }
-                    XCTAssertEqual(icons.count, 2)
-                    XCTAssertTrue(icons.allSatisfy { abs($0.frame.height - font.pointSize) < 0.01 })
-                }
+                XCTAssertTrue(
+                    view.subviews.allSatisfy { String(describing: type(of: $0)) != "TranslateStatusStateView" },
+                    "StatusTopEndView must no longer render TranslateStatusStateView"
+                )
                 let insight = try XCTUnwrap(view.subviews.compactMap { $0 as? UIButton }.first)
                 insight.layoutIfNeeded()
-                XCTAssertEqual(insight.bounds.height, font.pointSize)
-                XCTAssertEqual(try XCTUnwrap(insight.imageView).frame.height, font.pointSize, accuracy: 0.5)
+                XCTAssertEqual(insight.bounds.height, expectedIconHeight, accuracy: 0.05)
+                XCTAssertGreaterThan(insight.bounds.width, expectedIconHeight * 1.15,
+                                     "Robot insight icon should preserve its natural wider aspect ratio")
+                XCTAssertEqual(try XCTUnwrap(insight.imageView).frame.height, expectedIconHeight, accuracy: 0.5)
                 let expandedHitPoint = CGPoint(x: insight.frame.maxX + 1.5, y: insight.frame.maxY + 1.5)
                 XCTAssertTrue(view.hitTest(expandedHitPoint, with: nil) === insight)
-                let hitSize = max(24, font.pointSize + 4)
-                XCTAssertEqual(insight.accessibilityFrame.size, CGSize(width: hitSize, height: hitSize))
+                let hitSize = max(24, max(insight.bounds.width, expectedIconHeight) + 4)
+                XCTAssertEqual(insight.accessibilityFrame.size.width, hitSize, accuracy: 0.5)
+                XCTAssertEqual(insight.accessibilityFrame.size.height, hitSize, accuracy: 0.5)
                 let timestamp = try XCTUnwrap(view.subviews.compactMap { $0 as? DateTimeUILabel }.first)
-                XCTAssertEqual(timestamp.font.pointSize, font.pointSize)
+                XCTAssertEqual(timestamp.font.pointSize, topEndSize)
                 let textHeight = timestamp.sizeThatFits(CGSize(width: 1_000, height: 1_000)).height
                 XCTAssertLessThanOrEqual(view.bounds.height, ceil(textHeight))
             }
@@ -580,6 +742,7 @@ final class StatusPostPresentationTests: XCTestCase {
                 absoluteTimestamp: patched.absoluteTimestamp,
                 showPlatformLogo: true,
                 timelineDisplayMode: patched.timelineDisplayMode,
+                galleryContentDisplay: patched.galleryContentDisplay,
                 aiConfig: TimelineAppearance.AiConfig(translation: true, tldr: false, agent: true, showOriginalWithTranslation: false),
                 lineLimit: patched.lineLimit,
                 showTranslateButton: true
@@ -612,47 +775,69 @@ final class StatusPostPresentationTests: XCTestCase {
         }
     }
 
-    func testFeedTranslationIconMatchesFootnoteTimestampFontSize() throws {
+    func testFeedTranslationBarPlacesAboveTitleAndFollowsCaption1Size() throws {
         let row = try XCTUnwrap(makeTimelineTestRow(1, mediaCount: 0, textRepeatCount: 0) as? UiTimelineV2.TimelinePostItem)
         let view = FeedUIView(frame: CGRect(x: 0, y: 0, width: 360, height: 160))
         for category in [UIContentSizeCategory.medium, .extraExtraExtraLarge] {
             view.traitOverrides.preferredContentSizeCategory = category
             view.updateTraitsIfNeeded()
-            for state in [TranslationDisplayState.translating, .failed] {
+            for (displayState, barStatus) in [
+                (TranslationDisplayState.translating, TranslationBarState.Status.translating),
+                (.failed, .failed),
+            ] {
                 let feed = UiTimelineV2.Feed(
                     title: "Feed title",
                     description: "Feed description",
                     descriptionHtml: nil,
                     url: "https://example.invalid/feed",
                     sourceLanguages: [],
-                    translationDisplayState: state,
+                    translationDisplayState: displayState,
                     createdAt: row.post.createdAt,
                     source: UiTimelineV2.FeedSource(name: "Blog", icon: nil, proxy: ProxyRef.Unbound.shared),
                     media: nil,
                     clickEvent: ClickEventNoop.shared,
                     accountType: row.post.accountType,
                     itemKey: "feed-1",
-                    pluginId: nil
+                    pluginId: nil,
+                    preferredShowGalleryContent: false,
+                    translationBar: TranslationBarState(
+                        status: barStatus,
+                        sourceLanguageCode: nil,
+                        sourceLanguageDisplayName: nil,
+                        clickEvent: ClickEventNoop.shared
+                    ),
+                    translatedTitle: nil,
+                    translatedDescription: nil
                 )
                 view.configure(data: feed)
                 view.layoutIfNeeded()
-                let badge = try XCTUnwrap(view.subviews.compactMap { $0 as? TranslateStatusStateView }.first)
+                let bar = try XCTUnwrap(view.subviews.compactMap { $0 as? TranslationBarUIView }.first { !$0.isHidden })
                 let date = try XCTUnwrap(view.subviews.compactMap { $0 as? DateTimeUILabel }.first)
-                badge.layoutIfNeeded()
-                let expected = UIFont.preferredFont(
+                let title = try XCTUnwrap(view.subviews.compactMap { $0 as? UILabel }.first { $0.text == "Feed title" })
+                let barLabel = try XCTUnwrap(bar.subviews.compactMap { $0 as? UILabel }.first)
+                let expectedCaption = UIFont.preferredFont(
+                    forTextStyle: .caption1,
+                    compatibleWith: UITraitCollection(preferredContentSizeCategory: category)
+                ).pointSize
+                let expectedFootnote = UIFont.preferredFont(
                     forTextStyle: .footnote,
                     compatibleWith: UITraitCollection(preferredContentSizeCategory: category)
                 ).pointSize
-                XCTAssertEqual(date.font.pointSize, expected, accuracy: 0.01)
-                XCTAssertEqual(badge.bounds.height, expected, accuracy: 0.01)
-                XCTAssertEqual(badge.tintColor, .secondaryLabel)
-                if state == .translating {
-                    let spinner = try XCTUnwrap(badge.subviews.compactMap { $0 as? UIActivityIndicatorView }.first)
-                    XCTAssertEqual(spinner.frame.height, expected, accuracy: 0.01)
+                XCTAssertEqual(date.font.pointSize, expectedFootnote, accuracy: 0.01)
+                XCTAssertEqual(barLabel.font.pointSize, expectedCaption, accuracy: 0.01)
+                XCTAssertLessThanOrEqual(date.frame.maxY, bar.frame.minY + 0.5)
+                XCTAssertLessThanOrEqual(bar.frame.maxY, title.frame.minY + 0.5)
+                if barStatus == .translating {
+                    let spinner = try XCTUnwrap(bar.subviews.compactMap { $0 as? UIActivityIndicatorView }.first { !$0.isHidden })
+                    XCTAssertTrue(spinner.isAnimating)
+                    XCTAssertEqual(barLabel.textColor, .flarePostSecondaryLabel)
                 } else {
-                    let icons = badge.subviews.compactMap { $0 as? UIImageView }.filter { !$0.isHidden }
-                    XCTAssertEqual(icons.count, 2)
-                    XCTAssertTrue(icons.allSatisfy { abs($0.frame.height - expected) < 0.01 })
+                    let icon = try XCTUnwrap(bar.subviews.compactMap { $0 as? UIImageView }.first { !$0.isHidden })
+                    XCTAssertNotNil(icon.image)
+                    XCTAssertEqual(
+                        barLabel.textColor.resolvedColor(with: bar.traitCollection),
+                        UIColor.systemRed.withAlphaComponent(0.90).resolvedColor(with: bar.traitCollection)
+                    )
                 }
             }
         }
@@ -710,7 +895,7 @@ final class StatusPostPresentationTests: XCTestCase {
         XCTAssertEqual(quoted.frame.minX, 12)
         XCTAssertEqual(quoted.frame.minY, 12)
         XCTAssertEqual(quoteBody.frame.minY - quoteHeader.frame.maxY, 4)
-        XCTAssertEqual(actionFrame.minY - quoteContainer.frame.maxY, 2)
+        XCTAssertEqual(actionFrame.minY - quoteContainer.frame.maxY, StatusPostLayoutMetrics.actionsSpacing)
         XCTAssertEqual(actionFrame.minX, body.frame.minX - 4)
         XCTAssertEqual(actionFrame.width, body.frame.width + 8)
 
@@ -784,6 +969,358 @@ final class StatusPostPresentationTests: XCTestCase {
         }
     }
 
+    func testPollOptionHitTestsSelfAndSubmittingVoteWorksWithoutCrashing() throws {
+        let poll = UiPoll(
+            id: "",
+            options: [
+                UiPoll.Option(title: "Option A", votesCount: 0, percentage: 0),
+                UiPoll.Option(title: "Option B", votesCount: 0, percentage: 0)
+            ],
+            multiple: false,
+            ownVotes: [],
+            voteEvent: nil,
+            expiresAt: nil,
+            enabled: true,
+            votersCount: nil
+        )
+        let post = replyPost("poll-post", text: "Pick one", replyToHandle: nil, poll: poll)
+
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        let controller = UIViewController()
+        window.rootViewController = controller
+        window.isHidden = false
+        defer { window.isHidden = true }
+
+        let view = StatusUIKitView()
+        controller.view.addSubview(view)
+        view.configure(data: post, appearance: StatusUIKitAppearance(timeline: TimelineAppearance.companion.Default), showTranslate: false)
+        let width: CGFloat = 360
+        view.prepareForFitting(width: width)
+        view.frame = CGRect(x: 0, y: 0, width: width, height: try XCTUnwrap(view.timelineHeight(for: width)))
+        view.layoutIfNeeded()
+
+        let pollView = try XCTUnwrap(descendants(view).compactMap { $0 as? StatusPollUIView }.first)
+        let voteButton = try XCTUnwrap(descendants(pollView).compactMap { $0 as? UIButton }.first)
+        let optionControls = descendants(pollView).compactMap { $0 as? UIControl }.filter { $0 !== voteButton }
+        XCTAssertEqual(optionControls.count, 2)
+        XCTAssertFalse(voteButton.isEnabled, "Vote button should be disabled until an option is selected")
+
+        let firstOption = optionControls[0]
+        let centerInPollView = firstOption.convert(CGPoint(x: firstOption.bounds.midX, y: firstOption.bounds.midY), to: pollView)
+        let hitView = pollView.hitTest(centerInPollView, with: nil)
+        XCTAssertTrue(hitView === firstOption, "Tapping a poll option must hit the UIControl itself, got \(String(describing: hitView))")
+
+        let originalOnVote = pollView.onVote
+        var recordedIndices: [[Int]] = []
+        pollView.onVote = { indices in
+            recordedIndices.append(indices)
+            originalOnVote?(indices)
+        }
+
+        // Submitting before selecting an option must be ignored.
+        voteButton.sendActions(for: .touchUpInside)
+        XCTAssertTrue(recordedIndices.isEmpty)
+
+        firstOption.sendActions(for: .touchUpInside)
+        XCTAssertTrue(voteButton.isEnabled, "Vote button should enable once an option is selected")
+
+        // Invoking vote must bridge [KotlinInt] to UiPoll.onVote without ClassCastException.
+        voteButton.sendActions(for: .touchUpInside)
+        XCTAssertEqual(recordedIndices, [[0]])
+    }
+
+    func testPollSwitchesToResultsAfterExpirationWithoutReplacingPostInstance() async throws {
+        let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
+        let expiresAt = KotlinInstant.companion.fromEpochMilliseconds(epochMilliseconds: nowMs + 500)
+        let poll = UiPoll(
+            id: "",
+            options: [
+                UiPoll.Option(title: "Option A", votesCount: 3, percentage: 0.75),
+                UiPoll.Option(title: "Option B", votesCount: 1, percentage: 0.25)
+            ],
+            multiple: false,
+            ownVotes: [],
+            voteEvent: nil,
+            expiresAt: expiresAt,
+            enabled: true,
+            votersCount: nil
+        )
+        let post = replyPost("expiring-poll", text: "Expiring soon", replyToHandle: nil, poll: poll)
+        let wrapperPost = replyPost("wrapper-post", text: "Quoting a poll", replyToHandle: nil)
+        let timelineItem = UiTimelineV2.TimelinePostItem(
+            post: wrapperPost,
+            presentation: UiTimelineV2.PostPresentation(
+                message: nil,
+                inlineParents: [],
+                quotes: [post],
+                repost: nil,
+                notificationKey: nil
+            ),
+            itemKey: "wrapper-post"
+        )
+        let appearance = StatusUIKitAppearance(timeline: TimelineAppearance.companion.Default)
+
+        let view = StatusUIKitView()
+        view.configure(data: post, appearance: appearance, showTranslate: false)
+        view.prepareForFitting(width: 360)
+        view.frame = CGRect(x: 0, y: 0, width: 360, height: try XCTUnwrap(view.timelineHeight(for: 360)))
+        view.layoutIfNeeded()
+
+        let timelineView = TimelineUIView()
+        timelineView.configure(data: timelineItem, appearance: appearance, detailStatusKey: nil, showTranslate: false, onOpenURL: nil)
+        timelineView.prepareForFitting(width: 360)
+        timelineView.frame = CGRect(x: 0, y: 0, width: 360, height: try XCTUnwrap(timelineView.timelineHeight(for: 360)))
+        timelineView.layoutIfNeeded()
+
+        let pollView = try XCTUnwrap(descendants(view).compactMap { $0 as? StatusPollUIView }.first)
+        let quotedPollView = try XCTUnwrap(descendants(timelineView).compactMap { $0 as? StatusPollUIView }.first)
+        XCTAssertEqual(descendants(pollView).compactMap { $0 as? UIProgressView }.count, 0)
+        XCTAssertEqual(descendants(quotedPollView).compactMap { $0 as? UIProgressView }.count, 0)
+
+        let initialLiveHash = timelineItem.liveRenderHash
+        let deadline = Date().addingTimeInterval(2.0)
+        while !poll.expired && Date() < deadline {
+            try await Task.sleep(nanoseconds: 50_000_000)
+        }
+        XCTAssertTrue(poll.expired, "Poll should have expired before deadline")
+        XCTAssertNotEqual(timelineItem.liveRenderHash, initialLiveHash)
+
+        view.configure(data: post, appearance: appearance, showTranslate: false)
+        view.layoutIfNeeded()
+        XCTAssertEqual(descendants(pollView).compactMap { $0 as? UIProgressView }.count, 2)
+        XCTAssertEqual(descendants(pollView).compactMap { $0 as? UIButton }.count, 0)
+
+        timelineView.configure(data: timelineItem, appearance: appearance, detailStatusKey: nil, showTranslate: false, onOpenURL: nil)
+        timelineView.layoutIfNeeded()
+        XCTAssertEqual(descendants(quotedPollView).compactMap { $0 as? UIProgressView }.count, 2)
+        XCTAssertEqual(descendants(quotedPollView).compactMap { $0 as? UIButton }.count, 0)
+    }
+
+    func testPollExpiresAtEnglishLocalizationUsesFutureTense() {
+        let resource = LocalizedStringResource(
+            "poll_expires_at",
+            locale: Locale(identifier: "en"),
+            bundle: .atURL(Bundle(for: StatusUIKitView.self).bundleURL)
+        )
+        XCTAssertEqual(String(localized: resource), "Expires at")
+    }
+
+    func testTimelineCellBalancesActionSpacingAndExpandsBottomPaddingWhenHidden() throws {
+        let row = try XCTUnwrap(makeTimelineTestRow(1, mediaCount: 0, textRepeatCount: 1) as? UiTimelineV2.TimelinePostItem)
+        let helper = TimelinePresentationAppearancePatchHelper.shared
+        let shownTimeline = helper.resolve(
+            base: TimelineAppearance.companion.Default,
+            patch: helper.setTimelineDisplayMode(patch: helper.empty, value: .card)
+        )
+        let hiddenTimeline = shownTimeline.doCopy(
+            avatarShape: shownTimeline.avatarShape,
+            showMedia: shownTimeline.showMedia,
+            showSensitiveContent: shownTimeline.showSensitiveContent,
+            expandContentWarning: shownTimeline.expandContentWarning,
+            expandMediaSize: shownTimeline.expandMediaSize,
+            limitSingleMediaHeight: shownTimeline.limitSingleMediaHeight,
+            mediaLayout: shownTimeline.mediaLayout,
+            limitMediaGridToNine: shownTimeline.limitMediaGridToNine,
+            videoAutoplay: shownTimeline.videoAutoplay,
+            showLinkPreview: shownTimeline.showLinkPreview,
+            compatLinkPreview: shownTimeline.compatLinkPreview,
+            showEmojiReactions: shownTimeline.showEmojiReactions,
+            showNumbers: shownTimeline.showNumbers,
+            postActionStyle: .hidden,
+            postActionLayout: shownTimeline.postActionLayout,
+            postActionFixedWidth: shownTimeline.postActionFixedWidth,
+            fullWidthPost: true,
+            absoluteTimestamp: shownTimeline.absoluteTimestamp,
+            showPlatformLogo: shownTimeline.showPlatformLogo,
+            timelineDisplayMode: .card,
+            galleryContentDisplay: shownTimeline.galleryContentDisplay,
+            aiConfig: shownTimeline.aiConfig,
+            lineLimit: shownTimeline.lineLimit,
+            showTranslateButton: false
+        )
+
+        func configureCell(appearance: TimelineAppearance, detailStatusKey: MicroBlogKey? = nil) throws -> (MutablePaddingContainerView, TimelineUIView) {
+            let cell = TimelineUIKitCollectionViewCell(frame: CGRect(x: 0, y: 0, width: 390, height: 500))
+            cell.configureTimeline(
+                data: row, index: 0, totalCount: 1,
+                appearance: TimelineUIKitAppearance(timeline: appearance),
+                detailStatusKey: detailStatusKey, aiTldrEnabled: false, isMultipleColumn: false, openURL: nil
+            )
+            cell.layoutIfNeeded()
+            let timeline = try XCTUnwrap(descendants(cell).compactMap { $0 as? TimelineUIView }.first)
+            let padding = try XCTUnwrap(timeline.superview as? MutablePaddingContainerView)
+            return (padding, timeline)
+        }
+
+        let (shownPadding, shownTimelineView) = try configureCell(appearance: shownTimeline)
+        XCTAssertEqual(shownPadding.insets.top, 12)
+        XCTAssertEqual(shownPadding.insets.bottom, StatusPostLayoutMetrics.actionsSpacing)
+        let statusView = try XCTUnwrap(descendants(shownTimelineView).compactMap { $0 as? StatusUIKitView }.first)
+        let body = try XCTUnwrap(statusView.subviews.compactMap { $0 as? RichTextUIView }.first)
+        let actions = try XCTUnwrap(descendants(statusView).compactMap { $0 as? StatusActionsUIView }.first)
+        XCTAssertEqual(actions.convert(actions.bounds, to: statusView).minY - body.frame.maxY, shownPadding.insets.bottom)
+
+        let (hiddenPadding, _) = try configureCell(appearance: hiddenTimeline)
+        XCTAssertEqual(hiddenPadding.insets.top, 12)
+        XCTAssertEqual(hiddenPadding.insets.bottom, 12)
+
+        let (detailPadding, _) = try configureCell(appearance: hiddenTimeline, detailStatusKey: row.post.statusKey)
+        XCTAssertEqual(detailPadding.insets.bottom, StatusPostLayoutMetrics.actionsSpacing)
+    }
+
+    func testCompactHeaderUsesFourPointsAboveContentWarningAndPollOnly() throws {
+        let row = try XCTUnwrap(makeTimelineTestRow(1, mediaCount: 0, textRepeatCount: 0) as? UiTimelineV2.TimelinePostItem)
+        let profile = try XCTUnwrap(row.post.user)
+        let poll = UiPoll(
+            id: "poll-spacing",
+            options: [
+                UiPoll.Option(title: "Option A", votesCount: 3, percentage: 0.6),
+                UiPoll.Option(title: "Option B", votesCount: 2, percentage: 0.4),
+            ],
+            multiple: false,
+            ownVotes: [KotlinInt(value: 0)],
+            voteEvent: nil,
+            expiresAt: nil,
+            enabled: true,
+            votersCount: nil
+        )
+        let helper = TimelinePresentationAppearancePatchHelper.shared
+        let compactTimeline = helper.resolve(
+            base: TimelineAppearance.companion.Default,
+            patch: helper.setFullWidthPost(patch: helper.empty, value: false)
+        )
+        let fullWidthTimeline = helper.resolve(
+            base: TimelineAppearance.companion.Default,
+            patch: helper.setFullWidthPost(patch: helper.empty, value: true)
+        )
+
+        let cwPost = replyPost("cw-spacing", text: "Hidden body", user: profile, replyToHandle: nil, contentWarning: "Spoiler")
+        let pollOnlyPost = replyPost("poll-spacing", text: "", user: profile, replyToHandle: nil, poll: poll)
+
+        let uiView = StatusUIKitView()
+        uiView.configure(data: cwPost, appearance: StatusUIKitAppearance(timeline: compactTimeline), showTranslate: false)
+        uiView.prepareForFitting(width: 370)
+        uiView.frame = CGRect(x: 0, y: 0, width: 370, height: try XCTUnwrap(uiView.timelineHeight(for: 370)))
+        uiView.layoutIfNeeded()
+        let cwHeader = try XCTUnwrap(uiView.subviews.first { $0 is UserOnelineUIView })
+        let cwText = try XCTUnwrap(uiView.subviews.compactMap { $0 as? RichTextUIView }.first)
+        XCTAssertEqual(cwText.frame.minY - cwHeader.frame.maxY, 4)
+
+        for (timeline, expectedGap) in [(compactTimeline, CGFloat(4)), (fullWidthTimeline, CGFloat(8))] {
+            uiView.configure(data: pollOnlyPost, appearance: StatusUIKitAppearance(timeline: timeline), showTranslate: false)
+            uiView.prepareForFitting(width: 370)
+            uiView.frame = CGRect(x: 0, y: 0, width: 370, height: try XCTUnwrap(uiView.timelineHeight(for: 370)))
+            uiView.layoutIfNeeded()
+            let header = try XCTUnwrap(uiView.subviews.first { $0 is UserOnelineUIView || $0 is UserCompatUIView })
+            let pollView = try XCTUnwrap(uiView.subviews.first { $0 is StatusPollUIView })
+            XCTAssertEqual(pollView.frame.minY - header.frame.maxY, expectedGap)
+        }
+
+        // SwiftUI StatusView: non-full-width body, CW, and poll-only all use 4pt below the header.
+        func measureSwiftUI(_ post: UiTimelineV2.Post) throws -> CGFloat {
+            let renderer = ImageRenderer(content:
+                StatusView(data: post, forceHideActions: true)
+                    .environment(\.timelineAppearance, compactTimeline)
+                    .frame(width: 370)
+            )
+            renderer.scale = 3
+            return CGFloat(try XCTUnwrap(renderer.cgImage).height) / renderer.scale
+        }
+        let tallBody = "Line 1\nLine 2\nLine 3\nLine 4"
+        let bodyPost = replyPost("swiftui-body", text: tallBody, user: profile, replyToHandle: nil)
+        let bodyWithReply = replyPost("swiftui-body-reply", text: tallBody, user: profile, replyToHandle: "@context")
+        let bodyNoHeader = replyPost("swiftui-body-no-header", text: tallBody, user: nil, replyToHandle: nil)
+        let pollNoHeader = replyPost("swiftui-poll-no-header", text: "", user: nil, replyToHandle: nil, poll: poll)
+        let prompt = ImageRenderer(content: HStack(spacing: 4) {
+            Image(fontAwesome: .reply)
+            Text("Reply to @context")
+        }.font(.body))
+        prompt.scale = 3
+        let promptHeight = CGFloat(try XCTUnwrap(prompt.cgImage).height) / prompt.scale
+        // With replyTo: header + 4 + prompt + 4 + body. Without replyTo: header + bodyTopSpacing + body.
+        XCTAssertEqual(try measureSwiftUI(bodyWithReply) - measureSwiftUI(bodyPost), promptHeight + 4, accuracy: 1)
+        // Poll-only and body share the exact same 4pt gap below the compact header.
+        let headerPlusBodyGap = try measureSwiftUI(bodyPost) - measureSwiftUI(bodyNoHeader)
+        let headerPlusPollGap = try measureSwiftUI(pollOnlyPost) - measureSwiftUI(pollNoHeader)
+        XCTAssertEqual(headerPlusPollGap, headerPlusBodyGap, accuracy: 1)
+    }
+
+    func testAutoMediaLayoutResolvesPerPostAndReconfiguresOnPreferredLayoutChange() throws {
+        let base = TimelineAppearance.companion.Default
+        XCTAssertEqual(base.mediaLayout, .auto)
+        let helper = TimelinePresentationAppearancePatchHelper.shared
+        let autoAppearance = StatusUIKitAppearance(timeline: base)
+        let gridAppearance = StatusUIKitAppearance(
+            timeline: helper.resolve(base: base, patch: helper.setMediaLayout(patch: helper.empty, value: .grid))
+        )
+        let images: [UiMedia] = (0..<2).map { index in
+            UiMediaImage(
+                url: "https://example.invalid/auto-\(index).png",
+                previewUrl: "https://example.invalid/auto-\(index).png",
+                description: nil,
+                height: 1200,
+                width: 600,
+                sensitive: false,
+                customHeaders: nil,
+                proxy: ProxyRef.Unbound.shared
+            )
+        }
+        let view = StatusUIKitView()
+
+        func configure(_ post: UiTimelineV2.Post, appearance: StatusUIKitAppearance) throws {
+            view.configure(data: post, appearance: appearance, allowsMediaCarousel: true)
+            view.frame = CGRect(x: 0, y: 0, width: 370, height: try XCTUnwrap(view.timelineHeight(for: 370)))
+            view.layoutIfNeeded()
+        }
+
+        let gridPost = replyPost("auto-layout-post", replyToHandle: nil, images: images, preferredMediaLayout: .grid)
+        try configure(gridPost, appearance: autoAppearance)
+        XCTAssertTrue(descendants(view).compactMap { $0 as? UICollectionView }.isEmpty)
+
+        let carouselPost = replyPost("auto-layout-post", replyToHandle: nil, images: images, preferredMediaLayout: .carousel)
+        try configure(carouselPost, appearance: autoAppearance)
+        let carousel = try XCTUnwrap(descendants(view).compactMap { $0 as? UICollectionView }.first)
+        XCTAssertFalse(carousel.isHidden)
+
+        try configure(carouselPost, appearance: gridAppearance)
+        let mediaView = try XCTUnwrap(descendants(view).compactMap { $0 as? StatusMediaContentUIView }.first)
+        XCTAssertFalse(mediaView.isShowingCarousel)
+        XCTAssertTrue(carousel.isHidden)
+    }
+
+    func testAutoMediaLayoutResolvesOuterAndQuotedPostsIndependently() throws {
+        let base = TimelineAppearance.companion.Default
+        let autoAppearance = StatusUIKitAppearance(timeline: base)
+        let images: [UiMedia] = (0..<2).map { index in
+            UiMediaImage(
+                url: "https://example.invalid/quote-auto-\(index).png",
+                previewUrl: "https://example.invalid/quote-auto-\(index).png",
+                description: nil,
+                height: 1200,
+                width: 600,
+                sensitive: false,
+                customHeaders: nil,
+                proxy: ProxyRef.Unbound.shared
+            )
+        }
+        let outer = replyPost("outer-auto", replyToHandle: nil, images: images, preferredMediaLayout: .grid)
+        let quote = replyPost("quote-auto", replyToHandle: nil, images: images, preferredMediaLayout: .carousel)
+        let view = StatusUIKitView()
+        view.configure(data: outer, appearance: autoAppearance, quotes: [quote], allowsMediaCarousel: true)
+        view.frame = CGRect(x: 0, y: 0, width: 370, height: try XCTUnwrap(view.timelineHeight(for: 370)))
+        view.layoutIfNeeded()
+
+        let quoteView = try XCTUnwrap(descendants(view).compactMap { $0 as? StatusUIKitView }.first { $0 !== view })
+        let quoteDescendants = Set(descendants(quoteView).map(ObjectIdentifier.init))
+        let outerMediaView = try XCTUnwrap(
+            descendants(view).compactMap { $0 as? StatusMediaContentUIView }.first { !quoteDescendants.contains(ObjectIdentifier($0)) }
+        )
+        let quoteMediaView = try XCTUnwrap(descendants(quoteView).compactMap { $0 as? StatusMediaContentUIView }.first)
+        XCTAssertFalse(outerMediaView.isShowingCarousel)
+        XCTAssertTrue(quoteMediaView.isShowingCarousel)
+    }
+
     private func descendants(_ view: UIView) -> [UIView] {
         [view] + view.subviews.flatMap(descendants)
     }
@@ -792,18 +1329,31 @@ final class StatusPostPresentationTests: XCTestCase {
                            replyToHandle: String? = "@context", images: [UiMedia] = [], actions: [ActionMenu] = [],
                            translationDisplayState: TranslationDisplayState = .hidden,
                            visibility: UiTimelineV2.PostVisibility? = nil, createdAt: UiDateTime? = nil,
-                           card: UiCard? = nil, communityNote: UiCommunityNote? = nil) -> UiTimelineV2.Post {
+                           card: UiCard? = nil, communityNote: UiCommunityNote? = nil,
+                           contentWarning: String? = nil, poll: UiPoll? = nil,
+                           authorSubtitle: String? = nil,
+                           preferredMediaLayout: PostMediaLayout = .grid) -> UiTimelineV2.Post {
         let style = RenderTextStyle(link: nil, bold: false, italic: false, strikethrough: false,
                                     monospace: false, code: false, underline: false, small: false, time: false, imageLink: nil)
         let rich = UiRichText(renderRuns: text.isEmpty ? [] : [RenderContent.Text(runs: [RenderRun.Text(text: text, style: style)], block: RenderBlockStyle())],
                               isRtl: false, raw: text, innerText: text, imageUrls: [])
-        return UiTimelineV2.Post(platformId: "mastodon", images: images, sensitive: false, contentWarning: nil,
+        let cwRich = contentWarning.map {
+            UiTranslatableText(
+                original: UiRichText(renderRuns: [RenderContent.Text(runs: [RenderRun.Text(text: $0, style: style)], block: RenderBlockStyle())],
+                                     isRtl: false, raw: $0, innerText: $0, imageUrls: []),
+                translation: nil
+            )
+        }
+        return UiTimelineV2.Post(platformId: "mastodon", images: images, sensitive: false, contentWarning: cwRich,
                                 user: user, platformIcon: IconType.Material(icon: .world), sourceLanguages: [], translationDisplayState: translationDisplayState,
-                                content: UiTranslatableText(original: rich, translation: nil), actions: actions, poll: nil,
+                                content: UiTranslatableText(original: rich, translation: nil), actions: actions, poll: poll,
                                 statusKey: MicroBlogKey(id: id, host: "example.invalid"), card: card,
                                 createdAt: createdAt ?? KotlinInstant.companion.fromEpochMilliseconds(epochMilliseconds: 0).toUi(),
                                 emojiReactions: [], sourceChannel: nil, visibility: visibility, replyToHandle: replyToHandle,
                                 references: [], clickEvent: ClickEventNoop.shared, mediaClickPolicy: .openStatusMedia,
-                                accountType: AccountType.Guest.shared, itemKey: id, pluginId: nil, authorSubtitleInternal: nil, communityNote: communityNote)
+                                accountType: AccountType.Guest.shared, itemKey: id, pluginId: nil, authorSubtitleInternal: authorSubtitle, communityNote: communityNote,
+                                preferredMediaLayout: preferredMediaLayout,
+                                preferredShowGalleryContent: false,
+                                pluginWidgets: [], translationBar: nil, detectedSourceLanguage: nil, translationSuppressed: false, canTriggerTranslation: true)
     }
 }

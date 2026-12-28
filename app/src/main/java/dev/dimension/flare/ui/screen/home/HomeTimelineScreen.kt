@@ -173,6 +173,7 @@ internal fun HomeTimelineScreen(
     toLogin: () -> Unit,
     toTabSettings: () -> Unit,
     uriHandler: UriHandler,
+    toCompose: (Route.Compose) -> Unit = {},
 ) {
     val state by producePresenter(key = "home_timeline") {
         timelinePresenter()
@@ -203,11 +204,15 @@ internal fun HomeTimelineScreen(
                             remember {
                                 mutableStateListOf<Route>(Route.DeckTimeline(tab.id))
                             }
+                        val routeHandler =
+                            remember {
+                                DeckRouteHandlerHolder { route -> backStack.add(route) }
+                            }
                         val state =
                             DeepLinkPresenter(
                                 onRoute = {
                                     Route.from(it)?.let { route ->
-                                        backStack.add(route)
+                                        routeHandler.onRoute.invoke(route)
                                     }
                                 },
                                 onLink = {
@@ -216,7 +221,30 @@ internal fun HomeTimelineScreen(
                             ).invoke()
                         object : DeepLinkPresenter.State by state {
                             val backStack = backStack
+                            val routeHandler = routeHandler
                         }
+                    }
+                    val navigateFromDeck: (Route) -> Unit = { route ->
+                        when (route) {
+                            is Route.TabSettings -> {
+                                toTabSettings.invoke()
+                            }
+
+                            is Route.ServiceSelect.Selection -> {
+                                toLogin.invoke()
+                            }
+
+                            is Route.Compose -> {
+                                toCompose.invoke(route)
+                            }
+
+                            else -> {
+                                tabItemState.backStack.add(route)
+                            }
+                        }
+                    }
+                    androidx.compose.runtime.SideEffect {
+                        tabItemState.routeHandler.onRoute = navigateFromDeck
                     }
                     CompositionLocalProvider(
                         LocalUriHandler provides
@@ -240,21 +268,7 @@ internal fun HomeTimelineScreen(
                                 openDrawer = {
                                     toQuickMenu.invoke()
                                 },
-                                navigate = {
-                                    when (it) {
-                                        is Route.TabSettings -> {
-                                            toTabSettings.invoke()
-                                        }
-
-                                        is Route.ServiceSelect.Selection -> {
-                                            toLogin.invoke()
-                                        }
-
-                                        else -> {
-                                            tabItemState.backStack.add(it)
-                                        }
-                                    }
-                                },
+                                navigate = navigateFromDeck,
                                 onBack = {
                                     if (tabItemState.backStack.size > 1) {
                                         tabItemState.backStack.removeAt(tabItemState.backStack.lastIndex)
@@ -867,3 +881,6 @@ private fun timelinePresenter() =
 /** 选项卡 + 平台图标：COUI 菜单只接受 ImageVector，材质图标直接转换，头像类返回 null。 */
 private fun dev.dimension.flare.data.model.tab.UiTimelineTabItem.platformIconOrNull(): dev.dimension.flare.ui.model.UiIcon? =
     (icon as? IconType.Material)?.icon
+private class DeckRouteHandlerHolder(
+    var onRoute: (Route) -> Unit,
+)

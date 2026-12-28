@@ -27,10 +27,12 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.StateFlow
+import kotlin.native.HiddenFromObjC
 import kotlin.time.Clock
 
 private const val LOGIN_ACTION = "login"
 
+@HiddenFromObjC
 public data object VVOLoginProvider : LoginPlatformProvider {
     override val platformId: String = VVO_PLATFORM_ID
     override val metadata: PlatformMetadata

@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlin.concurrent.atomics.AtomicReference
 import kotlin.time.Clock
 
 /** UI coordinates only. Cache paging and native stable-key anchoring own the list. */
@@ -31,13 +32,33 @@ internal class TimelineViewport(
     val hasNewContent = mutableHasNewContent.asStateFlow()
     val isAtLatest = mutableIsAtLatest.asStateFlow()
     private val restored = CompletableDeferred<Unit>()
-    private var current: TimelineReadingPosition? = null
+    private val currentPosition = AtomicReference<TimelineReadingPosition?>(null)
+    private var current: TimelineReadingPosition?
+        get() = currentPosition.load()
+        set(value) {
+            currentPosition.store(value)
+        }
     private var headKey: String? = null
     private var dirtyAt = 0L
     private var savedAt = 0L
     private var active = true
     private var initialized = false
     private var lastSkipLoggedIndex = Int.MIN_VALUE
+
+    val isRestorationPending: Boolean
+        get() = !restored.isCompleted
+
+    suspend fun peekSavedPosition(): TimelineReadingPosition? {
+        if (restored.isCompleted) return null
+        target.value?.let { return it }
+        return try {
+            readSavedPosition()?.position
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: Exception) {
+            null
+        }
+    }
 
     suspend fun restore() {
         if (initialized) return
@@ -75,6 +96,14 @@ internal class TimelineViewport(
             initialized = true
         }
     }
+
+    private suspend fun readSavedPosition(): HomeTimelinePosition? =
+        preferences.data
+            .first()
+            .positions[tabId]
+            ?.takeIf {
+                it.sourceKey == sourceKey && it.position.index >= 0 && it.position.offset.isFinite()
+            }
 
     suspend fun awaitRestoration() = restored.await()
 
@@ -219,6 +248,15 @@ internal class TimelineViewport(
         dirtyAt = nextPositionTime()
         mutableHasNewContent.value = false
         mutableIsAtLatest.value = true
+    }
+
+    fun positionIndex(keys: List<String?>): Int? {
+        val position = target.value ?: current ?: return null
+        position.itemKey
+            ?.let { key -> keys.indexOfFirst { it == key } }
+            ?.takeIf { it in keys.indices }
+            ?.let { return it }
+        return position.index.takeIf { it in keys.indices }
     }
 }
 

@@ -4,13 +4,39 @@ import KotlinSharedUI
 public struct AvatarView: View {
     @Environment(\.timelineAppearance.avatarShape) private var avatarShape
     private let data: UiMedia?
+    private let avatarShapeOverride: AvatarShape?
+    private var initial: Character?
 
     public init(data: UiMedia?) {
+        self.init(data: data, avatarShape: nil)
+    }
+
+    init(data: UiMedia?, avatarShape: AvatarShape?) {
         self.data = data
+        self.avatarShapeOverride = avatarShape
+    }
+
+    init(profile: UiProfile, showsInitial: Bool) {
+        self.init(data: profile.avatar)
+        if showsInitial && data == nil {
+            initial = profile.name.innerText.first { !$0.isWhitespace } ?? profile.handle.normalizedRaw.first ?? "?"
+        }
     }
 
     public var body: some View {
-        NetworkImage(data: data)
-            .clipShape(avatarShape == .circle ? AnyShape(.circle) : AnyShape(.rect(cornerRadius: 8)))
+        Group {
+            if let initial {
+                Text(initial.uppercased())
+                    .font(.body.weight(.semibold))
+                    .minimumScaleFactor(0.5)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(.secondary.opacity(0.12))
+                    .accessibilityHidden(true)
+            } else {
+                NetworkImage(data: data)
+            }
+        }
+        .clipShape((avatarShapeOverride ?? avatarShape) == .circle ? AnyShape(.circle) : AnyShape(.rect(cornerRadius: 8)))
     }
 }

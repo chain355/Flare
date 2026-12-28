@@ -19,8 +19,15 @@ struct RssScreen: View {
         NavigationSplitView {
             List(selection: $selectedSourceId) {
                 ForEach(presenter.state.sources, id: \.id) { item in
+                    let isPinned = pinnedState(for: item)
                     RssSourceSidebarRow(
                         item: item,
+                        isPinned: isPinned,
+                        onTogglePin: {
+                            if let isPinned {
+                                togglePin(item, isPinned: isPinned)
+                            }
+                        },
                         onEdit: {
                             selectedEditItem = EditRssSelection(item)
                         },
@@ -30,6 +37,18 @@ struct RssScreen: View {
                     )
                     .tag(Int(item.id))
                     .contextMenu {
+                        if let isPinned {
+                            Button {
+                                togglePin(item, isPinned: isPinned)
+                            } label: {
+                                Label {
+                                    Text(isPinned ? "tab_settings_remove" : "rss_sources_pinned_in_tabs")
+                                } icon: {
+                                    Image(systemName: isPinned ? "pin.slash" : "pin")
+                                }
+                            }
+                        }
+
                         Button {
                             selectedEditItem = EditRssSelection(item)
                         } label: {
@@ -174,6 +193,21 @@ struct RssScreen: View {
         showAddSheet = false
         selectedEditItem = nil
         importOPMLSelection = OPMLImportSelection(url: url)
+    }
+
+    private func pinnedState(for item: UiRssSource) -> Bool? {
+        guard case .success(let pins) = onEnum(of: presenter.state.pins) else {
+            return nil
+        }
+        return pins.data.contains(item: item)
+    }
+
+    private func togglePin(_ item: UiRssSource, isPinned: Bool) {
+        if isPinned {
+            presenter.state.unpinTab(item: item)
+        } else {
+            presenter.state.pinTab(item: item)
+        }
     }
 }
 
@@ -587,6 +621,9 @@ private struct RssArticleContentView: View {
         ProxyWebContent { route in
             MacRssHtmlWebView(
                 htmlString: translation.displayHtml,
+                translationBar: translation.translationBar,
+                onToggleTranslation: { translation.toggleTranslation() },
+                onRetryTranslation: { translation.retry() },
                 baseURL: URL(string: url),
                 onOpenURL: { url in openURL(url) },
                 route: route
@@ -595,16 +632,6 @@ private struct RssArticleContentView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .ignoresSafeArea(.container, edges: .top)
         .background(Color(nsColor: .textBackgroundColor))
-        .overlay(alignment: .top) {
-            if translation.isTranslating {
-                ProgressView()
-                    .progressViewStyle(.linear)
-            } else if translation.error != nil {
-                Button("Retry translation") { translation.retry() }
-                    .padding(8)
-                    .accessibilityIdentifier("rss-translation-retry")
-            }
-        }
         .navigationTitle(translation.translatedTitle ?? document.title)
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
@@ -620,17 +647,6 @@ private struct RssArticleContentView: View {
                     .help("fx_share")
                     .accessibilityLabel(Text("fx_share"))
                 }
-            }
-
-            ToolbarItem(placement: .primaryAction) {
-                Button {
-                    translation.toggleTranslation()
-                } label: {
-                    Image(fontAwesome: .language)
-                }
-                .accessibilityLabel(Text(translation.showTranslation ? "Show original" : "Translate"))
-                .help(Text(translation.showTranslation ? "Show original" : "Translate"))
-                .accessibilityIdentifier("rss-translation-toggle")
             }
 
             ToolbarItem(placement: .primaryAction) {
@@ -676,14 +692,23 @@ private struct RssArticleLoadingView: View {
 private struct MacRssHtmlWebView: NSViewRepresentable {
     @Environment(\.colorScheme) private var colorScheme
     let htmlString: String?
+    let translationBar: TranslationBarState?
+    let onToggleTranslation: (() -> Void)?
+    let onRetryTranslation: (() -> Void)?
     let baseURL: URL?
     let onOpenURL: ((URL) -> Void)?
     let route: WebViewProxyRoute
 
     final class Coordinator: NSObject, WKNavigationDelegate {
         var parent: MacRssHtmlWebView
-        var renderedHTML: String?
+        var renderedSourceHTML: String?
+        var renderedTranslationBarHTML: String?
         var renderedBaseURL: URL?
+        var renderedColorScheme: ColorScheme?
+        lazy var imageSchemeHandler = RssWebImageSchemeHandler(
+            baseURL: parent.baseURL,
+            isRouteValid: { [weak self] in self?.parent.route.isValid ?? false }
+        )
 
         init(_ parent: MacRssHtmlWebView) {
             self.parent = parent
@@ -718,18 +743,34 @@ private struct MacRssHtmlWebView: NSViewRepresentable {
                 return
             }
 
-            if targetURL.scheme == "flare-media-image",
-               let components = URLComponents(url: targetURL, resolvingAgainstBaseURL: false),
-               let imageUrl = components.queryItems?.first(where: { $0.name == "url" })?.value,
-               let url = URL(string: imageUrl) {
-                parent.onOpenURL?(url)
+            if targetURL.scheme == MacRssTranslationBarHTML.scheme {
+                switch targetURL.host() {
+                case MacRssTranslationBarHTML.toggleHost:
+                    parent.onToggleTranslation?()
+                case MacRssTranslationBarHTML.retryHost:
+                    parent.onRetryTranslation?()
+                default:
+                    break
+                }
                 decisionHandler(.cancel)
                 return
             }
 
-            if let baseURL = parent.baseURL,
-               targetURL.host() == baseURL.host(),
-               targetURL.scheme == baseURL.scheme {
+            if targetURL.scheme == "flare-media-image",
+               let components = URLComponents(url: targetURL, resolvingAgainstBaseURL: false),
+               let rawImageUrl = components.queryItems?.first(where: { $0.name == "url" })?.value {
+                if let deeplink = imageSchemeHandler.mediaImageDeeplinkURL(fromClickURL: rawImageUrl) {
+                    parent.onOpenURL?(deeplink)
+                }
+                decisionHandler(.cancel)
+                return
+            }
+
+            if RssWebImageSupport.shouldAllowMainFrameNavigation(
+                targetURL: targetURL,
+                navigationType: navigationAction.navigationType,
+                baseURL: parent.baseURL
+            ) {
                 decisionHandler(.allow)
                 return
             }
@@ -746,10 +787,14 @@ private struct MacRssHtmlWebView: NSViewRepresentable {
     func makeNSView(context: Context) -> WKWebView {
         let config = WKWebViewConfiguration()
         config.websiteDataStore = route.dataStore
+        config.setURLSchemeHandler(context.coordinator.imageSchemeHandler, forURLScheme: RssWebImageSupport.mediaScheme)
 
         let webView = WKWebView(frame: .zero, configuration: config)
         webView.navigationDelegate = context.coordinator
         route.bind(webView)
+        route.onStop { [weak handler = context.coordinator.imageSchemeHandler] in
+            handler?.close()
+        }
 
         loadHTMLIfNeeded(in: webView, context: context)
         return webView
@@ -761,6 +806,7 @@ private struct MacRssHtmlWebView: NSViewRepresentable {
     }
 
     static func dismantleNSView(_ nsView: WKWebView, coordinator: Coordinator) {
+        coordinator.imageSchemeHandler.close()
         nsView.stopLoading()
         nsView.navigationDelegate = nil
         nsView.loadHTMLString("", baseURL: nil)
@@ -771,22 +817,30 @@ private struct MacRssHtmlWebView: NSViewRepresentable {
             return
         }
 
-        let renderedHTML = htmlData(html: html, scheme: colorScheme)
-        guard context.coordinator.renderedHTML != renderedHTML ||
-                context.coordinator.renderedBaseURL != baseURL else {
+        let translationBarHTML = MacRssTranslationBarHTML.render(state: translationBar)
+        context.coordinator.imageSchemeHandler.baseURL = baseURL
+        guard context.coordinator.renderedSourceHTML != html ||
+                context.coordinator.renderedTranslationBarHTML != translationBarHTML ||
+                context.coordinator.renderedBaseURL != baseURL ||
+                context.coordinator.renderedColorScheme != colorScheme else {
             return
         }
 
-        context.coordinator.renderedHTML = renderedHTML
+        context.coordinator.renderedSourceHTML = html
+        context.coordinator.renderedTranslationBarHTML = translationBarHTML
         context.coordinator.renderedBaseURL = baseURL
+        context.coordinator.renderedColorScheme = colorScheme
+        let renderedHTML = htmlData(html: html, translationBarHTML: translationBarHTML, scheme: colorScheme)
         webView.loadHTMLString(renderedHTML, baseURL: baseURL)
     }
 
-    private func htmlData(html: String, scheme: ColorScheme) -> String {
-        let foreground = scheme == .dark ? "#f0f0f0" : "#24292f"
-        let secondary = scheme == .dark ? "#8b949e" : "#57606a"
-        let link = scheme == .dark ? "#58a6ff" : "#0969da"
-        let background = scheme == .dark ? "#1e1e1e" : "#ffffff"
+    private func htmlData(html: String, translationBarHTML: String, scheme: ColorScheme) -> String {
+        let rewrittenHtml = RssWebImageSupport.rewriteHTMLImages(html, baseURL: baseURL)
+        let isDark = scheme == .dark
+        let foreground = isDark ? "#f0f0f0" : "#24292f"
+        let secondary = isDark ? "#8b949e" : "#57606a"
+        let link = isDark ? "#58a6ff" : "#0969da"
+        let background = isDark ? "#1e1e1e" : "#ffffff"
 
         return """
         <!doctype html>
@@ -833,6 +887,7 @@ private struct MacRssHtmlWebView: NSViewRepresentable {
             .markdown-body img[data-flare-clickable="true"] {
               cursor: pointer;
             }
+            \(MacRssTranslationBarHTML.styles(isDark: isDark))
             @media (max-width: 736px) {
               .markdown-body {
                 padding: calc(env(safe-area-inset-top, 0px) + 20px) 20px calc(env(safe-area-inset-bottom, 0px) + 40px);
@@ -840,25 +895,7 @@ private struct MacRssHtmlWebView: NSViewRepresentable {
             }
           </style>
           <script>
-            function bindFlareImageClicks() {
-              const images = document.querySelectorAll('.markdown-body img');
-              images.forEach((img) => {
-                img.loading = 'lazy';
-                if (img.dataset.flareClickable === 'true') {
-                  return;
-                }
-                img.dataset.flareClickable = 'true';
-                img.addEventListener('click', function(event) {
-                  event.preventDefault();
-                  event.stopPropagation();
-                  const src = img.currentSrc || img.src;
-                  if (!src) {
-                    return;
-                  }
-                  window.location.href = 'flare-media-image://open?url=' + encodeURIComponent(src);
-                });
-              });
-            }
+            \(RssWebImageSupport.imageEnhancementScript(onLayoutChange: nil))
 
             document.addEventListener('DOMContentLoaded', function() {
               bindFlareImageClicks();
@@ -867,7 +904,8 @@ private struct MacRssHtmlWebView: NSViewRepresentable {
         </head>
         <body>
         <article class="markdown-body">
-          \(html)
+          \(translationBarHTML)
+          \(rewrittenHtml)
         </article>
         <script>
           bindFlareImageClicks();
@@ -903,6 +941,8 @@ private extension String {
 
 private struct RssSourceSidebarRow: View {
     let item: UiRssSource
+    let isPinned: Bool?
+    let onTogglePin: () -> Void
     let onEdit: () -> Void
     let onDelete: () -> Void
 
@@ -911,6 +951,17 @@ private struct RssSourceSidebarRow: View {
             UiRssView(data: item)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .contentShape(Rectangle())
+
+            if let isPinned {
+                Button(action: onTogglePin) {
+                    Image(systemName: isPinned ? "pin.fill" : "pin")
+                        .foregroundStyle(isPinned ? Color.accentColor : Color.secondary)
+                }
+                .buttonStyle(.borderless)
+                .help(String(localized: isPinned ? "tab_settings_remove" : "rss_sources_pinned_in_tabs", bundle: .main))
+                .accessibilityLabel(Text("rss_sources_pinned_in_tabs"))
+                .accessibilityValue(Text(isPinned ? "selected" : "not_selected"))
+            }
 
             Button(action: onEdit) {
                 Image(fontAwesome: .pen)

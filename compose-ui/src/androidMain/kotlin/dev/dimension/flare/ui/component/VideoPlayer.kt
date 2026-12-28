@@ -7,8 +7,15 @@ import android.app.Application
 import android.content.ComponentCallbacks2
 import android.content.Context
 import android.content.res.Configuration
+import android.graphics.Canvas
+import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.view.SurfaceControl
+import android.view.SurfaceView
+import android.window.SurfaceSyncGroup
 import androidx.annotation.OptIn
+import androidx.annotation.RequiresApi
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
@@ -28,6 +35,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -35,6 +43,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -51,6 +60,7 @@ import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
+import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.audio.DefaultAudioSink
@@ -59,14 +69,13 @@ import androidx.media3.ui.compose.state.rememberPresentationState
 import compose.icons.FontAwesomeIcons
 import compose.icons.fontawesomeicons.Solid
 import compose.icons.fontawesomeicons.solid.CirclePlay
-import dev.dimension.flare.compose.ui.Res
-import dev.dimension.flare.compose.ui.media_play_video
 import dev.dimension.flare.ui.model.UiMedia
+import dev.dimension.flare.ui.strings.ComposeUiString
+import dev.dimension.flare.ui.strings.composeString
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.koinInject
 import org.koin.core.annotation.Provided
 import org.koin.core.annotation.Single
@@ -175,7 +184,7 @@ public fun VideoPlayer(
                 MediaVideoBadge(modifier = Modifier.align(Alignment.BottomStart)) {
                     FAIcon(
                         FontAwesomeIcons.Solid.CirclePlay,
-                        contentDescription = stringResource(Res.string.media_play_video),
+                        contentDescription = composeString(ComposeUiString.media_play_video),
                         modifier =
                             Modifier
                                 .size(16.dp),
@@ -195,70 +204,91 @@ public fun VideoPlayer(
         remember(media, route) {
             VideoRequest(media = media, routeKey = route?.getOrNull()?.key.orEmpty())
         }
-    val binding = rememberSurfaceBinding(request, playback, muted, playbackSpeed)
-    val player = binding.first
+    val resolvedBinding = rememberSurfaceBinding(request, playback, muted, playbackSpeed)
+    val player = resolvedBinding.player
+    val binding = resolvedBinding.binding
     var videoTextureView by remember { mutableStateOf<TextureView?>(null) }
     // 父级每次重组都会传入新的 lambda；用 rememberUpdatedState 固定副作用 key，
     // 否则实时模糊采样会随父级重组反复重启 LaunchedEffect。
     val currentOnVideoFrame by rememberUpdatedState(onVideoFrame)
 
-    LifecycleResumeEffect(binding.second) {
+    LifecycleResumeEffect(binding) {
         resumed = true
         onPauseOrDispose {
             resumed = false
-            binding.second.surfaceReady(visible = false)
+            binding.surfaceReady(visible = false)
         }
     }
-    LifecycleStartEffect(binding.second) {
+    LifecycleStartEffect(binding) {
         started = true
         onStopOrDispose {
             started = false
-            binding.second.setActive(false)
+            binding.setActive(false)
         }
     }
     Box(
-        modifier = modifier.timelineVideoAutoplay(playback, binding.second, autoPlay && started, request.uri),
+        modifier = modifier.timelineVideoAutoplay(playback, binding, autoPlay && started, request.uri),
     ) {
         if (player == null) {
             idlePlaceholder()
         } else {
+            val fallbackSizeDp = remember(media, aspectRatio) { fallbackVideoSizeDp(media, aspectRatio) }
+            val fallbackAspectRatio = fallbackSizeDp?.aspectRatioOrNull()
             // Mount the surface while covered: STATE_READY only means the media
             // is prepared, not that this new surface has received its first frame.
-            key(binding.second, player) {
-                val presentation = rememberPresentationState(player)
-                LaunchedEffect(presentation.coverSurface, resumed) {
-                    if (!presentation.coverSurface) binding.second.surfaceReady(visible = resumed)
-                }
-                val playerModifier =
-                    Modifier
-                        .clipToBounds()
-                        .semantics { contentDescription?.let { this.contentDescription = it } }
-                        .resizeWithContentScale(contentScale = contentScale, sourceSizeDp = presentation.videoSizeDp)
-                        .let { if (onClick != null) it.combinedClickable(onClick = onClick, onLongClick = onLongClick) else it }
-                        .let { if (keepScreenOn) it.keepScreenOn() else it }
-                        .let { if (aspectRatio != null && presentation.videoSizeDp == null) it.aspectRatio(aspectRatio) else it }
-                PlayerSurfaceWithCapture(
-                    player = player,
-                    modifier = playerModifier,
-                    onTextureView = { videoTextureView = it },
-                )
-                if (onVideoFrame != null && videoTextureView != null) {
-                    LaunchedEffect(player, videoTextureView) {
-                        val view = videoTextureView ?: return@LaunchedEffect
-                        while (true) {
-                            currentOnVideoFrame?.let { callback ->
-                                if (player.isPlaying) {
-                                    captureTextureFrame(view)?.let(callback)
-                                }
-                            }
-                            delay(140)
-                        }
+            key(binding, player) {
+                val resolvedVideoSizeDp = resolvedBinding.resolvedVideoSizeDp()
+                val effectiveVideoSizeDp = resolvedVideoSizeDp ?: fallbackSizeDp
+                val resolvedAspectRatio = resolvedVideoSizeDp?.aspectRatioOrNull()
+                var surfaceGeneration by remember { mutableIntStateOf(0) }
+                var surfaceAspectRatio by remember { mutableStateOf(resolvedAspectRatio ?: fallbackAspectRatio) }
+                val needsSurfaceRecreation =
+                    resolvedAspectRatio != null &&
+                        player.playWhenReady &&
+                        shouldRecreateSurfaceForAspectRatio(surfaceAspectRatio, resolvedAspectRatio)
+                SideEffect {
+                    if (needsSurfaceRecreation) {
+                        surfaceAspectRatio = resolvedAspectRatio
+                        surfaceGeneration++
                     }
                 }
-                if (presentation.coverSurface) {
-                    Box(Modifier.fillMaxSize()) { loadingPlaceholder() }
-                } else if (remainingTimeContent != null) {
-                    VideoCountdown(player, remainingTimeContent)
+                key(surfaceGeneration) {
+                    val presentation = rememberPresentationState(player)
+                    val coverSurface = presentation.coverSurface || needsSurfaceRecreation
+                    LaunchedEffect(coverSurface, resumed) {
+                        if (!coverSurface) binding.surfaceReady(visible = resumed)
+                    }
+                    val playerModifier =
+                        Modifier
+                            .clipToBounds()
+                            .semantics { contentDescription?.let { this.contentDescription = it } }
+                            .resizeWithContentScale(contentScale = contentScale, sourceSizeDp = effectiveVideoSizeDp)
+                            .let { if (onClick != null) it.combinedClickable(onClick = onClick, onLongClick = onLongClick) else it }
+                            .let { if (keepScreenOn) it.keepScreenOn() else it }
+                            .let { if (aspectRatio != null && effectiveVideoSizeDp == null) it.aspectRatio(aspectRatio) else it }
+                    PlayerSurfaceWithCapture(
+                        player = player,
+                        modifier = playerModifier,
+                        onTextureView = { videoTextureView = it },
+                    )
+                    if (onVideoFrame != null && videoTextureView != null) {
+                        LaunchedEffect(player, videoTextureView) {
+                            val view = videoTextureView ?: return@LaunchedEffect
+                            while (true) {
+                                currentOnVideoFrame?.let { callback ->
+                                    if (player.isPlaying) {
+                                        captureTextureFrame(view)?.let(callback)
+                                    }
+                                }
+                                delay(140)
+                            }
+                        }
+                    }
+                    if (coverSurface) {
+                        Box(Modifier.fillMaxSize()) { loadingPlaceholder() }
+                    } else if (remainingTimeContent != null) {
+                        VideoCountdown(player, remainingTimeContent)
+                    }
                 }
             }
         }
@@ -305,6 +335,45 @@ private fun PlayerSurfaceWithCapture(
     }
 }
 
+@OptIn(UnstableApi::class)
+@Composable
+private fun VideoSurfaceView(
+    player: Player,
+    modifier: Modifier = Modifier,
+) {
+    var surfaceView by remember { mutableStateOf<SyncSurfaceView?>(null) }
+    AndroidView(
+        factory = { SyncSurfaceView(it) },
+        modifier = modifier,
+        update = { surfaceView = it },
+    )
+    surfaceView?.let { view ->
+        DisposableEffect(player, view) {
+            val listener =
+                object : Player.Listener {
+                    override fun onSurfaceSizeChanged(
+                        width: Int,
+                        height: Int,
+                    ) {
+                        if (width > 0 && height > 0) {
+                            view.scheduleSurfaceSync()
+                        }
+                    }
+                }
+            player.addListener(listener)
+            if (player.isCommandAvailable(Player.COMMAND_SET_VIDEO_SURFACE)) {
+                player.setVideoSurfaceView(view)
+            }
+            onDispose {
+                player.removeListener(listener)
+                if (player.isCommandAvailable(Player.COMMAND_SET_VIDEO_SURFACE)) {
+                    player.clearVideoSurfaceView(view)
+                }
+            }
+        }
+    }
+}
+
 /** TextureView 直接从硬件纹理读取低分辨率帧（96×54），用于全屏查看器的实时模糊背板。 */
 private fun captureTextureFrame(view: TextureView): ImageBitmap? =
     try {
@@ -317,13 +386,109 @@ private fun captureTextureFrame(view: TextureView): ImageBitmap? =
         null
     }
 
+private class SyncSurfaceView(
+    context: Context,
+) : SurfaceView(context) {
+    private val syncHelper =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            SurfaceSyncHelper()
+        } else {
+            null
+        }
+    private var syncScheduled = false
+    private val syncRunnable =
+        Runnable {
+            syncScheduled = false
+            if (isAttachedToWindow && isShown && width > 0 && height > 0 && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                syncHelper?.sync(this)
+            }
+        }
+
+    fun scheduleSurfaceSync() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE || !isAttachedToWindow || syncScheduled) return
+        syncScheduled = true
+        post(syncRunnable)
+    }
+
+    override fun onSizeChanged(
+        w: Int,
+        h: Int,
+        oldw: Int,
+        oldh: Int,
+    ) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        if (oldw > 0 && oldh > 0 && w > 0 && h > 0 && (w != oldw || h != oldh)) {
+            scheduleSurfaceSync()
+        }
+    }
+
+    override fun dispatchDraw(canvas: Canvas) {
+        super.dispatchDraw(canvas)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            syncHelper?.markReady()
+        }
+    }
+
+    override fun onVisibilityAggregated(isVisible: Boolean) {
+        super.onVisibilityAggregated(isVisible)
+        if (!isVisible && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            removeCallbacks(syncRunnable)
+            syncScheduled = false
+            syncHelper?.markReady()
+        }
+    }
+
+    override fun onDetachedFromWindow() {
+        removeCallbacks(syncRunnable)
+        syncScheduled = false
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            syncHelper?.markReady()
+        }
+        super.onDetachedFromWindow()
+    }
+}
+
+@RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
+private class SurfaceSyncHelper {
+    private var syncGroup: SurfaceSyncGroup? = null
+
+    fun sync(surfaceView: SurfaceView) {
+        if (Build.FINGERPRINT.equals("robolectric", ignoreCase = true)) return
+        val rootSurfaceControl = surfaceView.rootSurfaceControl ?: return
+        markReady()
+        val newGroup = SurfaceSyncGroup("flare-video-surface-sync")
+        if (newGroup.add(rootSurfaceControl) {}) {
+            syncGroup = newGroup
+            surfaceView.invalidate()
+            rootSurfaceControl.applyTransactionOnDraw(SurfaceControl.Transaction())
+        } else {
+            newGroup.markSyncReady()
+        }
+    }
+
+    fun markReady() {
+        syncGroup?.markSyncReady()
+        syncGroup = null
+    }
+}
+
+private fun VideoSize.toSizeDpOrNull(): Size? =
+    takeUnless { it == VideoSize.UNKNOWN }
+        ?.let { videoSizeToDp(it.width, it.height, it.pixelWidthHeightRatio) }
+
+private data class SurfaceBinding(
+    val player: ExoPlayer?,
+    val binding: SurfaceBindingManager.Binding,
+    val resolvedVideoSizeDp: () -> Size?,
+)
+
 @Composable
 private fun rememberSurfaceBinding(
     request: VideoRequest,
     playback: TimelinePlaybackCoordinator,
     muted: Boolean,
     playbackSpeed: Float,
-): Pair<ExoPlayer?, SurfaceBindingManager.Binding> {
+): SurfaceBinding {
     val manager: SurfaceBindingManager = koinInject()
     var player by remember(request, manager, playback, muted) { mutableStateOf<ExoPlayer?>(null) }
     val binding =
@@ -338,7 +503,11 @@ private fun rememberSurfaceBinding(
             binding.dispose()
         }
     }
-    return player to binding
+    return SurfaceBinding(
+        player = player,
+        binding = binding,
+        resolvedVideoSizeDp = { manager.videoSizeDpFor(request) },
+    )
 }
 
 internal data class VideoRequest(
@@ -354,6 +523,8 @@ public class SurfaceBindingManager(
     @Provided private val context: Context,
     private val media3VideoCacheManager: Media3VideoCacheManager,
 ) {
+    private val videoSizeTracker = VideoSizeSessionTracker()
+    private var activeVideoSizeDp: Size? by mutableStateOf(null)
     private val playerDelegate =
         lazy {
             ExoPlayer
@@ -362,6 +533,13 @@ public class SurfaceBindingManager(
                 .apply {
                     repeatMode = Player.REPEAT_MODE_ALL
                     volume = 0f
+                    addListener(
+                        object : Player.Listener {
+                            override fun onVideoSizeChanged(videoSize: VideoSize) {
+                                activeVideoSizeDp = videoSizeTracker.onVideoSizeChanged(videoSize.toSizeDpOrNull())
+                            }
+                        },
+                    )
                 }
         }
     public val player: ExoPlayer by playerDelegate
@@ -377,6 +555,8 @@ public class SurfaceBindingManager(
     private val startedActivities = Collections.newSetFromMap(WeakHashMap<Activity, Boolean>())
 
     public fun playerFor(media: UiMedia): ExoPlayer? = if (activeBinding != null && activeRequest?.media == media) player else null
+
+    internal fun videoSizeDpFor(request: VideoRequest): Size? = if (activeRequest == request) activeVideoSizeDp else null
 
     public interface Binding {
         public fun setPlaybackSpeed(speed: Float)
@@ -432,14 +612,20 @@ public class SurfaceBindingManager(
                     activeBinding = this
                     requestOwner = playback
                     if (activeRequest != request || player.playerError != null) {
+                        player.clearVideoSurface()
+                        val sessionId = videoSizeTracker.beginSession()
+                        activeVideoSizeDp = null
                         val source =
                             media3VideoCacheManager
                                 .mediaSourceFactory(request.media)
                                 .createMediaSource(MediaItem.fromUri(request.uri))
                         player.setMediaSource(source)
+                        dispatchSessionBarrier(player, sessionId)
                         player.seekTo((playback.position(request.uri) * 1000).toLong())
                         player.prepare()
                         activeRequest = request
+                    } else {
+                        activeVideoSizeDp = videoSizeTracker.onSameSourceAttached(player.videoSize.toSizeDpOrNull())
                     }
                     applyPlaybackSpeed()
                     player.volume = 0f
@@ -547,9 +733,32 @@ public class SurfaceBindingManager(
         }
     }
 
+    @OptIn(UnstableApi::class)
+    private fun dispatchSessionBarrier(
+        player: ExoPlayer,
+        sessionId: Long,
+    ) {
+        val handler = Handler(player.applicationLooper)
+        player
+            .createMessage { _, _ ->
+                handler.post {
+                    if (videoSizeTracker.isCurrentSession(sessionId)) {
+                        activeVideoSizeDp =
+                            videoSizeTracker.onSessionBarrierReached(
+                                sessionId = sessionId,
+                                currentPlayerVideoSize = player.videoSize.toSizeDpOrNull(),
+                            )
+                    }
+                }
+            }.setLooper(player.playbackLooper)
+            .send()
+    }
+
     internal fun close() {
         retentionJob?.cancel()
         handoffJob?.cancel()
+        videoSizeTracker.invalidate()
+        activeVideoSizeDp = null
         context.applicationContext.unregisterComponentCallbacks(memoryCallbacks)
         (context.applicationContext as? Application)?.unregisterActivityLifecycleCallbacks(activityCallbacks)
         if (playerDelegate.isInitialized()) player.release()
@@ -571,6 +780,8 @@ public class SurfaceBindingManager(
         handoffJob = null
         activeRequest = null
         requestOwner = null
+        videoSizeTracker.invalidate()
+        activeVideoSizeDp = null
         if (playerDelegate.isInitialized()) {
             player.stop()
             player.clearMediaItems()

@@ -738,6 +738,141 @@ final class TimelineControllerIntegrationTests: XCTestCase {
         try fixture.assertPosition(anchor)
     }
 
+    private func withTemporaryKeyWindow(
+        rootViewController: UIViewController,
+        _ body: (UIWindow) async throws -> Void
+    ) async throws {
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let previousKeyWindow = scene.windows.first(where: \.isKeyWindow)
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = rootViewController
+        window.makeKeyAndVisible()
+        defer {
+            window.isHidden = true
+            window.rootViewController = nil
+            previousKeyWindow?.makeKey()
+        }
+        try await body(window)
+    }
+
+    func testGalleryProgrammaticRefreshAtTopDoesNotJumpUpwardAfterFinishing() async throws {
+        let fixture = await GalleryFixture()
+        fixture.collection.contentInsetAdjustmentBehavior = .automatic
+        try await withTemporaryKeyWindow(rootViewController: fixture.controller) { _ in
+            await fixture.settle()
+            let collection = try XCTUnwrap(fixture.collection as? TimelineCollectionView)
+            let restingInset = collection.adjustedContentInset.top
+            let anchor = try fixture.position()
+            XCTAssertEqual(collection.contentOffset.y, -restingInset, accuracy: 1)
+
+            // Programmatic refresh with no new items (e.g., launch refresh / auto-refresh / tab double-tap).
+            fixture.content.isRefreshing = true
+            fixture.controller.submit(fixture.content)
+            try await Task.sleep(for: .milliseconds(400))
+            XCTAssertEqual(collection.refreshControl?.isRefreshing, true)
+            XCTAssertLessThan(collection.contentOffset.y, -restingInset - 30)
+            fixture.content.isRefreshing = false
+            fixture.controller.submit(fixture.content)
+            try await Task.sleep(for: .milliseconds(600))
+            await fixture.settle()
+
+            XCTAssertEqual(collection.contentOffset.y, -restingInset, accuracy: 1)
+            try fixture.assertPosition(anchor)
+            XCTAssertFalse(collection.isPresentingRefresh)
+            XCTAssertFalse(collection.hasReadingPosition)
+
+            // Programmatic refresh with prepended items must keep the previous first card at its exact screen position.
+            fixture.content.isRefreshing = true
+            fixture.controller.submit(fixture.content)
+            try await Task.sleep(for: .milliseconds(400))
+            XCTAssertEqual(collection.refreshControl?.isRefreshing, true)
+            XCTAssertLessThan(collection.contentOffset.y, -restingInset - 30)
+            fixture.content.items.insert(contentsOf: (100..<105).map { .post(makeTimelineTestRow($0)) }, at: 0)
+            fixture.content.isRefreshing = false
+            fixture.controller.submit(fixture.content)
+            try await Task.sleep(for: .milliseconds(600))
+            await fixture.settle()
+
+            try fixture.assertPosition(anchor)
+            XCTAssertFalse(collection.isPresentingRefresh)
+            XCTAssertFalse(collection.hasReadingPosition)
+        }
+    }
+
+    func testGalleryInitialLoadingToLoadedDoesNotStartRefreshOrShiftUpward() async throws {
+        let controller = UIGalleryTimelineController()
+        var content = TimelineContent()
+        content.state = .loading
+        controller.submit(content)
+        try await withTemporaryKeyWindow(rootViewController: controller) { _ in
+            try await Task.sleep(for: .milliseconds(400))
+
+            let collection = try XCTUnwrap(controller.view.subviews.compactMap { $0 as? TimelineCollectionView }.first)
+            let restingInset = collection.restingAdjustedTopInset
+            XCTAssertFalse(collection.refreshControl?.isRefreshing == true,
+                           "Initial skeleton loading must not activate UIRefreshControl")
+            XCTAssertFalse(collection.isPresentingRefresh)
+
+            content.state = .loaded
+            content.items = (0..<40).map { .post(makeTimelineTestRow($0)) }
+            content.isRefreshing = false
+            controller.submit(content)
+            try await Task.sleep(for: .milliseconds(600))
+            collection.layoutIfNeeded()
+
+            XCTAssertEqual(collection.contentOffset.y, -restingInset, accuracy: 1)
+            let source = try XCTUnwrap(collection.dataSource as? UICollectionViewDiffableDataSource<Int, String>)
+            let firstPath = try XCTUnwrap(source.indexPath(for: "g:case-0"))
+            let firstFrame = try XCTUnwrap(collection.layoutAttributesForItem(at: firstPath)?.frame)
+            XCTAssertEqual(firstFrame.minY - collection.contentOffset.y, restingInset + 16, accuracy: 1)
+            XCTAssertFalse(collection.isPresentingRefresh)
+            XCTAssertFalse(collection.hasReadingPosition)
+        }
+    }
+
+    func testGalleryDeferredSnapshotsFlushWithoutLayoutPassWhenRefreshEnds() async throws {
+        let fixture = await GalleryFixture()
+        fixture.collection.contentInsetAdjustmentBehavior = .automatic
+        try await withTemporaryKeyWindow(rootViewController: fixture.controller) { _ in
+            await fixture.settle()
+            let collection = try XCTUnwrap(fixture.collection as? TimelineCollectionView)
+            let anchor = try fixture.position()
+
+            // Fast programmatic refresh: end arrives mid-reveal while snapshots are deferred.
+            fixture.content.isRefreshing = true
+            fixture.controller.submit(fixture.content)
+            try await Task.sleep(for: .milliseconds(50))
+            fixture.content.items.insert(.post(makeTimelineTestRow(100)), at: 0)
+            fixture.content.isRefreshing = false
+            fixture.controller.submit(fixture.content)
+            try await Task.sleep(for: .milliseconds(900))
+
+            XCTAssertNotNil(fixture.source.indexPath(for: "g:case-100"),
+                            "Snapshot deferred during refresh reveal must flush automatically without manual layout")
+            try fixture.assertPosition(anchor)
+            XCTAssertFalse(collection.isPresentingRefresh)
+            XCTAssertFalse(collection.shouldDeferSnapshotChanges)
+
+            // Scrolled-down refresh ending without collapse animation: snapshot arriving during endRefreshing must flush.
+            collection.setContentOffset(CGPoint(x: 0, y: 600), animated: false)
+            await fixture.settle()
+            fixture.content.isRefreshing = true
+            fixture.controller.submit(fixture.content)
+            try await Task.sleep(for: .milliseconds(350))
+            fixture.content.isRefreshing = false
+            fixture.controller.submit(fixture.content)
+            try await Task.sleep(for: .milliseconds(20))
+            fixture.content.items.append(.post(makeTimelineTestRow(200)))
+            fixture.controller.submit(fixture.content)
+            try await Task.sleep(for: .milliseconds(700))
+
+            XCTAssertNotNil(fixture.source.indexPath(for: "g:case-200"),
+                            "Snapshot deferred during non-animating refresh end must flush automatically")
+            XCTAssertFalse(collection.isPresentingRefresh)
+            XCTAssertFalse(collection.shouldDeferSnapshotChanges)
+        }
+    }
+
     func testGalleryGapKeepsItsSuccessorWhileFillingUpward() async throws {
         let fixture = await GalleryFixture()
         let reading = ReadingState()
@@ -816,19 +951,22 @@ final class TimelineControllerIntegrationTests: XCTestCase {
     func testGalleryPagingHintsWaitUntilTheRestoredViewportIsReady() async throws {
         let fixture = await GalleryFixture()
         let reading = ReadingState(position: TimelineReadingPosition(index: 30, offset: -37))
+        var hintsAtRestorationFinished: [Int] = []
+        var hints: [Int] = []
+        reading.onRestorationFinished = {
+            hintsAtRestorationFinished = hints
+        }
         fixture.controller.reading = reading
         var prematureHints = 0
-        var hints: [Int] = []
         fixture.content.access = { index in
-            if reading.restorePosition != nil || (fixture.collection as! TimelineCollectionView).hasReadingPosition {
-                prematureHints += 1
-            }
+            if (fixture.collection as! TimelineCollectionView).hasReadingPosition || index < 20 { prematureHints += 1 }
             hints.append(index)
         }
         fixture.controller.submit(fixture.content)
         await fixture.settle()
         XCTAssertEqual(prematureHints, 0, "An unrestored Gallery viewport must not advance Paging")
-        XCTAssertFalse(hints.isEmpty, "The restored Gallery viewport must resume paging")
+        XCTAssertTrue(hintsAtRestorationFinished.contains(30), "Visible paging hints must fire before restorationFinished")
+        XCTAssertNil(reading.restorePosition)
         try fixture.assertPosition(("g:case-30", -37))
     }
 
@@ -1105,17 +1243,105 @@ final class TimelineControllerIntegrationTests: XCTestCase {
     func testPagingHintsWaitUntilTheRestoredViewportIsReady() async throws {
         let fixture = await Fixture(posts: true)
         let reading = ReadingState(position: TimelineReadingPosition(index: 30, offset: -37))
+        var hintsAtRestorationFinished: [Int] = []
+        var hints: [Int] = []
+        reading.onRestorationFinished = {
+            hintsAtRestorationFinished = hints
+        }
         fixture.controller.reading = reading
         var prematureHints = 0
-        var hints: [Int] = []
         fixture.input.access = { index in
-            if reading.restorePosition != nil || fixture.collection.hasReadingPosition { prematureHints += 1 }
+            if fixture.collection.hasReadingPosition || index < 30 { prematureHints += 1 }
             hints.append(index)
         }
         await fixture.apply()
         XCTAssertEqual(prematureHints, 0, "Estimated or unrestored geometry must not advance Paging")
-        XCTAssertFalse(hints.isEmpty, "Visible rows must resume paging once the bookmark has settled")
+        XCTAssertEqual(hintsAtRestorationFinished.last, 30, "Settled viewport must access reading item before restorationFinished")
+        XCTAssertNil(reading.restorePosition)
         try fixture.assertPosition(("t:case-30", -37))
+    }
+
+    func testEarlyPullRefreshReportsVisiblePagingAccess() async throws {
+        let fixture = await Fixture(posts: true)
+        var hints: [Int] = []
+        var hintsAtRefreshStart: [Int] = []
+        fixture.input.access = { index in
+            hints.append(index)
+        }
+        await fixture.apply()
+        hints.removeAll()
+
+        let reading = ReadingState(position: TimelineReadingPosition(index: 5, offset: -10))
+        fixture.controller.reading = reading
+        fixture.controller.refreshCallback = {
+            hintsAtRefreshStart = hints
+        }
+        fixture.controller.scrollViewWillBeginDragging(fixture.collection)
+        fixture.collection.refreshControl?.beginRefreshing()
+        fixture.collection.refreshControl?.sendActions(for: .valueChanged)
+        fixture.controller.scrollViewDidEndDragging(fixture.collection, willDecelerate: false)
+        await fixture.settle()
+        XCTAssertFalse(hintsAtRefreshStart.isEmpty, "Pull-to-refresh must send visible Paging access hints")
+        XCTAssertEqual(hintsAtRefreshStart.last, 0, "Top visible reading item must be accessed last")
+    }
+
+    func testLargePrependInsertingGapAtPreviousReadingIndexPreservesReadingItem() async throws {
+        let fixture = await Fixture(posts: true, columns: 1)
+        let targetPath = IndexPath(item: 20, section: 0)
+        let frame = try XCTUnwrap(fixture.collection.layoutAttributesForItem(at: targetPath)?.frame)
+        await fixture.scroll(frame.minY + 12)
+        let expected = try fixture.position()
+        XCTAssertEqual(expected.id, "t:case-20")
+
+        let gap = makeGap()
+        let prepended = (100..<120).map { TimelineContent.Item.post(makeTimelineTestRow($0)) } + [.post(gap)]
+        fixture.input.items.insert(contentsOf: prepended, at: 0)
+        await fixture.apply()
+        try fixture.assertPosition(expected)
+    }
+
+    func testGalleryLargePrependWithGapDuringRefreshPreservesReadingItem() async throws {
+        let fixture = await GalleryFixture()
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let previousKeyWindow = scene.windows.first(where: \.isKeyWindow)
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = fixture.controller
+        fixture.collection.contentInsetAdjustmentBehavior = .automatic
+        window.makeKeyAndVisible()
+        var finishRefresh: CheckedContinuation<Void, Never>?
+        defer {
+            finishRefresh?.resume()
+            window.isHidden = true
+            window.rootViewController = nil
+            previousKeyWindow?.makeKey()
+        }
+        await fixture.settle()
+        fixture.collection.setContentOffset(CGPoint(x: 0, y: 400), animated: false)
+        await fixture.settle()
+        let expected = try fixture.position()
+        XCTAssertNotEqual(expected.0, "g:case-0")
+
+        fixture.controller.refreshCallback = { await withCheckedContinuation { finishRefresh = $0 } }
+        fixture.controller.scrollViewWillBeginDragging(fixture.collection)
+        fixture.collection.refreshControl?.beginRefreshing()
+        fixture.collection.refreshControl?.sendActions(for: .valueChanged)
+        fixture.content.isRefreshing = true
+        fixture.controller.submit(fixture.content)
+        fixture.controller.scrollViewDidEndDragging(fixture.collection, willDecelerate: false)
+        await fixture.settle()
+        finishRefresh?.resume()
+        finishRefresh = nil
+        await Task.yield()
+
+        let gap = makeGap()
+        let prepended = (100..<140).map { TimelineContent.Item.post(makeTimelineTestRow($0)) } + [.post(gap)]
+        fixture.content.items.insert(contentsOf: prepended, at: 0)
+        fixture.content.isRefreshing = false
+        fixture.controller.submit(fixture.content)
+        await fixture.settle()
+        await fixture.settle()
+        XCTAssertFalse((fixture.collection as! TimelineCollectionView).isPresentingRefresh)
+        try fixture.assertPosition(expected)
     }
 
     func testLaunchRefreshWaitsForTheRestoredNativeLayout() async throws {

@@ -1,3 +1,5 @@
+@file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
+
 package dev.dimension.flare.data.database.cache
 
 import androidx.room3.ColumnTypeConverters
@@ -5,22 +7,23 @@ import androidx.room3.ConstructedBy
 import androidx.room3.Database
 import androidx.room3.RoomDatabase
 import androidx.room3.RoomDatabaseConstructor
-import androidx.room3.migration.Migration
 import androidx.room3.withWriteTransaction
-import androidx.sqlite.SQLiteConnection
-import androidx.sqlite.async.executeSQL
 import dev.dimension.flare.model.AccountType
+import kotlin.concurrent.atomics.AtomicBoolean
+import kotlin.concurrent.atomics.AtomicReference
 
-// Version 58 was used by an incompatible cache schema.
-internal const val CACHE_DATABASE_VERSION = 61
+// Version 58 was used by an incompatible cache schema; v62 rebuilds destructively.
+internal const val CACHE_DATABASE_VERSION = 62
 
 @Database(
     entities = [
         dev.dimension.flare.data.database.cache.model.DbEmoji::class,
         dev.dimension.flare.data.database.cache.model.DbStatusReference::class,
         dev.dimension.flare.data.database.cache.model.DbStatus::class,
+        dev.dimension.flare.data.database.cache.model.DbStatusSearch::class,
         dev.dimension.flare.data.database.cache.model.DbUser::class,
         dev.dimension.flare.data.database.cache.model.DbPagingTimeline::class,
+        dev.dimension.flare.data.database.cache.model.DbTimelineRevision::class,
         dev.dimension.flare.data.database.cache.model.DbTimelineItemPresentationReference::class,
         dev.dimension.flare.data.database.cache.model.DbMessageRoom::class,
         dev.dimension.flare.data.database.cache.model.DbMessageItem::class,
@@ -40,6 +43,7 @@ internal const val CACHE_DATABASE_VERSION = 61
         dev.dimension.flare.data.database.cache.model.DbMangaChapterProgress::class,
         dev.dimension.flare.data.database.cache.model.DbGallerySeenImage::class,
         dev.dimension.flare.data.database.cache.model.DbGallerySeenStatus::class,
+        dev.dimension.flare.data.database.cache.model.DbSearchProfileHistory::class,
     ],
     version = CACHE_DATABASE_VERSION,
     exportSchema = false,
@@ -50,6 +54,7 @@ internal const val CACHE_DATABASE_VERSION = 61
     dev.dimension.flare.data.database.cache.model.EmojiContentConverter::class,
     dev.dimension.flare.data.database.cache.model.StatusConverter::class,
     dev.dimension.flare.data.database.cache.model.DbStatusContentConverter::class,
+    dev.dimension.flare.data.database.cache.model.DbUserContentConverter::class,
     dev.dimension.flare.data.database.cache.model.ListContentConverters::class,
     dev.dimension.flare.data.database.cache.model.TranslationConverters::class,
     dev.dimension.flare.data.database.cache.model.MangaProgressConverters::class,
@@ -57,6 +62,14 @@ internal const val CACHE_DATABASE_VERSION = 61
 @ConstructedBy(CacheDatabaseConstructor::class)
 internal abstract class CacheDatabase : RoomDatabase() {
     val timelineResets = kotlinx.coroutines.flow.MutableStateFlow(0)
+    val emojiHistoryCache = EmojiHistoryMemoryCache()
+    private val openedState = AtomicReference<AtomicBoolean?>(null)
+
+    internal fun trackOpenedState(opened: AtomicBoolean) {
+        openedState.store(opened)
+    }
+
+    internal fun hasBeenOpened(): Boolean = openedState.load()?.load() ?: true
 
     abstract fun emojiDao(): dev.dimension.flare.data.database.cache.dao.EmojiDao
 
@@ -82,36 +95,7 @@ internal abstract class CacheDatabase : RoomDatabase() {
 
     abstract fun gallerySeenStatusDao(): dev.dimension.flare.data.database.cache.dao.GallerySeenStatusDao
 
-    companion object {
-        val MIGRATION_59_60 =
-            object : Migration(59, 60) {
-                override suspend fun migrate(connection: SQLiteConnection) {
-                    connection.executeSQL(
-                        "CREATE TABLE IF NOT EXISTS `DbGallerySeenImage` (" +
-                            "`url` TEXT NOT NULL, `firstSeenAt` INTEGER NOT NULL, PRIMARY KEY(`url`))",
-                    )
-                    connection.executeSQL(
-                        "CREATE TABLE IF NOT EXISTS `DbGallerySeenStatus` (" +
-                            "`statusKey` TEXT NOT NULL, `firstSeenAt` INTEGER NOT NULL, PRIMARY KEY(`statusKey`))",
-                    )
-                }
-            }
-
-        val MIGRATION_60_61 =
-            object : Migration(60, 61) {
-                override suspend fun migrate(connection: SQLiteConnection) {
-                    connection.executeSQL("ALTER TABLE `DbGallerySeenImage` ADD COLUMN `ownerStatusKey` TEXT")
-                    connection.executeSQL("ALTER TABLE `DbGallerySeenImage` ADD COLUMN `recordedAt` INTEGER NOT NULL DEFAULT 0")
-                }
-            }
-
-        val MIGRATION_57_59 =
-            object : Migration(57, 59) {
-                override suspend fun migrate(connection: SQLiteConnection) {
-                    connection.executeSQL("ALTER TABLE DbPagingTimeline ADD COLUMN replyPreview BLOB")
-                }
-            }
-    }
+    abstract fun searchProfileHistoryDao(): dev.dimension.flare.data.database.cache.dao.SearchProfileHistoryDao
 }
 
 internal suspend fun CacheDatabase.clearHomeTimelinesForAccount(accountKey: dev.dimension.flare.model.MicroBlogKey) {
@@ -203,6 +187,7 @@ private suspend fun CacheDatabase.purgeGuestPluginTimelineAndStatusesInTx(
     statusDao().deleteByAccountType(guestType)
     userDao().deleteProfileTabsByAccountType(guestType)
     userDao().deleteHistoryByAccountType(guestType)
+    searchProfileHistoryDao().deleteByAccountType(guestType)
     emojiDao().clearHistoryByAccountType(guestType)
     messageDao().clearMessageTimeline(guestType)
 }

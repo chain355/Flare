@@ -1334,7 +1334,6 @@ final class MangaReaderAndDetailTests: XCTestCase {
         let detailStack = VStack(alignment: .leading, spacing: 12) {
             MangaHeroCardView(
                 detail: detail,
-                translation: nil,
                 primaryReadTarget: primaryTarget,
                 onOpenCover: { _ in },
                 onOpenProfile: { _, _ in },
@@ -1373,7 +1372,6 @@ final class MangaReaderAndDetailTests: XCTestCase {
         let guestHeroHost = UIHostingController(
             rootView: MangaHeroCardView(
                 detail: detail,
-                translation: nil,
                 primaryReadTarget: nil,
                 onOpenCover: { _ in },
                 onOpenProfile: { _, _ in },
@@ -1388,7 +1386,6 @@ final class MangaReaderAndDetailTests: XCTestCase {
         let renderedEmptyGuestHero = try renderPDFText(
             MangaHeroCardView(
                 detail: detail,
-                translation: nil,
                 primaryReadTarget: primaryTarget,
                 onOpenCover: { _ in },
                 onOpenProfile: { _, _ in },
@@ -1480,6 +1477,20 @@ final class MangaReaderAndDetailTests: XCTestCase {
 
         try await eventually(window: window) {
             controller.isBound && hostBox.pageFrames[0] != nil
+        }
+
+        let (webtoonScrollView, webtoonSingleTap, webtoonDoubleTap, _) = try XCTUnwrap(
+            findZoneTapHost(in: window),
+            "Expected IOSMangaZoneTapCoordinator recognizers attached to webtoon UIScrollView"
+        )
+        XCTAssertFalse(
+            webtoonScrollView.delaysContentTouches,
+            "Webtoon UIScrollView must disable delaysContentTouches for instant taps"
+        )
+        for recognizer in [webtoonSingleTap, webtoonDoubleTap] {
+            XCTAssertFalse(recognizer.cancelsTouchesInView)
+            XCTAssertFalse(recognizer.delaysTouchesBegan)
+            XCTAssertFalse(recognizer.delaysTouchesEnded)
         }
 
         // 1. Tall strip (aspectRatio 0.2 -> 600x3000 in 600x800 viewport): right tap scrolls ~80% viewport (640pt) without advancing chapter
@@ -2053,6 +2064,1132 @@ final class MangaReaderAndDetailTests: XCTestCase {
         }
     }
 
+    func testMangaDetailFormattingAndStatusActionsCenteredPillLayout() async throws {
+        let continueTarget = PrimaryReadTarget(
+            chapterId: "ch-2",
+            chapterTitle: "Chapter 2",
+            initialPage: 3,
+            isContinue: true,
+            isSingleChapterWork: false
+        )
+        let startTarget = PrimaryReadTarget(
+            chapterId: "ch-1",
+            chapterTitle: "Chapter 1",
+            initialPage: 0,
+            isContinue: false,
+            isSingleChapterWork: false
+        )
+
+        XCTAssertEqual(
+            MangaDetailFormatting.compactPrimaryReadButtonTitle(for: continueTarget),
+            FlareAppleUILocalization.string("manga_detail_continue", fallback: "Continue")
+        )
+        XCTAssertEqual(
+            MangaDetailFormatting.compactPrimaryReadButtonTitle(for: startTarget),
+            FlareAppleUILocalization.string("manga_detail_read", fallback: "Read")
+        )
+        XCTAssertNil(MangaDetailFormatting.readProgressSummary(readCount: 0, totalCount: 10))
+        XCTAssertNil(MangaDetailFormatting.readProgressSummary(readCount: 1, totalCount: 1))
+        XCTAssertEqual(
+            MangaDetailFormatting.readProgressSummary(readCount: 4, totalCount: 12),
+            FlareAppleUILocalization.string(
+                "manga_detail_read_progress",
+                fallback: "%1$lld / %2$lld read",
+                arguments: [Int64(4), Int64(12)]
+            )
+        )
+
+        let dividerOnly: [ActionMenu] = [ActionMenu.Divider.shared]
+        XCTAssertTrue(StatusActionsView.visibleNonDividerActions(from: dividerOnly).isEmpty)
+
+        let singleAction = ActionMenu.Item(
+            updateKey: "bm-1",
+            icon: .bookmark,
+            text: nil,
+            count: UiNumber(value: 12),
+            color: .contentColor,
+            clickEvent: ClickEventNoop.shared,
+            actionFamily: .bookmark,
+            enabled: true
+        )
+        XCTAssertEqual(
+            StatusActionsView.visibleNonDividerActions(from: [ActionMenu.Divider.shared, singleAction]).count,
+            1
+        )
+
+        let restrictiveLayout = PostActionLayoutConfig(
+            enabled: true,
+            primary: [],
+            overflow: [],
+            hidden: [.bookmark]
+        )
+        let defaults = TimelineAppearance.companion.Default
+        let restrictiveAppearance = defaults.doCopy(
+            avatarShape: defaults.avatarShape,
+            showMedia: defaults.showMedia,
+            showSensitiveContent: defaults.showSensitiveContent,
+            expandContentWarning: defaults.expandContentWarning,
+            expandMediaSize: defaults.expandMediaSize,
+            limitSingleMediaHeight: defaults.limitSingleMediaHeight,
+            mediaLayout: defaults.mediaLayout,
+            limitMediaGridToNine: defaults.limitMediaGridToNine,
+            videoAutoplay: defaults.videoAutoplay,
+            showLinkPreview: defaults.showLinkPreview,
+            compatLinkPreview: defaults.compatLinkPreview,
+            showEmojiReactions: defaults.showEmojiReactions,
+            showNumbers: true,
+            postActionStyle: .leftAligned,
+            postActionLayout: restrictiveLayout,
+            postActionFixedWidth: true,
+            fullWidthPost: defaults.fullWidthPost,
+            absoluteTimestamp: defaults.absoluteTimestamp,
+            showPlatformLogo: defaults.showPlatformLogo,
+            timelineDisplayMode: .card,
+            galleryContentDisplay: defaults.galleryContentDisplay,
+            aiConfig: defaults.aiConfig,
+            lineLimit: defaults.lineLimit,
+            showTranslateButton: defaults.showTranslateButton
+        )
+        let pillHost = UIHostingController(
+            rootView: StatusActionsView(
+                data: [singleAction],
+                useText: false,
+                applyPostActionLayout: false,
+                isDetail: true,
+                postKey: "manga-pill-test",
+                rowStyle: .centeredPill(spacing: 20)
+            )
+            .environment(\.timelineAppearance, restrictiveAppearance)
+        )
+        let pillSize = pillHost.sizeThatFits(in: CGSize(width: 360, height: 100))
+        XCTAssertGreaterThan(pillSize.width, 20)
+        XCTAssertLessThan(
+            pillSize.width,
+            160,
+            "Single-action centered pill must hug content instead of expanding to full width"
+        )
+    }
+
+    func testIOSEditorialHeroMetadataCoverlessActionsAndExpandedInlineTags() async throws {
+        let mangaKey = MicroBlogKey(id: "manga-hero-1", host: "manga.example")
+        let accountType = AccountType.GuestPlugin(platformId: "manga-plat", host: "manga.example")
+
+        let sparseDetail = UiMangaDetail(
+            pluginId: "dev.example.manga",
+            platformId: "manga-plat",
+            mangaKey: mangaKey,
+            accountType: accountType,
+            title: "Coverless Chronicle",
+            altTitles: [],
+            cover: nil,
+            author: nil,
+            authors: [],
+            artists: [],
+            status: .ongoing,
+            content: makeRichSynopsis(["   "]),
+            url: "https://manga.example/series/1",
+            updatedAt: nil,
+            readingDirection: .rtl,
+            tagGroups: [],
+            chapterGroups: [],
+            isBookmarked: false,
+            bookmarkAction: ClickEventNoop.shared,
+            actions: [ActionMenu.Divider.shared],
+            sourceLanguages: ["en"]
+        )
+
+        let sparseHero = IOSMangaHeroHeaderView(
+            detail: sparseDetail,
+            primaryReadTarget: nil,
+            readChapterCount: 0,
+            totalChapterCount: 10,
+            onOpenCover: { _ in },
+            onOpenProfile: { _, _ in },
+            onOpenReader: { _, _ in }
+        )
+        let sparseText = try renderPDFText(sparseHero, width: 390, height: 300)
+        XCTAssertTrue(sparseText.contains("Coverless Chronicle"), sparseText)
+        XCTAssertTrue(
+            sparseText.contains(UiMangaStatus.ongoing.localizedLabel),
+            "Expected status label in sparse hero metadata: \(sparseText)"
+        )
+        XCTAssertFalse(
+            sparseText.contains("·"),
+            "Single metadata segment must not emit dangling separator: \(sparseText)"
+        )
+
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let previousKeyWindow = scene.windows.first(where: \.isKeyWindow)
+        let window = UIWindow(windowScene: scene)
+        window.frame = CGRect(x: 0, y: 0, width: 390, height: 844)
+        defer {
+            window.isHidden = true
+            window.rootViewController = nil
+            previousKeyWindow?.makeKey()
+        }
+
+        var sparseFrame: CGRect?
+        let sparseHost = UIHostingController(
+            rootView: sparseHero.onPreferenceChange(MangaDetailPaneFramesPreferenceKey.self) {
+                sparseFrame = $0.heroCard
+            }
+        )
+        let sparseFittingSize = sparseHost.sizeThatFits(in: CGSize(width: 390, height: 600))
+        XCTAssertLessThan(
+            sparseFittingSize.height,
+            160,
+            "Coverless hero without actions must omit the 228pt cover container (got \(sparseFittingSize.height))"
+        )
+        window.rootViewController = sparseHost
+        window.makeKeyAndVisible()
+        try await eventually(window: window) { sparseFrame != nil }
+        let sparseMeasuredHeight = try XCTUnwrap(sparseFrame?.height)
+        XCTAssertEqual(
+            countSubviews(ofType: UIButton.self, in: sparseHost.view),
+            0,
+            "Coverless sparse hero with divider-only actions and ClickEventNoop bookmark must mount zero interactive buttons"
+        )
+
+        let progressTarget = PrimaryReadTarget(
+            chapterId: "ch-5",
+            chapterTitle: "Chapter 5",
+            initialPage: 2,
+            isContinue: true,
+            isSingleChapterWork: false
+        )
+        let richDetail = UiMangaDetail(
+            pluginId: sparseDetail.pluginId,
+            platformId: sparseDetail.platformId,
+            mangaKey: mangaKey,
+            accountType: accountType,
+            title: "Starlight Atlas",
+            altTitles: ["星光图集"],
+            cover: nil,
+            author: nil,
+            authors: ["Haruka Aoki"],
+            artists: [],
+            status: .ongoing,
+            content: makeRichSynopsis(["A lyrical voyage across flooded constellations."]),
+            url: "https://manga.example/series/2",
+            updatedAt: nil,
+            readingDirection: .rtl,
+            tagGroups: [
+                UiMangaTagGroup(
+                    id: "genre",
+                    title: UiTextRaw(string: "Genre"),
+                    tags: [
+                        UiMangaTag(name: "Fantasy", clickEvent: ClickEventNoop.shared),
+                        UiMangaTag(name: "Adventure", clickEvent: ClickEventNoop.shared),
+                    ]
+                ),
+                UiMangaTagGroup(
+                    id: "theme",
+                    title: UiTextRaw(string: "Theme"),
+                    tags: [
+                        UiMangaTag(name: "Steampunk", clickEvent: ClickEventNoop.shared),
+                        UiMangaTag(name: "Slice of Life", clickEvent: ClickEventNoop.shared),
+                    ]
+                ),
+            ],
+            chapterGroups: [],
+            isBookmarked: true,
+            bookmarkAction: ClickEventNoop.shared,
+            actions: [],
+            sourceLanguages: ["en"]
+        )
+
+        let progressHeroWithoutGlass = IOSMangaHeroHeaderView(
+            detail: UiMangaDetail(
+                pluginId: richDetail.pluginId,
+                platformId: richDetail.platformId,
+                mangaKey: mangaKey,
+                accountType: accountType,
+                title: richDetail.title,
+                altTitles: richDetail.altTitles,
+                cover: nil,
+                author: nil,
+                authors: richDetail.authors,
+                artists: [],
+                status: .ongoing,
+                content: richDetail.content,
+                url: richDetail.url,
+                updatedAt: nil,
+                readingDirection: .rtl,
+                tagGroups: richDetail.tagGroups,
+                chapterGroups: [],
+                isBookmarked: false,
+                bookmarkAction: ClickEventNoop.shared,
+                actions: [],
+                sourceLanguages: ["en"]
+            ),
+            primaryReadTarget: progressTarget,
+            readChapterCount: 4,
+            totalChapterCount: 12,
+            onOpenCover: { _ in },
+            onOpenProfile: { _, _ in },
+            onOpenReader: { _, _ in }
+        )
+        let progressText = try renderPDFText(progressHeroWithoutGlass, width: 390, height: 340)
+        let expectedProgress = try XCTUnwrap(
+            MangaDetailFormatting.readProgressSummary(readCount: 4, totalCount: 12)
+        )
+        XCTAssertTrue(progressText.contains("·"), "Expected middot separator in metadata: \(progressText)")
+        XCTAssertTrue(progressText.contains(expectedProgress), "Expected '\(expectedProgress)' in: \(progressText)")
+
+        // Host the bookmark-enabled hero (with Liquid Glass circular bookmark button) in a real UIWindow
+        var bookmarkHeroFrame: CGRect?
+        let bookmarkHost = UIHostingController(
+            rootView: IOSMangaHeroHeaderView(
+                detail: richDetail,
+                primaryReadTarget: progressTarget,
+                readChapterCount: 4,
+                totalChapterCount: 12,
+                onOpenCover: { _ in },
+                onOpenProfile: { _, _ in },
+                onOpenReader: { _, _ in }
+            )
+            .onPreferenceChange(MangaDetailPaneFramesPreferenceKey.self) {
+                bookmarkHeroFrame = $0.heroCard
+            }
+        )
+        window.rootViewController = bookmarkHost
+        try await eventually(window: window) { bookmarkHeroFrame != nil }
+        let bookmarkMeasuredHeight = try XCTUnwrap(bookmarkHeroFrame?.height)
+        XCTAssertGreaterThan(
+            bookmarkMeasuredHeight,
+            sparseMeasuredHeight + 40,
+            "Hero with Read CTA and circular bookmark row (\(bookmarkMeasuredHeight)) must be taller than sparse hero (\(sparseMeasuredHeight))"
+        )
+
+        // Hero with a real plugin action mounts Row 2 centered glass pill (increasing height);
+        // divider-only actions must NOT mount an empty pill
+        let pluginAction = ActionMenu.Item(
+            updateKey: "bm-hero",
+            icon: .bookmark,
+            text: nil,
+            count: UiNumber(value: 8),
+            color: .contentColor,
+            clickEvent: ClickEventNoop.shared,
+            actionFamily: .bookmark,
+            enabled: true
+        )
+        let pluginActionsDetail = UiMangaDetail(
+            pluginId: richDetail.pluginId,
+            platformId: richDetail.platformId,
+            mangaKey: mangaKey,
+            accountType: accountType,
+            title: richDetail.title,
+            altTitles: richDetail.altTitles,
+            cover: nil,
+            author: nil,
+            authors: richDetail.authors,
+            artists: [],
+            status: .ongoing,
+            content: richDetail.content,
+            url: richDetail.url,
+            updatedAt: nil,
+            readingDirection: .rtl,
+            tagGroups: [],
+            chapterGroups: [],
+            isBookmarked: false,
+            bookmarkAction: ClickEventNoop.shared,
+            actions: [ActionMenu.Divider.shared, pluginAction],
+            sourceLanguages: ["en"]
+        )
+        var pluginHeroFrame: CGRect?
+        let pluginHost = UIHostingController(
+            rootView: IOSMangaHeroHeaderView(
+                detail: pluginActionsDetail,
+                primaryReadTarget: progressTarget,
+                readChapterCount: 4,
+                totalChapterCount: 12,
+                onOpenCover: { _ in },
+                onOpenProfile: { _, _ in },
+                onOpenReader: { _, _ in }
+            )
+            .onPreferenceChange(MangaDetailPaneFramesPreferenceKey.self) {
+                pluginHeroFrame = $0.heroCard
+            }
+        )
+        window.rootViewController = pluginHost
+        try await eventually(window: window) { pluginHeroFrame != nil }
+        let pluginMeasuredHeight = try XCTUnwrap(pluginHeroFrame?.height)
+        XCTAssertGreaterThan(
+            pluginMeasuredHeight,
+            bookmarkMeasuredHeight + 24,
+            "Hero with visible plugin action must mount Row 2 centered glass pill (\(pluginMeasuredHeight) vs \(bookmarkMeasuredHeight))"
+        )
+
+        // Blank synopsis + empty tagGroups must render zero height
+        let blankSynopsisHost = UIHostingController(
+            rootView: IOSMangaEditorialSynopsisAndTagsView(detail: sparseDetail)
+        )
+        let blankSize = blankSynopsisHost.sizeThatFits(in: CGSize(width: 390, height: 600))
+        XCTAssertLessThanOrEqual(blankSize.height, 1.0)
+
+        // Expanded inline tags render directly without any tap
+        let expandedView = IOSMangaEditorialSynopsisAndTagsView(detail: richDetail)
+        let expandedText = try renderPDFText(expandedView, width: 390, height: 500)
+        for expected in ["Genre", "Fantasy", "Adventure", "Theme", "Steampunk", "Slice of Life"] {
+            XCTAssertTrue(
+                expandedText.contains(expected),
+                "Expected expanded inline tag text '\(expected)' without requiring a tap: \(expandedText)"
+            )
+        }
+
+        // Accessibility Dynamic Type stacks cleanly with all tags visible
+        let a11yExpanded = expandedView.environment(\.dynamicTypeSize, .accessibility3)
+        let a11yHost = UIHostingController(rootView: a11yExpanded)
+        let a11ySize = a11yHost.sizeThatFits(in: CGSize(width: 390, height: 1200))
+        XCTAssertGreaterThan(a11ySize.height, 40)
+        XCTAssertLessThan(a11ySize.height, 1100)
+        let a11yText = try renderPDFText(a11yExpanded, width: 390, height: max(a11ySize.height + 40, 600))
+        for expected in ["Genre", "Fantasy", "Theme", "Slice of Life"] {
+            XCTAssertTrue(a11yText.contains(expected), "Missing '\(expected)' at accessibility3: \(a11yText)")
+        }
+    }
+
+    func testIOSMangaChapterGridLayoutHeaderAndRows() async throws {
+        // Exact iPad multi-column grid breakpoint math (minColumnWidth = 240, spacing = 10, padding = 16*2)
+        XCTAssertEqual(IOSMangaChapterGridLayout.minColumnWidth, 240)
+        XCTAssertEqual(IOSMangaChapterGridLayout.columnSpacing, 10)
+        XCTAssertEqual(IOSMangaChapterGridLayout.innerWidth(forPaneWidth: 520), 488)
+        XCTAssertFalse(IOSMangaChapterGridLayout.usesMultiColumnGrid(forPaneWidth: 520))
+        XCTAssertFalse(IOSMangaChapterGridLayout.usesMultiColumnGrid(forPaneWidth: 521))
+        XCTAssertTrue(IOSMangaChapterGridLayout.usesMultiColumnGrid(forPaneWidth: 522))
+        XCTAssertTrue(IOSMangaChapterGridLayout.usesMultiColumnGrid(forPaneWidth: 700))
+
+        let ch0 = UiMangaChapter(id: "ch-0", title: "Chapter 0: Prologue", subtitle: "Vol. 1", uploadedAt: nil, locked: false, url: nil)
+        let ch1 = UiMangaChapter(id: "ch-1", title: "Chapter 1: Fog Harbor", subtitle: "Vol. 1", uploadedAt: nil, locked: false, url: nil)
+        let ch2 = UiMangaChapter(id: "ch-2", title: "Chapter 2: VIP Bonus", subtitle: "Preview", uploadedAt: nil, locked: true, url: nil)
+        let ch3 = UiMangaChapter(id: "ch-3", title: "Chapter 3: Open Sea", subtitle: nil, uploadedAt: nil, locked: false, url: nil)
+        let groups = [
+            UiMangaChapterGroup(id: "main", title: UiTextRaw(string: "Main Story"), chapters: [ch0, ch1, ch2, ch3]),
+            UiMangaChapterGroup(id: "extra", title: UiTextRaw(string: "Side Stories"), chapters: [ch0]),
+        ]
+
+        // Header shows selected group inside native Menu pill (not all groups as a wrapping pill wall)
+        var selectedGroupIds: [String] = []
+        let headerView = IOSMangaChaptersHeaderView(
+            chapterGroups: groups,
+            selectedGroupId: "main",
+            chapterSortDescending: true,
+            chapterCount: 42,
+            onSelectGroup: { selectedGroupIds.append($0) },
+            onToggleSort: {}
+        )
+        let headerText = try renderPDFText(headerView, width: 390, height: 80)
+        let chaptersLabel = FlareAppleUILocalization.string("manga_detail_chapters_title", fallback: "Chapters")
+        let descLabel = FlareAppleUILocalization.string("manga_detail_sort_descending", fallback: "Descending")
+        XCTAssertTrue(headerText.contains(chaptersLabel), headerText)
+        XCTAssertTrue(headerText.contains("42"), headerText)
+        XCTAssertTrue(headerText.contains(descLabel), headerText)
+        XCTAssertFalse(
+            headerText.contains("Side Stories"),
+            "Unselected chapter group must live inside native Menu instead of wrapping inline: \(headerText)"
+        )
+
+        // Inset Grouped chapter rows render metadata with middot separator and emit chapter frames
+        let items = [
+            UiMangaChapterItem(chapter: ch0, isRead: true, isCurrent: false, lastPageIndex: 19, pageCount: 20),
+            UiMangaChapterItem(chapter: ch1, isRead: false, isCurrent: true, lastPageIndex: 4, pageCount: 20),
+            UiMangaChapterItem(chapter: ch2, isRead: false, isCurrent: false, lastPageIndex: 0, pageCount: 0),
+            UiMangaChapterItem(chapter: ch3, isRead: false, isCurrent: false, lastPageIndex: 0, pageCount: 0),
+        ]
+        let rowsStack = VStack(spacing: 0) {
+            ForEach(Array(items.enumerated()), id: \.element.chapter.id) { index, item in
+                IOSMangaChapterRowView(
+                    item: item,
+                    index: index,
+                    totalCount: items.count,
+                    onClick: {}
+                )
+            }
+        }
+        let rowsText = try renderPDFText(rowsStack, width: 390, height: 340)
+        XCTAssertTrue(rowsText.contains("Chapter 1: Fog Harbor"), rowsText)
+        XCTAssertTrue(rowsText.contains("Vol. 1"), rowsText)
+        XCTAssertTrue(rowsText.contains("5 / 20"), rowsText)
+        XCTAssertTrue(rowsText.contains("·"), rowsText)
+
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let previousKeyWindow = scene.windows.first(where: \.isKeyWindow)
+        let window = UIWindow(windowScene: scene)
+        window.frame = CGRect(x: 0, y: 0, width: 390, height: 844)
+        defer {
+            window.isHidden = true
+            window.rootViewController = nil
+            previousKeyWindow?.makeKey()
+        }
+
+        // Multi-group header mounts a native Menu UIButton and its menu options invoke onSelectGroup
+        let headerHost = UIHostingController(rootView: headerView)
+        window.rootViewController = headerHost
+        window.makeKeyAndVisible()
+        try await eventually(window: window) {
+            self.descendants(headerHost.view)
+                .compactMap { $0 as? UIButton }
+                .contains { $0.showsMenuAsPrimaryAction || $0.menu != nil }
+        }
+        let groupMenuButton = try XCTUnwrap(
+            descendants(headerHost.view)
+                .compactMap { $0 as? UIButton }
+                .first { $0.showsMenuAsPrimaryAction || $0.menu != nil }
+        )
+        XCTAssertTrue(groupMenuButton.showsMenuAsPrimaryAction)
+        XCTAssertNotNil(groupMenuButton.menu)
+        XCTAssertEqual(
+            headerView.groupMenuOptions,
+            [
+                IOSMangaChaptersHeaderView.GroupMenuOption(id: "main", label: "Main Story", isSelected: true),
+                IOSMangaChaptersHeaderView.GroupMenuOption(id: "extra", label: "Side Stories", isSelected: false),
+            ]
+        )
+        headerView.selectGroup("extra")
+        XCTAssertEqual(selectedGroupIds, ["extra"])
+        // Single-group header renders its label inline without mounting a dropdown menu button
+        let singleGroupHeader = IOSMangaChaptersHeaderView(
+            chapterGroups: [groups[0]],
+            selectedGroupId: "main",
+            chapterSortDescending: false,
+            chapterCount: 4,
+            onSelectGroup: { _ in },
+            onToggleSort: {}
+        )
+        let singleGroupText = try renderPDFText(singleGroupHeader, width: 390, height: 80)
+        XCTAssertTrue(singleGroupText.contains("Main Story"), singleGroupText)
+        let singleHeaderHost = UIHostingController(rootView: singleGroupHeader)
+        window.rootViewController = singleHeaderHost
+        window.layoutIfNeeded()
+        try await Task.sleep(for: .milliseconds(30))
+        XCTAssertFalse(
+            descendants(singleHeaderHost.view)
+                .compactMap { $0 as? UIButton }
+                .contains { $0.showsMenuAsPrimaryAction || $0.menu != nil },
+            "Single-group chapter header must not mount a multi-group Menu dropdown"
+        )
+
+        var reportedFrames: [String: CGRect] = [:]
+        window.rootViewController = UIHostingController(
+            rootView: rowsStack.onPreferenceChange(MangaChapterFramesPreferenceKey.self) {
+                reportedFrames = $0
+            }
+        )
+        try await eventually(window: window) {
+            reportedFrames.count == items.count
+        }
+        XCTAssertNotNil(reportedFrames["ch-0"])
+        XCTAssertNotNil(reportedFrames["ch-1"])
+        XCTAssertNotNil(reportedFrames["ch-2"])
+        XCTAssertNotNil(reportedFrames["ch-3"])
+
+        // Loading skeleton renders non-zero fitting geometry in both compact and regular widths
+        let compactSkeletonSize = UIHostingController(
+            rootView: IOSMangaDetailLoadingView(isRegularWidth: false)
+        ).sizeThatFits(in: CGSize(width: 390, height: 844))
+        XCTAssertGreaterThan(compactSkeletonSize.height, 300)
+
+        let regularSkeletonSize = UIHostingController(
+            rootView: IOSMangaDetailLoadingView(isRegularWidth: true)
+        ).sizeThatFits(in: CGSize(width: 1024, height: 768))
+        XCTAssertGreaterThan(regularSkeletonSize.width, 600)
+        XCTAssertGreaterThan(regularSkeletonSize.height, 300)
+    }
+
+    func testIOSMangaDetailRedesignScrollToolbarExpandedTagsAndIPadGrid() async throws {
+        let mangaKey = MicroBlogKey(id: "manga-redesign-1", host: "manga.example")
+        let accountType = AccountType.GuestPlugin(platformId: "manga-plat", host: "manga.example")
+        let sampleCover = try XCTUnwrap(
+            (makeSamplePages(count: 1)[0].status as? PageMediaStatusReady)?.original as? UiMediaImage
+        )
+        let manyChapterItems: [UiMangaChapterItem] = (1...24).map { idx in
+            UiMangaChapterItem(
+                chapter: UiMangaChapter(
+                    id: "ch-\(idx)",
+                    title: "Chapter \(idx): Starlight Voyage",
+                    subtitle: "24p",
+                    uploadedAt: nil,
+                    locked: false,
+                    url: nil
+                ),
+                isRead: idx == 1,
+                isCurrent: idx == 2,
+                lastPageIndex: idx == 2 ? 5 : 0,
+                pageCount: 24
+            )
+        }
+        let detail = UiMangaDetail(
+            pluginId: "dev.example.manga",
+            platformId: "manga-plat",
+            mangaKey: mangaKey,
+            accountType: accountType,
+            title: "Starlight Horizon",
+            altTitles: ["星海地平线"],
+            cover: sampleCover,
+            author: nil,
+            authors: ["Haruka Aoki"],
+            artists: [],
+            status: .ongoing,
+            content: makeRichSynopsis(["A voyage beyond the submerged constellations."]),
+            url: "https://manga.example/series/redesign-1",
+            updatedAt: nil,
+            readingDirection: .rtl,
+            tagGroups: [
+                UiMangaTagGroup(
+                    id: "genre",
+                    title: UiTextRaw(string: "Genre"),
+                    tags: [
+                        UiMangaTag(name: "Fantasy", clickEvent: ClickEventNoop.shared),
+                        UiMangaTag(name: "Adventure", clickEvent: ClickEventNoop.shared),
+                    ]
+                ),
+                UiMangaTagGroup(
+                    id: "mood",
+                    title: UiTextRaw(string: "Mood"),
+                    tags: [
+                        UiMangaTag(name: "Lyrical", clickEvent: ClickEventNoop.shared),
+                    ]
+                ),
+            ],
+            chapterGroups: [
+                UiMangaChapterGroup(
+                    id: "main",
+                    title: UiTextRaw(string: "Main Story"),
+                    chapters: manyChapterItems.map(\.chapter)
+                ),
+                UiMangaChapterGroup(
+                    id: "extra",
+                    title: UiTextRaw(string: "Side Stories"),
+                    chapters: [manyChapterItems[0].chapter]
+                ),
+            ],
+            isBookmarked: false,
+            bookmarkAction: ClickEventNoop.shared,
+            actions: [],
+            sourceLanguages: ["en"]
+        )
+        let readTarget = PrimaryReadTarget(
+            chapterId: "ch-2",
+            chapterTitle: "Chapter 2: Starlight Voyage",
+            initialPage: 5,
+            isContinue: true,
+            isSingleChapterWork: false
+        )
+        let compactReadTitle = MangaDetailFormatting.compactPrimaryReadButtonTitle(for: readTarget)
+
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let previousKeyWindow = scene.windows.first(where: \.isKeyWindow)
+        let window = UIWindow(windowScene: scene)
+        window.frame = CGRect(x: 0, y: 0, width: 390, height: 844)
+        defer {
+            window.isHidden = true
+            window.rootViewController = nil
+            previousKeyWindow?.makeKey()
+        }
+
+        func findRightBarButtonItems(in rootVC: UIViewController) -> [UIBarButtonItem]? {
+            func findNavController(_ vc: UIViewController) -> UINavigationController? {
+                if let nav = vc as? UINavigationController { return nav }
+                for child in vc.children {
+                    if let found = findNavController(child) { return found }
+                }
+                return nil
+            }
+            guard let navItem = findNavController(rootVC)?.topViewController?.navigationItem else {
+                return nil
+            }
+            let grouped = navItem.trailingItemGroups.flatMap(\.barButtonItems)
+            if !grouped.isEmpty {
+                return grouped
+            }
+            return navItem.rightBarButtonItems
+        }
+
+        let shareA11yLabel = FlareAppleUILocalization.string("fx_share", fallback: "Share")
+        func findStandaloneShareBarButtonItem(in rootVC: UIViewController) -> UIBarButtonItem? {
+            guard let items = findRightBarButtonItems(in: rootVC) else { return nil }
+            return items.first { item in
+                if item.accessibilityLabel == shareA11yLabel || item.title == shareA11yLabel {
+                    return true
+                }
+                if let customView = item.customView {
+                    return customView.accessibilityLabel == shareA11yLabel ||
+                        descendants(customView).contains { $0.accessibilityLabel == shareA11yLabel }
+                }
+                return false
+            }
+        }
+
+        func findNavReadCTABarButtonItem(in rootVC: UIViewController) -> UIBarButtonItem? {
+            guard let items = findRightBarButtonItems(in: rootVC) else {
+                return nil
+            }
+            return items.first { item in
+                if item.accessibilityIdentifier == "manga_nav_read_cta" || item.title == compactReadTitle {
+                    return true
+                }
+                if let customView = item.customView {
+                    if customView.accessibilityIdentifier == "manga_nav_read_cta" {
+                        return true
+                    }
+                    return descendants(customView).contains { view in
+                        view.accessibilityIdentifier == "manga_nav_read_cta" ||
+                            (view as? UIButton)?.currentTitle == compactReadTitle ||
+                            (view as? UILabel)?.text == compactReadTitle
+                    }
+                }
+                return false
+            }
+        }
+
+        // 1. Compact NavigationStack: scroll past hero activates scrolled Read CTA state & mounts distinct bar item
+        let navModel = CompactNavPathModel()
+        var navHeroVisible: Bool?
+        var navReadCTAVisible: Bool?
+        var expandedTagFrames: [String: CGRect] = [:]
+        var navigatedRoutes: [Route] = []
+        let navHost = UIHostingController(
+            rootView: CompactNavTestHost(
+                model: navModel,
+                detail: detail,
+                chapters: manyChapterItems,
+                readTarget: readTarget,
+                onHeroFrames: { _ in },
+                onBackdropFrame: { _ in },
+                onHeroVisible: { navHeroVisible = $0 },
+                onNavReadCTAVisible: { navReadCTAVisible = $0 },
+                onExpandedTagFrames: { expandedTagFrames = $0 },
+                onDummyDestinationLifecycle: { _ in },
+                onNavigate: { navigatedRoutes.append($0) }
+            )
+        )
+        window.rootViewController = navHost
+        window.makeKeyAndVisible()
+        try await eventually(window: window) {
+            navHeroVisible == true &&
+                navReadCTAVisible == false &&
+                self.descendants(navHost.view).contains { $0 is UICollectionView }
+        }
+        XCTAssertEqual(navReadCTAVisible, false)
+        XCTAssertNil(findNavReadCTABarButtonItem(in: navHost))
+
+        // Verify MangaDetailContentView mounts all expanded inline tags directly in its compact List (no tap required)
+        try await eventually(window: window) {
+            expandedTagFrames["genre:Fantasy"] != nil &&
+                expandedTagFrames["genre:Adventure"] != nil &&
+                expandedTagFrames["mood:Lyrical"] != nil
+        }
+        for key in ["genre:Fantasy", "genre:Adventure", "mood:Lyrical"] {
+            let tagFrame = try XCTUnwrap(expandedTagFrames[key], "Missing laid-out expanded tag \(key) in MangaDetailContentView")
+            XCTAssertGreaterThan(tagFrame.width, 20, "Expanded tag \(key) must have non-zero width: \(tagFrame)")
+            XCTAssertGreaterThan(tagFrame.height, 12, "Expanded tag \(key) must have non-zero height: \(tagFrame)")
+        }
+
+        let navList = try XCTUnwrap(descendants(navHost.view).compactMap { $0 as? UICollectionView }.first)
+        for offsetY in stride(from: CGFloat(220), through: 900, by: 220) {
+            navList.setContentOffset(CGPoint(x: 0, y: offsetY), animated: false)
+            window.layoutIfNeeded()
+            try await Task.sleep(for: .milliseconds(25))
+        }
+        try await eventually(window: window) {
+            navHeroVisible == false && navReadCTAVisible == true
+        }
+        XCTAssertEqual(navReadCTAVisible, true)
+        let scrolledRightItems = try XCTUnwrap(findRightBarButtonItems(in: navHost))
+        XCTAssertEqual(
+            scrolledRightItems.count,
+            2,
+            "Scrolled compact nav bar must mount two trailing items (Read CTA + More menu), got \(scrolledRightItems.count)"
+        )
+        XCTAssertNil(
+            findStandaloneShareBarButtonItem(in: navHost),
+            "Standalone Share button must relocate into More menu when scrolled Read CTA is active"
+        )
+        let readBarItem = try XCTUnwrap(
+            findNavReadCTABarButtonItem(in: navHost),
+            "Scrolled compact nav bar must expose manga_nav_read_cta bar button item; items=\(scrolledRightItems.map { ($0.title, $0.accessibilityIdentifier, $0.customView.map { String(describing: type(of: $0)) }) })"
+        )
+        if let target = readBarItem.target, let action = readBarItem.action {
+            _ = target.perform(action, with: readBarItem)
+            try await eventually(window: window) {
+                navigatedRoutes.contains(.mangaReader(accountType, mangaKey, "ch-2", 5))
+            }
+        } else if let customButton = readBarItem.customView.flatMap({
+            self.descendants($0).compactMap { $0 as? UIControl }.first
+        }) {
+            customButton.sendActions(for: .touchUpInside)
+            try await eventually(window: window) {
+                navigatedRoutes.contains(.mangaReader(accountType, mangaKey, "ch-2", 5))
+            }
+        } else {
+            XCTFail("Expected scrolled manga_nav_read_cta item to expose either UIBarButtonItem target/action or UIControl")
+        }
+
+        // Verify scrolled More menu includes Share only when shareURL != nil (and omits it when shareURL == nil or unscrolled)
+        let scrolledMoreItem = try XCTUnwrap(scrolledRightItems.first { $0 !== readBarItem })
+        XCTAssertNotNil(
+            menuForBarButtonItem(scrolledMoreItem),
+            "Scrolled trailing More toolbar item must mount a UIMenu"
+        )
+        XCTAssertEqual(
+            MangaDetailContentView.moreMenuItems(
+                includesShare: true,
+                hasLoadedDetail: true,
+                shareURL: detail.url
+            ),
+            [.share, .openInBrowser, .refresh]
+        )
+        XCTAssertEqual(
+            MangaDetailContentView.moreMenuItems(
+                includesShare: true,
+                hasLoadedDetail: true,
+                shareURL: nil
+            ),
+            [.openInBrowser, .refresh],
+            "Scrolled More menu must omit Share when shareURL is nil"
+        )
+        XCTAssertEqual(
+            MangaDetailContentView.moreMenuItems(
+                includesShare: false,
+                hasLoadedDetail: true,
+                shareURL: detail.url
+            ),
+            [.openInBrowser, .refresh],
+            "Unscrolled More menu must not duplicate standalone toolbar Share button"
+        )
+        let scrolledMoreActionsWithURL = flattenMenuActions(from: menuForBarButtonItem(scrolledMoreItem))
+        if !scrolledMoreActionsWithURL.isEmpty {
+            XCTAssertTrue(
+                scrolledMoreActionsWithURL.contains { $0.title == shareA11yLabel },
+                "Scrolled More menu must include Share when shareURL != nil; actions=\(scrolledMoreActionsWithURL.map(\.title))"
+            )
+        }
+
+        // 2. Compact NavigationStack with primaryReadTarget == nil must NOT activate scrolled Read CTA
+        let noTargetModel = CompactNavPathModel()
+        var noTargetHeroVisible: Bool?
+        var noTargetNavReadCTAVisible: Bool?
+        let noTargetHost = UIHostingController(
+            rootView: CompactNavTestHost(
+                model: noTargetModel,
+                detail: detail,
+                chapters: manyChapterItems,
+                readTarget: nil,
+                onHeroFrames: { _ in },
+                onBackdropFrame: { _ in },
+                onHeroVisible: { noTargetHeroVisible = $0 },
+                onNavReadCTAVisible: { noTargetNavReadCTAVisible = $0 },
+                onDummyDestinationLifecycle: { _ in }
+            )
+        )
+        window.rootViewController = noTargetHost
+        try await eventually(window: window) {
+            noTargetHeroVisible == true &&
+                noTargetNavReadCTAVisible == false &&
+                self.descendants(noTargetHost.view).contains { $0 is UICollectionView }
+        }
+        let noTargetList = try XCTUnwrap(descendants(noTargetHost.view).compactMap { $0 as? UICollectionView }.first)
+        for offsetY in stride(from: CGFloat(220), through: 900, by: 220) {
+            noTargetList.setContentOffset(CGPoint(x: 0, y: offsetY), animated: false)
+            window.layoutIfNeeded()
+            try await Task.sleep(for: .milliseconds(25))
+        }
+        try await eventually(window: window) { noTargetHeroVisible == false }
+        XCTAssertEqual(
+            noTargetNavReadCTAVisible,
+            false,
+            "Scrolled nav bar must not activate manga_nav_read_cta when primaryReadTarget is nil"
+        )
+        XCTAssertNil(findNavReadCTABarButtonItem(in: noTargetHost))
+
+        // 3. iPad regular width (1024x768 -> right pane ~655pt >= 522pt) renders side-by-side multi-column chapter grid
+        let fourChapters = Array(manyChapterItems.prefix(4))
+        var widePaneFrames = MangaDetailPaneFrames()
+        var wideChapterFrames: [String: CGRect] = [:]
+        window.frame = CGRect(x: 0, y: 0, width: 1024, height: 768)
+        let wideHost = UIHostingController(
+            rootView: MangaDetailContentView(
+                detail: UiStateSuccess(data: detail),
+                selectedGroupId: "main",
+                chapters: fourChapters,
+                primaryReadTarget: readTarget,
+                onNavigate: { _ in }
+            )
+            .environment(\.horizontalSizeClass, .regular)
+            .onPreferenceChange(MangaDetailPaneFramesPreferenceKey.self) { widePaneFrames = $0 }
+            .onPreferenceChange(MangaChapterFramesPreferenceKey.self) { wideChapterFrames = $0 }
+        )
+        window.rootViewController = wideHost
+        try await eventually(window: window) {
+            widePaneFrames.heroCard != nil &&
+                widePaneFrames.chaptersSection != nil &&
+                wideChapterFrames["ch-1"] != nil &&
+                wideChapterFrames["ch-2"] != nil
+        }
+        let wideHero = try XCTUnwrap(widePaneFrames.heroCard)
+        let wideChaptersHeader = try XCTUnwrap(widePaneFrames.chaptersSection)
+        XCTAssertLessThan(wideHero.maxX, wideChaptersHeader.minX)
+        let gridCh1 = try XCTUnwrap(wideChapterFrames["ch-1"])
+        let gridCh2 = try XCTUnwrap(wideChapterFrames["ch-2"])
+        XCTAssertEqual(
+            gridCh1.minY,
+            gridCh2.minY,
+            accuracy: 4.0,
+            "Wide iPad right pane (~655pt >= 522pt) must place chapter cards side-by-side (\(gridCh1) vs \(gridCh2))"
+        )
+        XCTAssertLessThan(gridCh1.maxX, gridCh2.minX)
+
+        // 4. Narrow regular Split View (820x768 -> inspector 320pt, right pane ~499pt < 522pt) stays on single-column List
+        var narrowChapterFrames: [String: CGRect] = [:]
+        window.frame = CGRect(x: 0, y: 0, width: 820, height: 768)
+        let narrowHost = UIHostingController(
+            rootView: MangaDetailContentView(
+                detail: UiStateSuccess(data: detail),
+                selectedGroupId: "main",
+                chapters: fourChapters,
+                primaryReadTarget: readTarget,
+                onNavigate: { _ in }
+            )
+            .environment(\.horizontalSizeClass, .regular)
+            .onPreferenceChange(MangaChapterFramesPreferenceKey.self) { narrowChapterFrames = $0 }
+        )
+        window.rootViewController = narrowHost
+        try await eventually(window: window) {
+            narrowChapterFrames["ch-1"] != nil &&
+                narrowChapterFrames["ch-2"] != nil &&
+                self.descendants(narrowHost.view).contains { $0 is UICollectionView }
+        }
+        let listCh1 = try XCTUnwrap(narrowChapterFrames["ch-1"])
+        let listCh2 = try XCTUnwrap(narrowChapterFrames["ch-2"])
+        XCTAssertLessThanOrEqual(
+            listCh1.maxY,
+            listCh2.minY + 2.0,
+            "Narrow regular right pane (~499pt < 522pt) must stack chapters vertically in List (\(listCh1) vs \(listCh2))"
+        )
+        XCTAssertEqual(listCh1.minX, listCh2.minX, accuracy: 4.0)
+    }
+
+    func testIOSMangaDetailInvalidDatesCenteredPillLayoutAndAccessibilityHeader() async throws {
+        // 1. Out-of-range UiDateTime (displayDate == nil) must NOT emit a dangling middot in hero or chapter rows
+        let invalidDate = KotlinInstant.companion.fromEpochMilliseconds(
+            epochMilliseconds: -100_000_000_000_000
+        ).toUi()
+        XCTAssertNil(invalidDate.displayDate, "Fixture UiDateTime must have displayDate == nil")
+
+        let mangaKey = MicroBlogKey(id: "manga-invalid-date", host: "manga.example")
+        let accountType = AccountType.GuestPlugin(platformId: "manga-plat", host: "manga.example")
+        let invalidDateDetail = UiMangaDetail(
+            pluginId: "dev.example.manga",
+            platformId: "manga-plat",
+            mangaKey: mangaKey,
+            accountType: accountType,
+            title: "Out of Range Date",
+            altTitles: [],
+            cover: nil,
+            author: nil,
+            authors: [],
+            artists: [],
+            status: .ongoing,
+            content: nil,
+            url: nil,
+            updatedAt: invalidDate,
+            readingDirection: .rtl,
+            tagGroups: [],
+            chapterGroups: [],
+            isBookmarked: false,
+            bookmarkAction: ClickEventNoop.shared,
+            actions: [],
+            sourceLanguages: ["en"]
+        )
+        let heroText = try renderPDFText(
+            IOSMangaHeroHeaderView(
+                detail: invalidDateDetail,
+                primaryReadTarget: nil,
+                readChapterCount: 0,
+                totalChapterCount: 1,
+                onOpenCover: { _ in },
+                onOpenProfile: { _, _ in },
+                onOpenReader: { _, _ in }
+            ),
+            width: 390,
+            height: 220
+        )
+        XCTAssertFalse(
+            heroText.contains("·"),
+            "Hero must not emit a dangling middot when updatedAt.displayDate == nil: \(heroText)"
+        )
+
+        let invalidDateChapter = UiMangaChapterItem(
+            chapter: UiMangaChapter(
+                id: "ch-invalid-date",
+                title: "Chapter 1",
+                subtitle: "Vol. 1",
+                uploadedAt: invalidDate,
+                locked: false,
+                url: nil
+            ),
+            isRead: false,
+            isCurrent: false,
+            lastPageIndex: 0,
+            pageCount: 0
+        )
+        let chapterText = try renderPDFText(
+            IOSMangaChapterRowView(item: invalidDateChapter, index: 0, totalCount: 1, onClick: {}),
+            width: 390,
+            height: 120
+        )
+        XCTAssertFalse(
+            chapterText.contains("·"),
+            "Chapter row must not emit a dangling middot when uploadedAt.displayDate == nil: \(chapterText)"
+        )
+
+        // 2. StatusActionsView centered pill renders centered (not pinned to leading edge) for 1 and 4 actions,
+        //    and narrow widths (248pt & 60pt) preserve minimum icon slot width (28pt) without overflowing bounds.maxX
+        let fourActions: [ActionMenu] = [
+            ActionMenu.Item(updateKey: "a1", icon: .like, text: nil, count: UiNumber(value: 1200), color: .contentColor, clickEvent: ClickEventNoop.shared, actionFamily: .like, enabled: true),
+            ActionMenu.Item(updateKey: "a2", icon: .bookmark, text: nil, count: UiNumber(value: 842), color: .contentColor, clickEvent: ClickEventNoop.shared, actionFamily: .bookmark, enabled: true),
+            ActionMenu.Item(updateKey: "a3", icon: .comment, text: nil, count: UiNumber(value: 96), color: .contentColor, clickEvent: ClickEventNoop.shared, actionFamily: .comment, enabled: true),
+            ActionMenu.Item(updateKey: "a4", icon: .share, text: nil, count: UiNumber(value: 38), color: .contentColor, clickEvent: ClickEventNoop.shared, actionFamily: .share, enabled: true),
+        ]
+
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let previousKeyWindow = scene.windows.first(where: \.isKeyWindow)
+        let pillWindow = UIWindow(windowScene: scene)
+        pillWindow.frame = CGRect(x: 0, y: 0, width: 390, height: 200)
+        defer {
+            pillWindow.isHidden = true
+            pillWindow.rootViewController = nil
+            previousKeyWindow?.makeKey()
+        }
+
+        struct PillBoundsKey: PreferenceKey {
+            static let defaultValue: CGRect = .zero
+            static func reduce(value: inout CGRect, nextValue: () -> CGRect) {
+                let next = nextValue()
+                if next != .zero { value = next }
+            }
+        }
+
+        func measureHostedCenteredPill(actions: [ActionMenu]) async throws -> CGRect {
+            var measured: CGRect = .zero
+            let host = UIHostingController(
+                rootView: VStack(alignment: .center) {
+                    StatusActionsView(
+                        data: actions,
+                        useText: false,
+                        applyPostActionLayout: false,
+                        isDetail: true,
+                        postKey: "centered-pill-\(actions.count)",
+                        rowStyle: .centeredPill(spacing: 20)
+                    )
+                    .padding(.horizontal, 20)
+                    .padding(.vertical, 8)
+                    .background {
+                        GeometryReader { proxy in
+                            Color.clear.preference(key: PillBoundsKey.self, value: proxy.frame(in: .global))
+                        }
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .onPreferenceChange(PillBoundsKey.self) { measured = $0 }
+            )
+            pillWindow.rootViewController = host
+            pillWindow.makeKeyAndVisible()
+            try await eventually(window: pillWindow) { measured.width > 10 }
+            return measured
+        }
+
+        let singlePillFrame = try await measureHostedCenteredPill(actions: [fourActions[0]])
+        XCTAssertLessThan(singlePillFrame.width, 180, "1-action centered pill must hug content: \(singlePillFrame)")
+        XCTAssertEqual(
+            singlePillFrame.midX,
+            195,
+            accuracy: 2.0,
+            "1-action centered pill must be horizontally centered in 390pt container: \(singlePillFrame)"
+        )
+        XCTAssertGreaterThan(
+            singlePillFrame.minX,
+            100,
+            "1-action centered pill must not pin to leading edge: \(singlePillFrame)"
+        )
+
+        let multiPillFrame = try await measureHostedCenteredPill(actions: fourActions)
+        XCTAssertGreaterThan(
+            multiPillFrame.width,
+            singlePillFrame.width + 60,
+            "4-action centered pill must expand beyond 1-action width: \(multiPillFrame) vs \(singlePillFrame)"
+        )
+        XCTAssertLessThanOrEqual(multiPillFrame.width, 390.5)
+        XCTAssertEqual(
+            multiPillFrame.midX,
+            195,
+            accuracy: 2.0,
+            "4-action centered pill must be horizontally centered in 390pt container: \(multiPillFrame)"
+        )
+        XCTAssertGreaterThan(
+            multiPillFrame.minX,
+            10,
+            "4-action centered pill must not pin to leading edge: \(multiPillFrame)"
+        )
+
+        let sizes248 = StatusActionCenteredPillLayout.resolvedFrames(
+            in: CGRect(x: 0, y: 0, width: 248, height: 32),
+            naturalSizes: Array(repeating: CGSize(width: 68, height: 28), count: 4),
+            spacing: 20
+        )
+        XCTAssertEqual(sizes248.count, 4)
+        let minIconSlot = StatusActionLayoutMetrics.iconWidth + StatusActionLayoutMetrics.padding * 2
+        for frame in sizes248 {
+            XCTAssertGreaterThanOrEqual(frame.width, minIconSlot, "Icon slot must not shrink below minimum (\(frame))")
+            XCTAssertGreaterThanOrEqual(frame.minX, -0.5)
+            XCTAssertLessThanOrEqual(frame.maxX, 248.5, "Pill item must not overflow narrow container (\(frame))")
+        }
+        let sizesExtreme = StatusActionCenteredPillLayout.resolvedFrames(
+            in: CGRect(x: 0, y: 0, width: 60, height: 32),
+            naturalSizes: Array(repeating: CGSize(width: 68, height: 28), count: 4),
+            spacing: 20
+        )
+        for frame in sizesExtreme {
+            XCTAssertGreaterThanOrEqual(frame.minX, -0.5)
+            XCTAssertLessThanOrEqual(frame.maxX, 60.5, "Extreme narrow pill must not overflow bounds.maxX (\(frame))")
+        }
+
+        // 3. IOSMangaChaptersHeaderView stacks vertically at accessibility3 instead of crushing single-line HStack
+        let ch = invalidDateChapter.chapter
+        let headerGroups = [
+            UiMangaChapterGroup(id: "g1", title: UiTextRaw(string: "Main Story Volume Collection"), chapters: [ch]),
+            UiMangaChapterGroup(id: "g2", title: UiTextRaw(string: "Extras"), chapters: [ch]),
+        ]
+        let standardHeaderSize = UIHostingController(
+            rootView: IOSMangaChaptersHeaderView(
+                chapterGroups: headerGroups,
+                selectedGroupId: "g1",
+                chapterSortDescending: true,
+                chapterCount: 128,
+                onSelectGroup: { _ in },
+                onToggleSort: {}
+            )
+            .environment(\.dynamicTypeSize, .large)
+        ).sizeThatFits(in: CGSize(width: 375, height: 300))
+
+        let a11yHeaderSize = UIHostingController(
+            rootView: IOSMangaChaptersHeaderView(
+                chapterGroups: headerGroups,
+                selectedGroupId: "g1",
+                chapterSortDescending: true,
+                chapterCount: 128,
+                onSelectGroup: { _ in },
+                onToggleSort: {}
+            )
+            .environment(\.dynamicTypeSize, .accessibility3)
+        ).sizeThatFits(in: CGSize(width: 375, height: 400))
+        XCTAssertGreaterThan(
+            a11yHeaderSize.height,
+            standardHeaderSize.height + 24,
+            "Accessibility Dynamic Type chapters header (\(a11yHeaderSize.height)) must stack vertically rather than squeezing into one HStack (\(standardHeaderSize.height))"
+        )
+    }
+
     func testIOSReaderChapterSheetMoreMenuAndSpreadPageActions() async throws {
         let ch1 = UiMangaChapter(id: "ch-1", title: "Chapter 1: Dawn", subtitle: "Vol. 1", uploadedAt: nil, locked: false, url: "https://manga.example/ch/1")
         let ch2 = UiMangaChapter(id: "ch-2", title: "Chapter 2: Horizon", subtitle: "Vol. 1", uploadedAt: nil, locked: false, url: "https://manga.example/ch/2")
@@ -2590,8 +3727,453 @@ final class MangaReaderAndDetailTests: XCTestCase {
         )
     }
 
+    func testIOSMangaReaderSettingsSheetVisualDirectionsAdaptiveHeightAndWideToggles() async throws {
+        let pages = makeSamplePages(count: 4)
+        let spreadSlots: [any ReaderSlot] = [
+            ReaderSlotDouble(leftPageIndex: 1, rightPageIndex: 0, primaryPageIndex: 0),
+            ReaderSlotDouble(leftPageIndex: 3, rightPageIndex: 2, primaryPageIndex: 2),
+        ]
+        let narrowState = FakeMangaReaderState(direction: .rtl, pages: pages, slots: spreadSlots)
+        let widePagedState = FakeMangaReaderState(direction: .rtl, pages: pages, slots: spreadSlots)
+        widePagedState.setDoublePageSpread(enabled: true)
+        let wideWebtoonState = FakeMangaReaderState(direction: .webtoon, pages: pages, slots: spreadSlots)
+
+        XCTAssertEqual(IOSMangaReaderSettingsSheet.clampedDetentHeight(measured: 0, isWideViewport: false), 230)
+        XCTAssertEqual(IOSMangaReaderSettingsSheet.clampedDetentHeight(measured: 0, isWideViewport: true), 340)
+        XCTAssertEqual(IOSMangaReaderSettingsSheet.clampedDetentHeight(measured: 50, isWideViewport: false), 200)
+        XCTAssertEqual(IOSMangaReaderSettingsSheet.clampedDetentHeight(measured: 900, isWideViewport: true), 480)
+
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let previousKeyWindow = scene.windows.first(where: \.isKeyWindow)
+        let window = UIWindow(windowScene: scene)
+        window.frame = CGRect(x: 0, y: 0, width: 390, height: 600)
+        defer {
+            window.isHidden = true
+            window.rootViewController = nil
+            previousKeyWindow?.makeKey()
+        }
+
+        // 1. Narrow viewport: 0 UISwitches and compact detent height (< 280)
+        var narrowMeasuredHeight: CGFloat = 0
+        let narrowHost = UIHostingController(
+            rootView: IOSMangaReaderSettingsSheet(
+                state: narrowState,
+                isWideViewport: false,
+                showsCloseButton: true,
+                onDismiss: {},
+                onMeasuredHeightChange: { narrowMeasuredHeight = $0 }
+            )
+        )
+        window.rootViewController = narrowHost
+        window.makeKeyAndVisible()
+        try await eventually(window: window) { narrowMeasuredHeight > 0 }
+        try await Task.sleep(for: .milliseconds(30))
+        XCTAssertEqual(
+            countSubviews(ofType: UISwitch.self, in: narrowHost.view),
+            0,
+            "Narrow viewport must hide wide-screen spread/webtoon toggles"
+        )
+        let narrowDetentHeight = IOSMangaReaderSettingsSheet.clampedDetentHeight(
+            measured: narrowMeasuredHeight,
+            isWideViewport: false
+        )
+        XCTAssertLessThan(
+            narrowDetentHeight,
+            280,
+            "Expected compact detent height (< 280) on narrow viewport, got \(narrowDetentHeight)"
+        )
+
+        // 2. Wide paged viewport with doublePageSpread == true: 2 UISwitches and taller than narrow
+        var widePagedMeasuredHeight: CGFloat = 0
+        let widePagedHost = UIHostingController(
+            rootView: IOSMangaReaderSettingsSheet(
+                state: widePagedState,
+                isWideViewport: true,
+                showsCloseButton: true,
+                onDismiss: {},
+                onMeasuredHeightChange: { widePagedMeasuredHeight = $0 }
+            )
+        )
+        window.rootViewController = widePagedHost
+        try await eventually(window: window) {
+            widePagedMeasuredHeight > 0 &&
+                self.countSubviews(ofType: UISwitch.self, in: widePagedHost.view) == 2
+        }
+        let widePagedDetentHeight = IOSMangaReaderSettingsSheet.clampedDetentHeight(
+            measured: widePagedMeasuredHeight,
+            isWideViewport: true
+        )
+        XCTAssertGreaterThan(
+            widePagedDetentHeight,
+            narrowDetentHeight,
+            "Wide paged settings (\(widePagedDetentHeight)) must be taller than narrow settings (\(narrowDetentHeight))"
+        )
+
+        // 3. Wide webtoon viewport: 1 UISwitch
+        let wideWebtoonHost = UIHostingController(
+            rootView: IOSMangaReaderSettingsSheet(
+                state: wideWebtoonState,
+                isWideViewport: true,
+                showsCloseButton: false,
+                onDismiss: {}
+            )
+        )
+        window.rootViewController = wideWebtoonHost
+        try await eventually(window: window) {
+            self.countSubviews(ofType: UISwitch.self, in: wideWebtoonHost.view) == 1
+        }
+
+        // 4. Localized labels for rtl, ltr, and webtoon appear in rendered PDF text
+        let renderedPDF = try renderPDFText(
+            IOSMangaReaderSettingsSheet(
+                state: widePagedState,
+                isWideViewport: true,
+                showsCloseButton: true,
+                onDismiss: {}
+            ).settingsContent,
+            width: 390,
+            height: 400
+        )
+        XCTAssertTrue(renderedPDF.contains(MangaReadingDirection.rtl.localizedLabel), renderedPDF)
+        XCTAssertTrue(renderedPDF.contains(MangaReadingDirection.ltr.localizedLabel), renderedPDF)
+        XCTAssertTrue(renderedPDF.contains(MangaReadingDirection.webtoon.localizedLabel), renderedPDF)
+
+        // 5. Accessibility Dynamic Type stacks the 3 direction cards vertically instead of cramming 3 columns
+        var accessibilityMeasuredHeight: CGFloat = 0
+        let accessibilityHost = UIHostingController(
+            rootView: IOSMangaReaderSettingsSheet(
+                state: narrowState,
+                isWideViewport: false,
+                showsCloseButton: true,
+                onDismiss: {},
+                onMeasuredHeightChange: { accessibilityMeasuredHeight = $0 }
+            )
+            .environment(\.dynamicTypeSize, .accessibility3)
+        )
+        window.rootViewController = accessibilityHost
+        try await eventually(window: window) { accessibilityMeasuredHeight > narrowMeasuredHeight + 60 }
+
+        // 6. Verify backward-compatible compactSpacing & onScrubbingChanged parameters on MangaReaderScrubberView
+        let scrubberHost = UIHostingController(
+            rootView: MangaReaderScrubberView(
+                pageCount: 10,
+                currentPageIndex: 2,
+                isRtl: false,
+                compactSpacing: true,
+                onScrubbingChanged: { _, _ in },
+                onPageSelected: { _ in }
+            )
+        )
+        window.rootViewController = scrubberHost
+        window.layoutIfNeeded()
+    }
+
+    func testIOSMangaReaderChapterListSheetInsetGroupedRowsGroupMenuSortAndLockedAlert() async throws {
+        let ch0Read = UiMangaChapter(id: "ch-0", title: "Chapter 0: Prologue", subtitle: "12p", uploadedAt: nil, locked: false, url: nil)
+        let ch1Current = UiMangaChapter(id: "ch-1", title: "Chapter 1: Start", subtitle: "20p", uploadedAt: nil, locked: false, url: nil)
+        let ch2Resume = UiMangaChapter(id: "ch-2", title: "Chapter 2: Resume", subtitle: "24p", uploadedAt: nil, locked: false, url: nil)
+        let ch3Locked = UiMangaChapter(id: "ch-3", title: "Chapter 3: VIP", subtitle: "28p", uploadedAt: nil, locked: true, url: "https://manga.example/ch/3")
+
+        let pages = makeSamplePages(count: 4)
+        let slots: [any ReaderSlot] = (0..<4).map { ReaderSlotSingle(pageIndex: Int32($0)) }
+        let fakeState = FakeMangaReaderState(direction: .rtl, pages: pages, slots: slots)
+        fakeState.activeChapterId = "ch-1"
+        fakeState.chapterGroups = [
+            UiMangaChapterGroup(id: "main", title: UiTextRaw(string: "Main Story"), chapters: [ch0Read, ch1Current, ch2Resume, ch3Locked]),
+            UiMangaChapterGroup(id: "extras", title: UiTextRaw(string: "Extras"), chapters: [ch0Read]),
+        ]
+        fakeState.selectedChapterGroupId = "main"
+        fakeState.chapterSortDescending = true
+        fakeState.chapterItems = [
+            ReaderChapterItem(chapter: ch3Locked, isCurrent: false, isRead: false, lastPageIndex: 0),
+            ReaderChapterItem(chapter: ch2Resume, isCurrent: false, isRead: false, lastPageIndex: 5),
+            ReaderChapterItem(chapter: ch1Current, isCurrent: true, isRead: false, lastPageIndex: 0),
+            ReaderChapterItem(chapter: ch0Read, isCurrent: false, isRead: true, lastPageIndex: 11),
+        ]
+
+        let controller = MangaReaderInteractionController()
+        let hostModel = ReaderTestHostModel(state: fakeState, controller: controller)
+
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let previousKeyWindow = scene.windows.first(where: \.isKeyWindow)
+        let window = UIWindow(windowScene: scene)
+        window.frame = CGRect(x: 0, y: 0, width: 390, height: 600)
+        defer {
+            window.isHidden = true
+            window.rootViewController = nil
+            previousKeyWindow?.makeKey()
+        }
+
+        var chapterRowFrames: [String: CGRect] = [:]
+        @MainActor
+        struct IOSChapterListTestHost: View {
+            @Bindable var model: ReaderTestHostModel
+            let onFrames: ([String: CGRect]) -> Void
+
+            var body: some View {
+                IOSMangaReaderChapterListSheet(
+                    state: model.snapshot,
+                    showsCloseButton: true,
+                    onDismiss: {}
+                )
+                .onPreferenceChange(MangaChapterFramesPreferenceKey.self, perform: onFrames)
+            }
+        }
+
+        let hostController = UIHostingController(
+            rootView: IOSChapterListTestHost(model: hostModel) { chapterRowFrames = $0 }
+        )
+        window.rootViewController = hostController
+        window.makeKeyAndVisible()
+
+        try await eventually(window: window) {
+            chapterRowFrames["ch-1"] != nil &&
+                chapterRowFrames["ch-2"] != nil &&
+                chapterRowFrames["ch-3"] != nil &&
+                chapterRowFrames["ch-0"] != nil
+        }
+
+        // 1. Descending order places ch-3 above ch-1
+        XCTAssertLessThan(
+            try XCTUnwrap(chapterRowFrames["ch-3"]).minY,
+            try XCTUnwrap(chapterRowFrames["ch-1"]).minY,
+            "Descending chapter list should place ch-3 above ch-1"
+        )
+
+        // 2. Group switcher uses a Menu-backed UIButton (showsMenuAsPrimaryAction == true) when chapterGroups.count > 1
+        let menuButtons = visibleSubviews(ofType: UIButton.self, in: hostController.view).filter {
+            $0.showsMenuAsPrimaryAction
+        }
+        XCTAssertFalse(
+            menuButtons.isEmpty,
+            "Expected a Menu-backed UIButton (showsMenuAsPrimaryAction == true) for chapter groups switcher"
+        )
+
+        // 3. Sort toggle flips order so ch-1 sits above ch-3
+        XCTAssertTrue(fakeState.chapterSortDescending)
+        IOSMangaReaderChapterListSheet.handleToggleSort(state: hostModel.snapshot)
+        XCTAssertFalse(fakeState.chapterSortDescending)
+        XCTAssertEqual(fakeState.toggleChapterSortCount, 1)
+
+        try await eventually(window: window) {
+            guard let ch1Rect = chapterRowFrames["ch-1"],
+                  let ch3Rect = chapterRowFrames["ch-3"] else { return false }
+            return ch1Rect.minY < ch3Rect.minY
+        }
+
+        // 4. Resume page label renders "Page 6" for unread partially-read chapter, omits "Page 1" and "Page 12"
+        let chapterListPDF = try renderPDFText(
+            VStack(spacing: 0) {
+                IOSMangaReaderChapterListSheet(
+                    state: hostModel.snapshot,
+                    showsCloseButton: true,
+                    onDismiss: {}
+                ).chapterRows
+            },
+            width: 390,
+            height: 520
+        )
+        let expectedResumeLabel = FlareAppleUILocalization.string(
+            "manga_reader_page_number",
+            fallback: "Page %lld",
+            arguments: [Int64(6)]
+        )
+        let unexpectedZeroPageLabel = FlareAppleUILocalization.string(
+            "manga_reader_page_number",
+            fallback: "Page %lld",
+            arguments: [Int64(1)]
+        )
+        let unexpectedReadPageLabel = FlareAppleUILocalization.string(
+            "manga_reader_page_number",
+            fallback: "Page %lld",
+            arguments: [Int64(12)]
+        )
+        let normalizedChapterPDF = chapterListPDF
+            .replacingOccurrences(of: "\u{2EDA}", with: "\u{9875}")
+            .replacingOccurrences(of: "\u{2FB4}", with: "\u{9801}")
+            .precomposedStringWithCompatibilityMapping
+        XCTAssertTrue(
+            normalizedChapterPDF.contains(expectedResumeLabel.precomposedStringWithCompatibilityMapping),
+            chapterListPDF
+        )
+        XCTAssertFalse(
+            normalizedChapterPDF.contains(unexpectedZeroPageLabel.precomposedStringWithCompatibilityMapping),
+            chapterListPDF
+        )
+        XCTAssertFalse(
+            normalizedChapterPDF.contains(unexpectedReadPageLabel.precomposedStringWithCompatibilityMapping),
+            chapterListPDF
+        )
+
+        // 5. handleChapterTap returns locked chapter without dismissing; unlocked selects + dismisses
+        var dismissed = false
+        let lockedPrompt = IOSMangaReaderChapterListSheet.handleChapterTap(
+            ReaderChapterItem(chapter: ch3Locked, isCurrent: false, isRead: false, lastPageIndex: 0),
+            state: hostModel.snapshot,
+            onDismiss: { dismissed = true }
+        )
+        XCTAssertEqual(lockedPrompt?.id, "ch-3")
+        XCTAssertNil(fakeState.selectedChapterId)
+        XCTAssertFalse(dismissed)
+
+        let unlockedPrompt = IOSMangaReaderChapterListSheet.handleChapterTap(
+            ReaderChapterItem(chapter: ch2Resume, isCurrent: false, isRead: false, lastPageIndex: 5),
+            state: hostModel.snapshot,
+            onDismiss: { dismissed = true }
+        )
+        XCTAssertNil(unlockedPrompt)
+        XCTAssertEqual(fakeState.selectedChapterId, "ch-2")
+        XCTAssertTrue(dismissed)
+
+        // 6. VoiceOver status distinguishes current, read, locked, and unread chapters cleanly
+        let currentStatus = IOSMangaReaderChapterListSheet.chapterRowAccessibilityStatus(
+            item: ReaderChapterItem(chapter: ch1Current, isCurrent: true, isRead: false, lastPageIndex: 0),
+            isCurrent: true
+        )
+        let readStatus = IOSMangaReaderChapterListSheet.chapterRowAccessibilityStatus(
+            item: ReaderChapterItem(chapter: ch0Read, isCurrent: false, isRead: true, lastPageIndex: 11),
+            isCurrent: false
+        )
+        let lockedStatus = IOSMangaReaderChapterListSheet.chapterRowAccessibilityStatus(
+            item: ReaderChapterItem(chapter: ch3Locked, isCurrent: false, isRead: false, lastPageIndex: 0),
+            isCurrent: false
+        )
+        let unreadStatus = IOSMangaReaderChapterListSheet.chapterRowAccessibilityStatus(
+            item: ReaderChapterItem(chapter: ch2Resume, isCurrent: false, isRead: false, lastPageIndex: 5),
+            isCurrent: false
+        )
+        XCTAssertNotNil(currentStatus)
+        XCTAssertNotNil(readStatus)
+        XCTAssertNotNil(lockedStatus)
+        XCTAssertNil(unreadStatus)
+        XCTAssertEqual(Set([currentStatus, readStatus, lockedStatus].compactMap { $0 }).count, 3)
+
+        // 7. Compact 375 pt width with a long group name keeps groupMenu constrained without overlapping trailing toolbar buttons
+        fakeState.chapterGroups = [
+            UiMangaChapterGroup(id: "main", title: UiTextRaw(string: "Very Long Chapter Group Name That Must Not Crowd Toolbar"), chapters: [ch0Read, ch1Current]),
+            UiMangaChapterGroup(id: "extras", title: UiTextRaw(string: "Extras"), chapters: [ch0Read]),
+        ]
+        window.frame = CGRect(x: 0, y: 0, width: 375, height: 600)
+        let compactToolbarHost = UIHostingController(
+            rootView: IOSMangaReaderChapterListSheet(
+                state: fakeState,
+                showsCloseButton: true,
+                onDismiss: {}
+            )
+        )
+        window.rootViewController = compactToolbarHost
+        window.layoutIfNeeded()
+        try await eventually(window: window) {
+            self.visibleSubviews(ofType: UIButton.self, in: compactToolbarHost.view).contains {
+                $0.showsMenuAsPrimaryAction && $0.bounds.width > 0
+            }
+        }
+        let compactButtons = visibleSubviews(ofType: UIButton.self, in: compactToolbarHost.view).filter {
+            $0.convert($0.bounds, to: window).minY < 100
+        }
+        let compactMenuButton = try XCTUnwrap(compactButtons.first(where: \.showsMenuAsPrimaryAction))
+        let compactMenuFrame = compactMenuButton.convert(compactMenuButton.bounds, to: window)
+        XCTAssertLessThanOrEqual(
+            compactMenuFrame.width,
+            148,
+            "Long group name must truncate instead of crowding compact toolbar: \(compactMenuFrame)"
+        )
+        let trailingButtons = compactButtons.filter { !$0.showsMenuAsPrimaryAction }
+        if let trailingMinX = trailingButtons.map({ $0.convert($0.bounds, to: window).minX }).min() {
+            XCTAssertLessThan(
+                compactMenuFrame.maxX,
+                trailingMinX,
+                "Constrained groupMenu (\(compactMenuFrame)) must not overlap trailing toolbar buttons (\(trailingMinX))"
+            )
+        }
+
+        // 8. At Accessibility Dynamic Type (.accessibility3), chapter rows stack metadata segments and expand cleanly
+        let validUploadedAt = KotlinInstant.companion.fromEpochMilliseconds(
+            epochMilliseconds: 1_700_000_000_000
+        ).toUi()
+        XCTAssertNotNil(validUploadedAt.displayDate)
+        let richChapter = UiMangaChapter(
+            id: "ch-rich",
+            title: "Chapter 42: Extended Accessibility Title",
+            subtitle: "Volume 5 Special Edition Subtitle",
+            uploadedAt: validUploadedAt,
+            locked: false,
+            url: nil
+        )
+        let richState = FakeMangaReaderState(direction: .rtl, pages: pages, slots: slots)
+        richState.chapterItems = [
+            ReaderChapterItem(chapter: richChapter, isCurrent: false, isRead: false, lastPageIndex: 5)
+        ]
+
+        @MainActor
+        struct ChapterRowSizingHost: View {
+            let state: any MangaReaderPresenterState
+            let dynamicTypeSize: DynamicTypeSize
+            let onFrames: ([String: CGRect]) -> Void
+
+            var body: some View {
+                VStack(spacing: 0) {
+                    IOSMangaReaderChapterListSheet(
+                        state: state,
+                        showsCloseButton: false,
+                        onDismiss: {}
+                    ).chapterRows
+                }
+                .environment(\.dynamicTypeSize, dynamicTypeSize)
+                .onPreferenceChange(MangaChapterFramesPreferenceKey.self, perform: onFrames)
+            }
+        }
+
+        var largeRowFrames: [String: CGRect] = [:]
+        window.frame = CGRect(x: 0, y: 0, width: 375, height: 800)
+        window.rootViewController = UIHostingController(
+            rootView: ChapterRowSizingHost(state: richState, dynamicTypeSize: .large) {
+                largeRowFrames = $0
+            }
+        )
+        window.layoutIfNeeded()
+        try await eventually(window: window) { largeRowFrames["ch-rich"] != nil }
+        let largeRowHeight = try XCTUnwrap(largeRowFrames["ch-rich"]).height
+
+        var ax3RowFrames: [String: CGRect] = [:]
+        window.rootViewController = UIHostingController(
+            rootView: ChapterRowSizingHost(state: richState, dynamicTypeSize: .accessibility3) {
+                ax3RowFrames = $0
+            }
+        )
+        window.layoutIfNeeded()
+        try await eventually(window: window) { ax3RowFrames["ch-rich"] != nil }
+        let ax3RowHeight = try XCTUnwrap(ax3RowFrames["ch-rich"]).height
+
+        XCTAssertGreaterThan(
+            ax3RowHeight,
+            largeRowHeight + 60,
+            "Chapter row should expand vertically at .accessibility3 to stack metadata (large=\(largeRowHeight), ax3=\(ax3RowHeight))"
+        )
+    }
+
     func testIOSReaderBottomScrubberCapsuleAndWideViewportBounds() async throws {
+        // Inline chapter jump buttons require non-AX Dynamic Type and capsule width >= 244pt (preserves standard 393pt iPhone 253pt capsule).
+        XCTAssertFalse(IOSMangaReaderBottomDock.showsInlineChapterJumpButtons(capsuleWidth: 0, isAccessibilitySize: false))
+        XCTAssertFalse(IOSMangaReaderBottomDock.showsInlineChapterJumpButtons(capsuleWidth: 235, isAccessibilitySize: false))
+        XCTAssertTrue(IOSMangaReaderBottomDock.showsInlineChapterJumpButtons(capsuleWidth: 244, isAccessibilitySize: false))
+        XCTAssertTrue(IOSMangaReaderBottomDock.showsInlineChapterJumpButtons(capsuleWidth: 253, isAccessibilitySize: false))
+        XCTAssertFalse(IOSMangaReaderBottomDock.showsInlineChapterJumpButtons(capsuleWidth: 532, isAccessibilitySize: true))
+
         let pages = makeSamplePages(count: 20)
+        let doubleSpreadState = FakeMangaReaderState(
+            direction: .rtl,
+            pages: pages,
+            slots: [ReaderSlotDouble(leftPageIndex: 1, rightPageIndex: 0, primaryPageIndex: 0)]
+        )
+        XCTAssertEqual(
+            IOSMangaReaderBottomDock.pageCalloutPercent(state: doubleSpreadState, isScrubbing: false, scrubbingPageIndex: 0),
+            10
+        )
+        XCTAssertEqual(
+            IOSMangaReaderBottomDock.pageCalloutPercent(state: doubleSpreadState, isScrubbing: true, scrubbingPageIndex: 0),
+            5
+        )
         let slots: [any ReaderSlot] = pages.indices.map { ReaderSlotSingle(pageIndex: Int32($0)) }
         let fakeState = FakeMangaReaderState(
             direction: .rtl,
@@ -2626,58 +4208,480 @@ final class MangaReaderAndDetailTests: XCTestCase {
         func assertScrubberLayout(size: CGSize) async throws {
             hostModel.scrubberLeadingLabelFrame = nil
             hostModel.scrubberTrailingLabelFrame = nil
+            hostModel.chromeFrames = IOSMangaReaderChromeFrames()
             window.frame = CGRect(origin: .zero, size: size)
             window.layoutIfNeeded()
 
+            let safeRect = window.bounds.inset(by: window.safeAreaInsets)
+            let expectedDockWidth = min(safeRect.width - 32, 640)
+            let expectedDockMinX = safeRect.minX + (safeRect.width - expectedDockWidth) / 2
+            let expectedDockMaxX = expectedDockMinX + expectedDockWidth
+
             try await eventually(window: window) {
-                hostModel.scrubberLeadingLabelFrame != nil &&
-                    hostModel.scrubberTrailingLabelFrame != nil &&
-                    !self.visibleSubviews(ofType: UISlider.self, in: window).isEmpty
+                guard let dock = hostModel.chromeFrames.dock,
+                      let chapters = hostModel.chromeFrames.chaptersButton,
+                      let settings = hostModel.chromeFrames.settingsButton,
+                      hostModel.chromeFrames.edgeScrims != nil,
+                      hostModel.chromeFrames.scrubberCapsule != nil,
+                      hostModel.scrubberLeadingLabelFrame != nil,
+                      hostModel.scrubberTrailingLabelFrame != nil,
+                      !self.visibleSubviews(ofType: UISlider.self, in: window).isEmpty
+                else {
+                    return false
+                }
+                return abs(dock.width - expectedDockWidth) <= 2.0 &&
+                    abs(chapters.minX - expectedDockMinX) <= 2.0 &&
+                    abs(settings.maxX - expectedDockMaxX) <= 2.0
             }
             window.layoutIfNeeded()
+
+            let scrimsFrame = try XCTUnwrap(hostModel.chromeFrames.edgeScrims)
+            XCTAssertEqual(scrimsFrame.width, window.bounds.width, accuracy: 1.0)
+            XCTAssertEqual(scrimsFrame.height, window.bounds.height, accuracy: 1.0)
 
             let slider: UISlider = try XCTUnwrap(visibleSubviews(ofType: UISlider.self, in: window).first)
             let sliderFrame = slider.convert(slider.bounds, to: window)
             let leadingFrame: CGRect = try XCTUnwrap(hostModel.scrubberLeadingLabelFrame)
             let trailingFrame: CGRect = try XCTUnwrap(hostModel.scrubberTrailingLabelFrame)
+            let dockFrame = try XCTUnwrap(hostModel.chromeFrames.dock)
+            let chaptersFrame = try XCTUnwrap(hostModel.chromeFrames.chaptersButton)
+            let settingsFrame = try XCTUnwrap(hostModel.chromeFrames.settingsButton)
+            let scrubberCapsuleFrame = try XCTUnwrap(hostModel.chromeFrames.scrubberCapsule)
 
-            let safeRect = window.bounds.inset(by: window.safeAreaInsets)
-            let expectedCapsuleWidth = min(safeRect.width - 32, 640)
-            let expectedCapsuleMinX = safeRect.minX + (safeRect.width - expectedCapsuleWidth) / 2
-            let expectedCapsuleMaxX = expectedCapsuleMinX + expectedCapsuleWidth
-
-            XCTAssertGreaterThan(sliderFrame.width, 100)
+            XCTAssertGreaterThan(
+                sliderFrame.width,
+                100,
+                "size=\(size) safe=\(safeRect) dock=\(dockFrame) capsule=\(scrubberCapsuleFrame) chapters=\(chaptersFrame) settings=\(settingsFrame) leading=\(leadingFrame) trailing=\(trailingFrame) slider=\(sliderFrame) sliderSub=\(slider.subviews.map { $0.frame })"
+            )
             XCTAssertLessThan(abs(leadingFrame.midY - sliderFrame.midY), 10)
             XCTAssertLessThan(abs(trailingFrame.midY - sliderFrame.midY), 10)
 
-            // All scrubber subviews must remain strictly inside the 16pt-inset safe area and <=640pt centered capsule.
-            XCTAssertGreaterThanOrEqual(sliderFrame.minX, expectedCapsuleMinX + 44)
-            XCTAssertLessThanOrEqual(sliderFrame.maxX, expectedCapsuleMaxX - 44)
-            XCTAssertGreaterThanOrEqual(trailingFrame.minX, expectedCapsuleMinX + 44)
-            XCTAssertLessThanOrEqual(leadingFrame.maxX, expectedCapsuleMaxX - 44)
-            XCTAssertGreaterThanOrEqual(min(trailingFrame.minX, leadingFrame.minX), safeRect.minX + 16)
-            XCTAssertLessThanOrEqual(max(trailingFrame.maxX, leadingFrame.maxX), safeRect.maxX - 16)
+            // Dock container is centered with width min(safeRect.width - 32, 640) within 16pt safe-area horizontal insets.
+            XCTAssertEqual(dockFrame.width, expectedDockWidth, accuracy: 2.0)
+            XCTAssertEqual(dockFrame.midX, safeRect.midX, accuracy: 2.0)
+            XCTAssertGreaterThanOrEqual(dockFrame.minX, safeRect.minX + 16 - 1.0)
+            XCTAssertLessThanOrEqual(dockFrame.maxX, safeRect.maxX - 16 + 1.0)
 
-            // Any enclosing glass/HUD bar container wrapping the slider must have exact clamped width and centered X.
-            let enclosingBarFrames = descendants(window).compactMap { view -> CGRect? in
-                let frame = view.convert(view.bounds, to: window)
-                guard frame.height >= 44, frame.height <= 76, frame.contains(sliderFrame) else {
-                    return nil
-                }
-                return frame
-            }
-            XCTAssertFalse(enclosingBarFrames.isEmpty, "Expected an enclosing bottom HUD capsule around UISlider")
-            for barFrame in enclosingBarFrames {
-                XCTAssertEqual(barFrame.width, expectedCapsuleWidth, accuracy: 2.0)
-                XCTAssertEqual(barFrame.midX, safeRect.midX, accuracy: 2.0)
-                XCTAssertGreaterThanOrEqual(barFrame.minX, safeRect.minX + 16 - 1.0)
-                XCTAssertLessThanOrEqual(barFrame.maxX, safeRect.maxX - 16 + 1.0)
-            }
+            // Chapters and Settings circular dock buttons sit at the leading/trailing edges of the centered <=640pt dock.
+            XCTAssertGreaterThanOrEqual(chaptersFrame.width, 44 - 1)
+            XCTAssertGreaterThanOrEqual(chaptersFrame.height, 44 - 1)
+            XCTAssertGreaterThanOrEqual(settingsFrame.width, 44 - 1)
+            XCTAssertGreaterThanOrEqual(settingsFrame.height, 44 - 1)
+            XCTAssertEqual(chaptersFrame.minX, expectedDockMinX, accuracy: 2.0)
+            XCTAssertEqual(settingsFrame.maxX, expectedDockMaxX, accuracy: 2.0)
+            XCTAssertEqual(chaptersFrame.midY, sliderFrame.midY, accuracy: 4.0)
+            XCTAssertEqual(settingsFrame.midY, sliderFrame.midY, accuracy: 4.0)
+
+            // Scrubber and its RTL/LTR labels remain strictly inside the center scrubber capsule between the circular buttons.
+            XCTAssertGreaterThanOrEqual(scrubberCapsuleFrame.minX, chaptersFrame.maxX + 8)
+            XCTAssertLessThanOrEqual(scrubberCapsuleFrame.maxX, settingsFrame.minX - 8)
+            XCTAssertGreaterThanOrEqual(sliderFrame.minX, scrubberCapsuleFrame.minX)
+            XCTAssertLessThanOrEqual(sliderFrame.maxX, scrubberCapsuleFrame.maxX)
+            XCTAssertGreaterThanOrEqual(min(trailingFrame.minX, leadingFrame.minX), scrubberCapsuleFrame.minX)
+            XCTAssertLessThanOrEqual(max(trailingFrame.maxX, leadingFrame.maxX), scrubberCapsuleFrame.maxX)
         }
 
         try await assertScrubberLayout(size: CGSize(width: 393, height: 852))
         try await assertScrubberLayout(size: CGSize(width: 1024, height: 1366))
         try await assertScrubberLayout(size: CGSize(width: 1366, height: 1024))
+    }
+
+    func testReaderControlsStayDarkOverWhitePagesInLightAppearance() async throws {
+        let state = FakeMangaReaderState(
+            direction: .ltr,
+            pages: makeSamplePages(count: 2, whiteBackground: true),
+            slots: [ReaderSlotSingle(pageIndex: 0), ReaderSlotSingle(pageIndex: 1)],
+            imageTranslation: StatefulIOSImageTranslationState()
+        )
+        let model = ReaderTestHostModel(state: state, controller: MangaReaderInteractionController())
+        // Match the sample page's aspect ratio so both bars have white content behind them.
+        let window = try makeReaderWindow(size: CGSize(width: 400, height: 560))
+        window.overrideUserInterfaceStyle = .light
+        window.rootViewController = UIHostingController(
+            rootView: ReaderTestHostView(model: model).environment(\.colorScheme, .light)
+        )
+        window.makeKeyAndVisible()
+
+        let pageCenter = CGRect(x: window.bounds.midX, y: window.bounds.midY, width: 2, height: 2)
+        try await eventually(window: window) {
+            state.loadedPageIds.contains("p-0") &&
+                model.chromeFrames.translateButton != nil &&
+                model.chromeFrames.settingsButton != nil &&
+                model.chromeFrames.scrubberCapsule != nil &&
+                (self.capturePixels(in: pageCenter, from: window).min() ?? 0) > 240
+        }
+        let slider = try XCTUnwrap(visibleSubviews(ofType: UISlider.self, in: window).first)
+        let menu = try XCTUnwrap(visibleSubviews(ofType: UIButton.self, in: window).first(where: \.showsMenuAsPrimaryAction))
+        XCTAssertEqual(menu.traitCollection.userInterfaceStyle, .dark)
+        XCTAssertEqual(slider.traitCollection.userInterfaceStyle, .dark)
+        XCTAssertEqual(window.traitCollection.userInterfaceStyle, .light)
+
+        // Most of each control must be dark enough for its white symbols and labels.
+        for (name, frame) in [
+            ("Translate", model.chromeFrames.translateButton),
+            ("Settings", model.chromeFrames.settingsButton),
+            ("Scrubber", model.chromeFrames.scrubberCapsule),
+        ] {
+            let rect = try XCTUnwrap(frame).insetBy(dx: 6, dy: 6)
+            let rgba = capturePixels(in: rect, from: window)
+            let pixelCount = rgba.count / 4
+            let darkPixels = stride(from: 0, to: rgba.count, by: 4).filter {
+                max(rgba[$0], rgba[$0 + 1], rgba[$0 + 2]) < 150
+            }.count
+            XCTAssertGreaterThan(darkPixels, pixelCount / 2, "\(name) background is too bright on a white page")
+        }
+    }
+
+    private func makeReaderWindow(size: CGSize) throws -> UIWindow {
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let previousKeyWindow = scene.windows.first(where: \.isKeyWindow)
+        let window = UIWindow(windowScene: scene)
+        window.frame = CGRect(origin: .zero, size: size)
+        addTeardownBlock { @MainActor in
+            window.isHidden = true
+            window.rootViewController = nil
+            previousKeyWindow?.makeKey()
+        }
+        return window
+    }
+
+    private func capturePixels(in rect: CGRect, from targetWindow: UIWindow) -> [UInt8] {
+        let renderer = UIGraphicsImageRenderer(bounds: targetWindow.bounds)
+        let snapshot = renderer.image { _ in
+            targetWindow.drawHierarchy(in: targetWindow.bounds, afterScreenUpdates: true)
+        }
+        guard let cgImage = snapshot.cgImage else { return [] }
+        let scale = snapshot.scale
+        let crop = CGRect(
+            x: max(0, (rect.minX * scale).rounded(.down)),
+            y: max(0, (rect.minY * scale).rounded(.down)),
+            width: max(1, (rect.width * scale).rounded(.up)),
+            height: max(1, (rect.height * scale).rounded(.up))
+        ).intersection(CGRect(x: 0, y: 0, width: cgImage.width, height: cgImage.height))
+        guard let cropped = cgImage.cropping(to: crop) else { return [] }
+        let width = cropped.width
+        let height = cropped.height
+        var bytes = [UInt8](repeating: 0, count: width * height * 4)
+        guard let context = CGContext(
+            data: &bytes,
+            width: width,
+            height: height,
+            bitsPerComponent: 8,
+            bytesPerRow: width * 4,
+            space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ) else {
+            return []
+        }
+        context.draw(cropped, in: CGRect(x: 0, y: 0, width: width, height: height))
+        return bytes
+    }
+
+    func testIOSReaderApproachATopBarTranslationStatesAndEmptyPagesDockPopovers() async throws {
+        let window = try makeReaderWindow(size: CGSize(width: 800, height: 600))
+
+        // 1. Top bar: no loose non-Menu UIButtons, loading shows UIActivityIndicatorView in translate slot,
+        //    and showingTranslated == true reflects active translated state.
+        let pages = makeSamplePages(count: 2)
+        let page0Original = try XCTUnwrap((pages[0].status as? PageMediaStatusReady)?.original)
+        let page0Image = try XCTUnwrap(page0Original as? UiMediaImage)
+        let loadingTranslation = StatefulIOSImageTranslationState()
+        let loadingItem = ImageTranslationItem(
+            loading: true,
+            translated: nil,
+            showingTranslated: false,
+            error: nil,
+            previous: nil,
+            previousWasShown: false,
+            errorDetails: nil,
+            errorDetailsVisible: false
+        )
+        loadingTranslation.itemsByURL[page0Original.url] = loadingItem
+        XCTAssertEqual(
+            IOSMangaReaderTopHudBar<EmptyView>.translationAccessibilityLabel(for: loadingItem),
+            FlareAppleUILocalization.string("Translate image", fallback: "Translate image")
+        )
+        XCTAssertEqual(
+            IOSMangaReaderTopHudBar<EmptyView>.translationAccessibilityValue(for: loadingItem),
+            FlareAppleUILocalization.string("Translating image", fallback: "Translating image")
+        )
+        XCTAssertNotEqual(
+            IOSMangaReaderTopHudBar<EmptyView>.translationAccessibilityLabel(for: loadingItem),
+            IOSMangaReaderTopHudBar<EmptyView>.translationAccessibilityValue(for: loadingItem)
+        )
+        let loadingState = FakeMangaReaderState(
+            direction: .rtl,
+            pages: pages,
+            slots: [ReaderSlotSingle(pageIndex: 0), ReaderSlotSingle(pageIndex: 1)],
+            imageTranslation: loadingTranslation
+        )
+        loadingState.mangaTitle = "Approach A Manga"
+        loadingState.chapterTitle = "Chapter 1"
+        let ch1 = UiMangaChapter(id: "ch-1", title: "Chapter 1", subtitle: nil, uploadedAt: nil, locked: false, url: "https://manga.example/ch/1")
+        loadingState.chapterGroups = [UiMangaChapterGroup(id: "main", title: UiTextRaw(string: "Main"), chapters: [ch1])]
+        loadingState.selectedChapterGroupId = "main"
+        loadingState.chapterItems = [ReaderChapterItem(chapter: ch1, isCurrent: true, isRead: false, lastPageIndex: 0)]
+
+        let loadingHost = UIHostingController(
+            rootView: MangaReaderContentView(
+                state: loadingState,
+                hudVisible: .constant(true),
+                goBack: {},
+                onSavePage: { _, _, _ in },
+                onSharePage: { _, _, _ in }
+            )
+            .environment(\.horizontalSizeClass, .regular)
+        )
+        loadingHost.traitOverrides.horizontalSizeClass = .regular
+        window.rootViewController = loadingHost
+        window.makeKeyAndVisible()
+
+        try await eventually(window: window) {
+            self.visibleSubviews(ofType: UIActivityIndicatorView.self, in: loadingHost.view).contains { spinner in
+                let frame = spinner.convert(spinner.bounds, to: window)
+                return frame.minY <= 120 && frame.midX > window.bounds.midX
+            }
+        }
+
+        let topBarButtons = visibleSubviews(ofType: UIButton.self, in: loadingHost.view).filter { button in
+            button.convert(button.bounds, to: window).minY <= 120
+        }
+        let looseNonMenuButtons = topBarButtons.filter { !$0.showsMenuAsPrimaryAction }
+        XCTAssertTrue(
+            looseNonMenuButtons.isEmpty,
+            "Top HUD must not mount loose non-Menu UIButtons: \(looseNonMenuButtons)"
+        )
+        XCTAssertTrue(topBarButtons.contains(where: \.showsMenuAsPrimaryAction))
+
+        // Compare idle vs showingTranslated == true rendered pixels in the translate button slot
+        // and verify active accessibility label/state helper.
+        let idleTranslation = StatefulIOSImageTranslationState()
+        let idleItem = ImageTranslationItem(
+            loading: false,
+            translated: page0Image,
+            showingTranslated: false,
+            error: nil,
+            previous: nil,
+            previousWasShown: false,
+            errorDetails: nil,
+            errorDetailsVisible: false
+        )
+        idleTranslation.itemsByURL[page0Original.url] = idleItem
+        let idleState = FakeMangaReaderState(
+            direction: .rtl,
+            pages: pages,
+            slots: [ReaderSlotSingle(pageIndex: 0), ReaderSlotSingle(pageIndex: 1)],
+            imageTranslation: idleTranslation
+        )
+        idleState.mangaTitle = "Approach A Manga"
+        idleState.chapterTitle = "Chapter 1"
+        idleState.chapterGroups = loadingState.chapterGroups
+        idleState.selectedChapterGroupId = "main"
+        idleState.chapterItems = loadingState.chapterItems
+
+        var idleFrames = IOSMangaReaderChromeFrames()
+        let idleHost = UIHostingController(
+            rootView: MangaReaderContentView(
+                state: idleState,
+                hudVisible: .constant(true),
+                goBack: {},
+                onSavePage: { _, _, _ in },
+                onSharePage: { _, _, _ in }
+            )
+            .environment(\.horizontalSizeClass, .regular)
+            .onPreferenceChange(IOSMangaReaderChromeFramesPreferenceKey.self) { idleFrames = $0 }
+        )
+        idleHost.traitOverrides.horizontalSizeClass = .regular
+        window.rootViewController = idleHost
+        try await eventually(window: window) { idleFrames.translateButton != nil }
+        window.layoutIfNeeded()
+        let idleTranslateRect = try XCTUnwrap(idleFrames.translateButton)
+        let idlePixels = capturePixels(in: idleTranslateRect, from: window)
+
+        let activeTranslation = StatefulIOSImageTranslationState()
+        let activeItem = ImageTranslationItem(
+            loading: false,
+            translated: page0Image,
+            showingTranslated: true,
+            error: nil,
+            previous: nil,
+            previousWasShown: false,
+            errorDetails: nil,
+            errorDetailsVisible: false
+        )
+        activeTranslation.itemsByURL[page0Original.url] = activeItem
+        let translatedState = FakeMangaReaderState(
+            direction: .rtl,
+            pages: pages,
+            slots: [ReaderSlotSingle(pageIndex: 0), ReaderSlotSingle(pageIndex: 1)],
+            imageTranslation: activeTranslation
+        )
+        translatedState.mangaTitle = "Approach A Manga"
+        translatedState.chapterTitle = "Chapter 1"
+        translatedState.chapterGroups = loadingState.chapterGroups
+        translatedState.selectedChapterGroupId = "main"
+        translatedState.chapterItems = loadingState.chapterItems
+
+        var activeFrames = IOSMangaReaderChromeFrames()
+        let translatedHost = UIHostingController(
+            rootView: MangaReaderContentView(
+                state: translatedState,
+                hudVisible: .constant(true),
+                goBack: {},
+                onSavePage: { _, _, _ in },
+                onSharePage: { _, _, _ in }
+            )
+            .environment(\.horizontalSizeClass, .regular)
+            .onPreferenceChange(IOSMangaReaderChromeFramesPreferenceKey.self) { activeFrames = $0 }
+        )
+        translatedHost.traitOverrides.horizontalSizeClass = .regular
+        window.rootViewController = translatedHost
+        try await eventually(window: window) { activeFrames.translateButton != nil }
+        window.layoutIfNeeded()
+        let activeTranslateRect = try XCTUnwrap(activeFrames.translateButton)
+        let activePixels = capturePixels(in: activeTranslateRect, from: window)
+
+        XCTAssertEqual(idlePixels.count, activePixels.count)
+        let changedChannelCount = zip(idlePixels, activePixels).reduce(0) { count, pair in
+            abs(Int(pair.0) - Int(pair.1)) > 12 ? count + 1 : count
+        }
+        XCTAssertGreaterThan(
+            changedChannelCount,
+            20,
+            "Active showingTranslated state must visually highlight the translate button"
+        )
+        XCTAssertEqual(
+            IOSMangaReaderTopHudBar<EmptyView>.translationAccessibilityLabel(for: idleItem),
+            FlareAppleUILocalization.string("Show translation", fallback: "Show translation")
+        )
+        XCTAssertEqual(IOSMangaReaderTopHudBar<EmptyView>.translationAccessibilityValue(for: idleItem), "")
+        XCTAssertFalse(IOSMangaReaderTopHudBar<EmptyView>.isTranslationActive(for: idleItem))
+        XCTAssertEqual(
+            IOSMangaReaderTopHudBar<EmptyView>.translationAccessibilityLabel(for: activeItem),
+            FlareAppleUILocalization.string("Show original", fallback: "Show original")
+        )
+        XCTAssertEqual(IOSMangaReaderTopHudBar<EmptyView>.translationAccessibilityValue(for: activeItem), "")
+        XCTAssertTrue(IOSMangaReaderTopHudBar<EmptyView>.isTranslationActive(for: activeItem))
+
+        // 2. Empty pages (locked/loading/error chapter) on iPad 800x600 regular size class:
+        //    exercise MangaReaderContentView's actual wiring (edge scrims bleed edge-to-edge,
+        //    bottom dock Chapters & Settings stay mounted >= 44pt while UISlider is absent,
+        //    title/Chapters/Settings actions open real popovers, and Escape dismisses them cleanly).
+        let emptyState = FakeMangaReaderState(
+            direction: .rtl,
+            pages: [],
+            slots: []
+        )
+        emptyState.mangaTitle = "Approach A Manga"
+        emptyState.chapterTitle = "Chapter 2 (Locked)"
+        emptyState.chapterGroups = [UiMangaChapterGroup(id: "main", title: UiTextRaw(string: "Main"), chapters: [ch1])]
+        emptyState.selectedChapterGroupId = "main"
+        emptyState.chapterItems = [ReaderChapterItem(chapter: ch1, isCurrent: true, isRead: false, lastPageIndex: 0)]
+
+        let emptyController = MangaReaderInteractionController()
+        let actionBridge = IOSMangaReaderChromeActionBridge()
+        var emptyFrames = IOSMangaReaderChromeFrames()
+        let emptyHost = UIHostingController(
+            rootView: MangaReaderContentView(
+                state: emptyState,
+                hudVisible: .constant(true),
+                goBack: {},
+                controller: emptyController,
+                chromeActionBridge: actionBridge
+            )
+            .environment(\.horizontalSizeClass, .regular)
+            .onPreferenceChange(IOSMangaReaderChromeFramesPreferenceKey.self) { emptyFrames = $0 }
+        )
+        emptyHost.traitOverrides.horizontalSizeClass = .regular
+        window.rootViewController = emptyHost
+
+        try await eventually(window: window) {
+            emptyController.isBound &&
+                emptyFrames.edgeScrims != nil &&
+                emptyFrames.chaptersButton != nil &&
+                emptyFrames.settingsButton != nil &&
+                emptyFrames.titleButton != nil &&
+                actionBridge.openTitleChapters != nil &&
+                actionBridge.openDockChapters != nil &&
+                actionBridge.openSettings != nil
+        }
+        window.layoutIfNeeded()
+
+        // Verify edge scrims bleed edge-to-edge across the full window (including horizontal safe-area insets).
+        let scrimsFrame = try XCTUnwrap(emptyFrames.edgeScrims)
+        XCTAssertEqual(scrimsFrame.width, window.bounds.width, accuracy: 1.0)
+        XCTAssertEqual(scrimsFrame.height, window.bounds.height, accuracy: 1.0)
+        XCTAssertEqual(scrimsFrame.minX, window.bounds.minX, accuracy: 1.0)
+        XCTAssertEqual(scrimsFrame.minY, window.bounds.minY, accuracy: 1.0)
+
+        XCTAssertTrue(
+            visibleSubviews(ofType: UISlider.self, in: emptyHost.view).isEmpty,
+            "UISlider must be absent when pages is empty"
+        )
+        let emptyChaptersFrame = try XCTUnwrap(emptyFrames.chaptersButton)
+        let emptySettingsFrame = try XCTUnwrap(emptyFrames.settingsButton)
+        XCTAssertGreaterThanOrEqual(emptyChaptersFrame.width, 44 - 1)
+        XCTAssertGreaterThanOrEqual(emptyChaptersFrame.height, 44 - 1)
+        XCTAssertGreaterThanOrEqual(emptySettingsFrame.width, 44 - 1)
+        XCTAssertGreaterThanOrEqual(emptySettingsFrame.height, 44 - 1)
+        XCTAssertGreaterThan(
+            emptyChaptersFrame.midY,
+            window.bounds.midY,
+            "Chapters button must stay mounted in the bottom dock even when pages is empty"
+        )
+        XCTAssertGreaterThan(
+            emptySettingsFrame.midY,
+            window.bounds.midY,
+            "Settings button must stay mounted in the bottom dock even when pages is empty"
+        )
+
+        // Top title action -> showChapters -> .popover -> Escape dismisses cleanly.
+        actionBridge.openTitleChapters?()
+        try await eventually(window: window) {
+            actionBridge.showChapters &&
+                emptyController.isOverlayPresented &&
+                emptyHost.presentedViewController != nil
+        }
+        XCTAssertEqual(emptyHost.presentedViewController?.modalPresentationStyle, .popover)
+        XCTAssertTrue(emptyController.handleKey(.escape))
+        try await eventually(window: window) {
+            !actionBridge.showChapters &&
+                !actionBridge.showSettings &&
+                !emptyController.isOverlayPresented &&
+                emptyHost.presentedViewController == nil
+        }
+
+        // Bottom dock Chapters button action -> showChapters -> .popover -> Escape dismisses cleanly.
+        actionBridge.openDockChapters?()
+        try await eventually(window: window) {
+            actionBridge.showChapters &&
+                emptyController.isOverlayPresented &&
+                emptyHost.presentedViewController != nil
+        }
+        XCTAssertEqual(emptyHost.presentedViewController?.modalPresentationStyle, .popover)
+        XCTAssertTrue(emptyController.handleKey(.escape))
+        try await eventually(window: window) {
+            !actionBridge.showChapters &&
+                !actionBridge.showSettings &&
+                !emptyController.isOverlayPresented &&
+                emptyHost.presentedViewController == nil
+        }
+
+        // Bottom dock Settings button action -> showSettings -> .popover -> Escape dismisses cleanly.
+        actionBridge.openSettings?()
+        try await eventually(window: window) {
+            actionBridge.showSettings &&
+                emptyController.isOverlayPresented &&
+                emptyHost.presentedViewController != nil
+        }
+        XCTAssertEqual(emptyHost.presentedViewController?.modalPresentationStyle, .popover)
+        XCTAssertTrue(emptyController.handleKey(.escape))
+        try await eventually(window: window) {
+            !actionBridge.showChapters &&
+                !actionBridge.showSettings &&
+                !emptyController.isOverlayPresented &&
+                emptyHost.presentedViewController == nil
+        }
     }
 
     func testIOSSessionChallengeSeedCookiesAndSnapshotFiltering() throws {
@@ -3442,6 +5446,740 @@ final class MangaReaderAndDetailTests: XCTestCase {
         XCTAssertEqual(handle.recordedSnapshots.first?.userAgent, "FlareSlowIOSUA/2.0")
     }
 
+    func testMangaReaderPrefetcherPreservesInFlightAcrossTurnsSkipsMemoryCacheAndCancelsOnRevision() async throws {
+        func makeMedia(_ id: String) -> UiMediaImage {
+            UiMediaImage(
+                url: "https://manga.example/prefetch/\(id).jpg",
+                previewUrl: "https://manga.example/prefetch/\(id).jpg",
+                description: id,
+                height: 1400,
+                width: 1000,
+                sensitive: false,
+                customHeaders: nil,
+                proxy: ProxyRef.Global.shared
+            )
+        }
+
+        // Verify priority ordering [+1, +2, +3, +4, +5, +6, -1, -2] deduplicated by cacheKey
+        let media = (0..<12).map { makeMedia("p\($0)") }
+        let pages = media.enumerated().map { index, item in
+            ReaderPageState(
+                id: "page-\(index)",
+                index: Int32(index),
+                status: PageMediaStatusReady(original: item, displayed: item),
+                aspectRatio: nil
+            )
+        }
+        let state = FakeMangaReaderState(
+            direction: .ltr,
+            pages: pages,
+            slots: pages.map { ReaderSlotSingle(pageIndex: $0.index) }
+        )
+        state.currentPageIndex = 3
+        state.prefetchMedia = [media[4], media[11]] // media[4] duplicates +1; media[11] is unique tail
+        let ordered = MangaReaderPrefetcher.targetMedia(state: state)
+        let expectedKeys = [
+            media[4].cacheKey,
+            media[5].cacheKey,
+            media[6].cacheKey,
+            media[7].cacheKey,
+            media[8].cacheKey,
+            media[9].cacheKey,
+            media[2].cacheKey,
+            media[1].cacheKey,
+            media[11].cacheKey,
+        ]
+        XCTAssertEqual(ordered.map(\.cacheKey), expectedKeys)
+
+        @MainActor
+        final class Recorder {
+            var startedKeys: [String] = []
+            var cancelledKeys: [String] = []
+            var optionsByKey: [String: KingfisherOptionsInfo] = [:]
+            var activeCount = 0
+            var peakConcurrency = 0
+            var continuations: [String: CheckedContinuation<Void, Never>] = [:]
+            let cachedKeys: Set<String>
+
+            init(cachedKeys: Set<String>) {
+                self.cachedKeys = cachedKeys
+            }
+
+            func recordStart(key: String, options: KingfisherOptionsInfo) -> String {
+                startedKeys.append(key)
+                optionsByKey[key] = options
+                activeCount += 1
+                peakConcurrency = max(peakConcurrency, activeCount)
+                return "\(key)#\(startedKeys.filter { $0 == key }.count)"
+            }
+
+            func recordFinish() {
+                activeCount -= 1
+            }
+
+            func recordCancel(key: String, token: String) {
+                cancelledKeys.append(key)
+                continuations.removeValue(forKey: token)?.resume()
+            }
+        }
+
+        let recorder = Recorder(cachedKeys: [media[1].cacheKey])
+        let prefetcher = MangaReaderPrefetcher(
+            isMemoryCached: { recorder.cachedKeys.contains($0) },
+            retrieveMedia: { item, options in
+                let key = item.cacheKey
+                let token = recorder.recordStart(key: key, options: options)
+                await withTaskCancellationHandler {
+                    await withCheckedContinuation { continuation in
+                        if Task.isCancelled {
+                            continuation.resume()
+                        } else {
+                            recorder.continuations[token] = continuation
+                        }
+                    }
+                } onCancel: {
+                    Task { @MainActor in
+                        recorder.recordCancel(key: key, token: token)
+                    }
+                }
+                recorder.recordFinish()
+            }
+        )
+
+        // p1 is memory-cached -> skipped; p2, p3, p4, p5 start (max concurrency 4)
+        prefetcher.update(targets: [media[1], media[2], media[3], media[4], media[5]], displayScale: 3, revision: 1)
+        await Task.yield()
+        try await Task.sleep(for: .milliseconds(20))
+        XCTAssertLessThanOrEqual(recorder.peakConcurrency, 4)
+        XCTAssertFalse(recorder.startedKeys.contains(media[1].cacheKey), "Memory-cached item must be skipped")
+        XCTAssertEqual(recorder.startedKeys.count, 4)
+
+        // Advance page: p2 and p3 remain in targets while suspended -> must NOT cancel or restart
+        prefetcher.update(targets: [media[2], media[3], media[4], media[5], media[6]], displayScale: 3, revision: 1)
+        try await Task.sleep(for: .milliseconds(20))
+        XCTAssertTrue(recorder.cancelledKeys.isEmpty, "In-flight items still in target window must not be cancelled")
+        XCTAssertEqual(recorder.startedKeys.filter { $0 == media[2].cacheKey }.count, 1)
+        XCTAssertEqual(recorder.startedKeys.filter { $0 == media[3].cacheKey }.count, 1)
+
+        // Evict p2 and p3 from target window -> p2 and p3 ARE cancelled (p6 starts)
+        prefetcher.update(targets: [media[4], media[5], media[6]], displayScale: 3, revision: 1)
+        try await Task.sleep(for: .milliseconds(30))
+        XCTAssertTrue(recorder.cancelledKeys.contains(media[2].cacheKey), "Evicted item p2 must be cancelled")
+        XCTAssertTrue(recorder.cancelledKeys.contains(media[3].cacheKey), "Evicted item p3 must be cancelled")
+        XCTAssertEqual(recorder.startedKeys.filter { $0 == media[6].cacheKey }.count, 1)
+
+        // Increment revision to 2 with same targets -> active rev 1 tasks cancelled and restarted
+        let rev1Starts = recorder.startedKeys.count
+        prefetcher.update(targets: [media[4], media[5], media[6]], displayScale: 3, revision: 2)
+        try await Task.sleep(for: .milliseconds(30))
+        XCTAssertTrue(recorder.cancelledKeys.contains(media[4].cacheKey))
+        XCTAssertTrue(recorder.cancelledKeys.contains(media[5].cacheKey))
+        XCTAssertTrue(recorder.cancelledKeys.contains(media[6].cacheKey))
+        XCTAssertEqual(recorder.startedKeys.count, rev1Starts + 3)
+
+        // Owned session-scoped translated export files must be prefetched with .cacheMemoryOnly; remote URLs must not.
+        prefetcher.cancelAll()
+        try await Task.sleep(for: .milliseconds(20))
+        let ownedURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("translated-exports", isDirectory: true)
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+            .appendingPathComponent("owned.png")
+        XCTAssertTrue(ImageTranslationExportFile.isOwned(ownedURL))
+        let ownedMedia = UiMediaImage(
+            url: ownedURL.absoluteString,
+            previewUrl: ownedURL.absoluteString,
+            description: "owned",
+            height: 1400,
+            width: 1000,
+            sensitive: false,
+            customHeaders: nil,
+            proxy: ProxyRef.Global.shared
+        )
+        prefetcher.update(targets: [ownedMedia, media[2]], displayScale: 3, revision: 3)
+        try await Task.sleep(for: .milliseconds(30))
+        let ownedOptions = try XCTUnwrap(recorder.optionsByKey[ownedMedia.cacheKey])
+        let remoteOptions = try XCTUnwrap(recorder.optionsByKey[media[2].cacheKey])
+        XCTAssertTrue(
+            KingfisherParsedOptionsInfo(ownedOptions).cacheMemoryOnly,
+            "Session-scoped translated export URLs must prefetch with .cacheMemoryOnly"
+        )
+        XCTAssertFalse(
+            KingfisherParsedOptionsInfo(remoteOptions).cacheMemoryOnly,
+            "Ordinary remote URLs must not prefetch with .cacheMemoryOnly"
+        )
+
+        prefetcher.cancelAll()
+        try await Task.sleep(for: .milliseconds(20))
+    }
+
+    func testReaderPageCellRendersMemoryCachedStaticImageWithoutSpinnerAndPreservesTranslatingAndGifPaths() async throws {
+        let suffix = UUID().uuidString
+        let page0Media = UiMediaImage(
+            url: "https://manga.example/ch-frame0/page0-\(suffix).png",
+            previewUrl: "https://manga.example/ch-frame0/page0-\(suffix).png",
+            description: "Page 0",
+            height: 140,
+            width: 100,
+            sensitive: false,
+            customHeaders: nil,
+            proxy: ProxyRef.Global.shared
+        )
+        let page1Media = UiMediaImage(
+            url: "https://manga.example/ch-frame0/page1-\(suffix).png",
+            previewUrl: "https://manga.example/ch-frame0/page1-\(suffix).png",
+            description: "Page 1",
+            height: 140,
+            width: 100,
+            sensitive: false,
+            customHeaders: nil,
+            proxy: ProxyRef.Global.shared
+        )
+        let page2Gif = UiMediaGif(
+            url: "https://manga.example/ch-frame0/page2-\(suffix).gif",
+            previewUrl: "https://manga.example/ch-frame0/page2-\(suffix).gif",
+            description: "Page 2 GIF",
+            height: 140,
+            width: 100,
+            customHeaders: nil,
+            proxy: ProxyRef.Global.shared
+        )
+
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let cachedImage = UIGraphicsImageRenderer(size: CGSize(width: 100, height: 140), format: format).image { ctx in
+            UIColor.systemBlue.setFill()
+            ctx.fill(CGRect(x: 0, y: 0, width: 100, height: 140))
+        }
+        let minimalGifBytes = Data([
+            0x47, 0x49, 0x46, 0x38, 0x39, 0x61, 0x01, 0x00, 0x01, 0x00, 0x80, 0x00, 0x00,
+            0x00, 0x00, 0x00, 0xFF, 0xFF, 0xFF, 0x2C, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00,
+            0x01, 0x00, 0x00, 0x02, 0x02, 0x44, 0x01, 0x00,
+            0x2C, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00, 0x02, 0x02, 0x4C, 0x01, 0x00, 0x3B,
+        ])
+
+        try await KingfisherManager.shared.cache.store(cachedImage, forKey: page0Media.cacheKey, toDisk: false)
+        try await KingfisherManager.shared.cache.store(cachedImage, forKey: page1Media.cacheKey, toDisk: false)
+        try await KingfisherManager.shared.cache.store(cachedImage, forKey: page2Gif.cacheKey, toDisk: false)
+        try await KingfisherManager.shared.cache.storeToDisk(minimalGifBytes, forKey: page2Gif.cacheKey)
+        defer {
+            KingfisherManager.shared.cache.removeImage(forKey: page0Media.cacheKey, fromDisk: false)
+            KingfisherManager.shared.cache.removeImage(forKey: page1Media.cacheKey, fromDisk: false)
+            Task { try? await KingfisherManager.shared.cache.removeImage(forKey: page2Gif.cacheKey) }
+        }
+
+        let translationState = StatefulIOSImageTranslationState()
+        translationState.itemsByURL[page1Media.url] = ImageTranslationItem(
+            loading: true,
+            translated: nil,
+            showingTranslated: false,
+            error: nil,
+            previous: nil,
+            previousWasShown: false,
+            errorDetails: nil,
+            errorDetailsVisible: false
+        )
+
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let previousKeyWindow = scene.windows.first(where: \.isKeyWindow)
+        let window = UIWindow(windowScene: scene)
+        window.frame = CGRect(x: 0, y: 0, width: 390, height: 844)
+        defer {
+            window.isHidden = true
+            window.rootViewController = nil
+            previousKeyWindow?.makeKey()
+        }
+
+        // page0: cached static image -> zero UIActivityIndicatorView on frame 0 and reports (100, 140)
+        let page0State = FakeMangaReaderState(
+            direction: .ltr,
+            pages: [
+                ReaderPageState(
+                    id: "p0",
+                    index: 0,
+                    status: PageMediaStatusReady(original: page0Media, displayed: page0Media),
+                    aspectRatio: KotlinFloat(value: 100.0 / 140.0)
+                ),
+            ],
+            slots: [ReaderSlotSingle(pageIndex: 0)],
+            imageTranslation: translationState
+        )
+        window.rootViewController = UIHostingController(
+            rootView: MangaReaderCanvas(state: page0State, hudVisible: false, onToggleHud: {})
+        )
+        window.makeKeyAndVisible()
+        window.layoutIfNeeded()
+        XCTAssertEqual(
+            countSubviews(ofType: UIActivityIndicatorView.self, in: window),
+            0,
+            "Cached static page0 must render without any spinner on frame 0"
+        )
+        try await eventually(window: window) {
+            guard let dims = page0State.loadedPageDimensions["p0"] else { return false }
+            return dims.width == 100 && dims.height == 140
+        }
+
+        // page1: cached static image while translating -> UIActivityIndicatorView IS visible
+        let page1State = FakeMangaReaderState(
+            direction: .ltr,
+            pages: [
+                ReaderPageState(
+                    id: "p1",
+                    index: 0,
+                    status: PageMediaStatusReady(original: page1Media, displayed: page1Media),
+                    aspectRatio: KotlinFloat(value: 100.0 / 140.0)
+                ),
+            ],
+            slots: [ReaderSlotSingle(pageIndex: 0)],
+            imageTranslation: translationState
+        )
+        window.rootViewController = UIHostingController(
+            rootView: MangaReaderCanvas(state: page1State, hudVisible: false, onToggleHud: {})
+        )
+        window.layoutIfNeeded()
+        try await eventually(window: window) {
+            !self.visibleSubviews(ofType: UIActivityIndicatorView.self, in: window).isEmpty
+        }
+
+        // page2: cached UiMediaGif -> renders through KFAnimatedImage (AnimatedImageView), NOT static Image(uiImage:)
+        let page2State = FakeMangaReaderState(
+            direction: .ltr,
+            pages: [
+                ReaderPageState(
+                    id: "p2",
+                    index: 0,
+                    status: PageMediaStatusReady(original: page2Gif, displayed: page2Gif),
+                    aspectRatio: KotlinFloat(value: 100.0 / 140.0)
+                ),
+            ],
+            slots: [ReaderSlotSingle(pageIndex: 0)],
+            imageTranslation: translationState
+        )
+        window.rootViewController = UIHostingController(
+            rootView: MangaReaderCanvas(state: page2State, hudVisible: false, onToggleHud: {})
+        )
+        window.layoutIfNeeded()
+        try await eventually(window: window) {
+            self.descendants(window).contains { $0 is AnimatedImageView }
+        }
+    }
+
+    func testMediaCacheMaintenanceMemoryCostLimitPolicy() {
+        XCTAssertEqual(
+            MediaCacheMaintenance.memoryCostLimit(forPhysicalMemory: 4 * 1024 * 1024 * 1024),
+            192 * 1024 * 1024
+        )
+        XCTAssertEqual(
+            MediaCacheMaintenance.memoryCostLimit(forPhysicalMemory: 512 * 1024 * 1024),
+            512 * 1024 * 1024 / 5
+        )
+    }
+
+    func testProxyMediaImagesSeparatesHeaderCacheByFullURLAndGuardsInvalidationGeneration() async throws {
+        let baseSnapshot = try await ProxyNetwork.shared.snapshot(ref: ProxyRef.Global.shared)
+        var routeFetchCount = 0
+        var headerFetchURLs: [String] = []
+        var suspendNextHeaderFetch = false
+        var suspendedHeaderContinuation: CheckedContinuation<[String: String], Never>?
+        var currentTime = Date(timeIntervalSince1970: 1_000)
+
+        let proxyImages = ProxyMediaImages(
+            observeChanges: false,
+            fetchRoute: { _ in
+                routeFetchCount += 1
+                return baseSnapshot
+            },
+            fetchAccountHeaders: { url, _ in
+                headerFetchURLs.append(url)
+                if suspendNextHeaderFetch {
+                    suspendNextHeaderFetch = false
+                    return await withCheckedContinuation { continuation in
+                        suspendedHeaderContinuation = continuation
+                    }
+                }
+                if url.contains("/2/mss/msget") {
+                    return ["Authorization": "Bearer dm-secret"]
+                }
+                return [:]
+            },
+            now: { currentTime }
+        )
+
+        let dmMedia = UiMediaImage(
+            url: "https://attachment.api.weibo.com/2/mss/msget?fid=1",
+            proxy: ProxyRef.Global.shared
+        )
+        let otherSameHostMedia = UiMediaImage(
+            url: "https://attachment.api.weibo.com/public/banner.jpg",
+            proxy: ProxyRef.Global.shared
+        )
+        let dmURL = try XCTUnwrap(URL(string: dmMedia.url))
+        let otherURL = try XCTUnwrap(URL(string: otherSameHostMedia.url))
+
+        // Distinct paths on the same host share the cached route but never share account headers.
+        let preparedDM = try await proxyImages.prepare(dmMedia)
+        let preparedOther = try await proxyImages.prepare(otherSameHostMedia)
+        XCTAssertEqual(routeFetchCount, 1)
+        XCTAssertEqual(headerFetchURLs, [dmMedia.url, otherSameHostMedia.url])
+        XCTAssertEqual(
+            preparedDM.requestModifier.modified(for: URLRequest(url: dmURL))?.value(forHTTPHeaderField: "Authorization"),
+            "Bearer dm-secret"
+        )
+        XCTAssertNil(
+            preparedOther.requestModifier.modified(for: URLRequest(url: otherURL))?.value(forHTTPHeaderField: "Authorization")
+        )
+
+        // Repeating the exact same URL within TTL hits both route and account header caches.
+        _ = try await proxyImages.prepare(dmMedia)
+        XCTAssertEqual(routeFetchCount, 1)
+        XCTAssertEqual(headerFetchURLs.count, 2)
+
+        // Advancing past accountHeadersTTL refreshes account headers even without a proxy revision change.
+        currentTime.addTimeInterval(ProxyMediaImages.accountHeadersTTL + 1)
+        _ = try await proxyImages.prepare(dmMedia)
+        XCTAssertEqual(routeFetchCount, 1)
+        XCTAssertEqual(headerFetchURLs.count, 3)
+
+        // Explicit invalidation increments generation and forces fresh route + header fetches.
+        proxyImages.invalidatePreparationCache()
+        XCTAssertEqual(proxyImages.routeCacheCount, 0)
+        XCTAssertEqual(proxyImages.accountHeadersCacheCount, 0)
+        _ = try await proxyImages.prepare(dmMedia)
+        XCTAssertEqual(routeFetchCount, 2)
+        XCTAssertEqual(headerFetchURLs.count, 4)
+
+        // In-flight prepare crossing invalidatePreparationCache() must not repopulate the new generation.
+        let staleTarget = UiMediaImage(
+            url: "https://attachment.api.weibo.com/2/mss/msget?fid=stale",
+            proxy: ProxyRef.Global.shared
+        )
+        suspendNextHeaderFetch = true
+        let staleTask = Task { try await proxyImages.prepare(staleTarget) }
+        try await eventuallyCondition { suspendedHeaderContinuation != nil }
+        proxyImages.invalidatePreparationCache()
+        suspendedHeaderContinuation?.resume(returning: ["Authorization": "Bearer stale"])
+        _ = try await staleTask.value
+        XCTAssertEqual(proxyImages.accountHeadersCacheCount, 0)
+
+        // Account headers cache stays bounded at <= 256 entries.
+        for index in 0..<270 {
+            let item = UiMediaImage(
+                url: "https://attachment.api.weibo.com/public/\(index).jpg",
+                proxy: ProxyRef.Global.shared
+            )
+            _ = try await proxyImages.prepare(item)
+        }
+        XCTAssertLessThanOrEqual(proxyImages.accountHeadersCacheCount, 256)
+    }
+
+    func testIOSMangaZoneTapPolicyZeroDelayEdgesZoomedResetAndInteractiveCardYield() {
+        XCTAssertFalse(
+            IOSMangaZoneTapPolicy.shouldDoubleTapReceive(pointX: 80, containerWidth: 400, isZoomed: false),
+            "Left 30% edge while unzoomed must bypass double-tap wait for 0 ms single tap"
+        )
+        XCTAssertFalse(
+            IOSMangaZoneTapPolicy.shouldDoubleTapReceive(pointX: 350, containerWidth: 400, isZoomed: false),
+            "Right 30% edge while unzoomed must bypass double-tap wait for 0 ms single tap"
+        )
+        XCTAssertTrue(
+            IOSMangaZoneTapPolicy.shouldDoubleTapReceive(pointX: 200, containerWidth: 400, isZoomed: false),
+            "Center 40% zone while unzoomed must allow double-tap zoom"
+        )
+        XCTAssertTrue(
+            IOSMangaZoneTapPolicy.shouldDoubleTapReceive(pointX: 40, containerWidth: 400, isZoomed: true),
+            "Left edge while zoomed must allow double-tap reset"
+        )
+        XCTAssertTrue(
+            IOSMangaZoneTapPolicy.shouldDoubleTapReceive(pointX: 360, containerWidth: 400, isZoomed: true),
+            "Right edge while zoomed must allow double-tap reset"
+        )
+
+        let cardFrames: [String: CGRect] = ["err": CGRect(x: 100, y: 240, width: 200, height: 120)]
+        XCTAssertTrue(
+            IOSMangaZoneTapPolicy.shouldTapRecognizerYield(
+                pointInCanvas: CGPoint(x: 200, y: 300),
+                interactiveFrames: cardFrames,
+                hitsUIControl: false
+            ),
+            "Touch inside interactive error card must yield zone-tap recognizer"
+        )
+        XCTAssertTrue(
+            IOSMangaZoneTapPolicy.shouldTapRecognizerYield(
+                pointInCanvas: CGPoint(x: 96, y: 300),
+                interactiveFrames: cardFrames,
+                hitsUIControl: false
+            ),
+            "Touch within 6pt margin around interactive card must yield zone-tap recognizer"
+        )
+        XCTAssertFalse(
+            IOSMangaZoneTapPolicy.shouldTapRecognizerYield(
+                pointInCanvas: CGPoint(x: 40, y: 300),
+                interactiveFrames: cardFrames,
+                hitsUIControl: false
+            ),
+            "Touch outside interactive card on left 30% must still trigger page turn"
+        )
+        XCTAssertTrue(
+            IOSMangaZoneTapPolicy.shouldTapRecognizerYield(
+                pointInCanvas: CGPoint(x: 40, y: 300),
+                interactiveFrames: [:],
+                hitsUIControl: true
+            ),
+            "Touch hitting a UIControl ancestor must always yield zone-tap recognizer"
+        )
+    }
+
+    func testReaderTapTurnIsImmediateWithoutAnimationAndRapidEdgeTapsNeverZoom() async throws {
+        let fakeState = FakeMangaReaderState(
+            direction: .ltr,
+            pages: makeSamplePages(count: 5),
+            slots: (0..<5).map { ReaderSlotSingle(pageIndex: Int32($0)) }
+        )
+        let controller = MangaReaderInteractionController()
+        let hostModel = ReaderTestHostModel(state: fakeState, controller: controller)
+
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let previousKeyWindow = scene.windows.first(where: \.isKeyWindow)
+        let window = UIWindow(windowScene: scene)
+        window.frame = CGRect(x: 0, y: 0, width: 400, height: 700)
+        window.rootViewController = UIHostingController(rootView: ReaderCanvasTestHostView(model: hostModel))
+        window.makeKeyAndVisible()
+        defer {
+            window.isHidden = true
+            window.rootViewController = nil
+            previousKeyWindow?.makeKey()
+        }
+
+        try await eventually(window: window) {
+            controller.isBound && hostModel.pageFrames[0] != nil
+        }
+        let scrollView = try XCTUnwrap(findHorizontalPagingScrollView(in: window))
+        try await eventually(window: window) {
+            abs(scrollView.bounds.width - 400) <= 1.5 &&
+                abs(scrollView.contentSize.width - 2000) <= 2.5
+        }
+        XCTAssertFalse(
+            scrollView.delaysContentTouches,
+            "Paged UIScrollView must disable delaysContentTouches for instant taps"
+        )
+
+        let (tapScrollView, singleTap, doubleTap, coordinator) = try XCTUnwrap(
+            findZoneTapHost(in: window),
+            "Expected IOSMangaZoneTapCoordinator recognizers attached to paged UIScrollView"
+        )
+        XCTAssertTrue(tapScrollView === scrollView)
+        XCTAssertEqual(singleTap.numberOfTapsRequired, 1)
+        XCTAssertEqual(doubleTap.numberOfTapsRequired, 2)
+        for recognizer in [singleTap, doubleTap] {
+            XCTAssertFalse(recognizer.cancelsTouchesInView)
+            XCTAssertFalse(recognizer.delaysTouchesBegan)
+            XCTAssertFalse(recognizer.delaysTouchesEnded)
+        }
+        XCTAssertTrue(coordinator.gestureRecognizer(singleTap, shouldRequireFailureOf: doubleTap))
+        XCTAssertFalse(coordinator.gestureRecognizer(singleTap, shouldRecognizeSimultaneouslyWith: scrollView.panGestureRecognizer))
+
+        let coordView = try XCTUnwrap(controller.canvasCoordinateView)
+        XCTAssertEqual(coordView.bounds.size, CGSize(width: 400, height: 700))
+
+        // Nil canvasCoordinateView must reject touches instead of falling back to scrolled UIScrollView coordinates.
+        controller.canvasCoordinateView = nil
+        XCTAssertFalse(coordinator.gestureRecognizer(singleTap, shouldReceive: UITouch()))
+        controller.canvasCoordinateView = coordView
+
+        // Unzoomed edge point (x = 40 / 400): doubleTap rejects for 0 ms singleTap.
+        XCTAssertFalse(
+            coordinator.shouldReceive(
+                doubleTap,
+                pointInCanvas: CGPoint(x: 40, y: 350),
+                canvasBounds: coordView.bounds,
+                touchView: nil
+            )
+        )
+        XCTAssertTrue(
+            coordinator.shouldReceive(
+                singleTap,
+                pointInCanvas: CGPoint(x: 40, y: 350),
+                canvasBounds: coordView.bounds,
+                touchView: nil
+            )
+        )
+
+        // Zoomed edge point (x = 40 / 400): doubleTap accepts so zoomed reset works from edge zones.
+        controller.handleDoubleTap(at: CGPoint(x: 200, y: 350))
+        try await eventually(window: window) { controller.isZoomed }
+        XCTAssertTrue(
+            coordinator.shouldReceive(
+                doubleTap,
+                pointInCanvas: CGPoint(x: 40, y: 350),
+                canvasBounds: coordView.bounds,
+                touchView: nil
+            )
+        )
+        XCTAssertTrue(controller.handleKey(.escape))
+        try await eventually(window: window) { !controller.isZoomed }
+
+        for expectedSlot in 1...3 {
+            controller.handleTap(at: CGPoint(x: 360, y: 350), in: CGSize(width: 400, height: 700))
+            XCTAssertEqual(fakeState.currentSlotIndex, Int32(expectedSlot))
+            XCTAssertEqual(controller.activeZoomScale, 1.0, accuracy: 0.001)
+            XCTAssertEqual(
+                scrollView.contentOffset.x,
+                CGFloat(expectedSlot) * 400,
+                accuracy: 1.5,
+                "Expected synchronous contentOffset.x jump to \(expectedSlot * 400) immediately after tap \(expectedSlot)"
+            )
+        }
+    }
+
+    func testReaderErrorAndBoundaryCardsReportInteractiveFramesAndDeduplicateBoundaryTitle() async throws {
+        let nextChapter = UiMangaChapter(
+            id: "ch-13",
+            title: "Chapter 13: Dawn",
+            subtitle: nil,
+            uploadedAt: nil,
+            locked: false,
+            url: nil
+        )
+        let boundaryCard = MangaBoundaryCardView(
+            boundary: ChapterBoundaryUnlocked(chapter: nextChapter, startFromEnd: false),
+            isPrevious: false,
+            isStandaloneLocked: false,
+            onOpenUnlocked: { _ in },
+            onOpenLockedUrl: { _ in },
+            actionIdentifier: "manga_boundary_next_action"
+        )
+        // ImageRenderer omits PDF text under SwiftUI Material backgrounds, so inspect cardContent directly.
+        let boundaryText = try renderPDFText(
+            boundaryCard.cardContent,
+            width: 400,
+            height: 400
+        )
+        let titleOccurrences = boundaryText.components(separatedBy: "Chapter 13: Dawn").count - 1
+        XCTAssertEqual(
+            titleOccurrences,
+            1,
+            "Expected unlocked boundary title to appear exactly once, got \(titleOccurrences) in:\n\(boundaryText)"
+        )
+        let expectedEyebrow = FlareAppleUILocalization.string("manga_reader_next_chapter", fallback: "Next chapter")
+        XCTAssertTrue(
+            boundaryText.precomposedStringWithCompatibilityMapping.contains(
+                expectedEyebrow.precomposedStringWithCompatibilityMapping
+            ),
+            "Expected boundary eyebrow '\(expectedEyebrow)' in:\n\(boundaryText)"
+        )
+
+        let failedState = FakeMangaReaderState(
+            direction: .ltr,
+            pages: [
+                ReaderPageState(
+                    id: "failed-p0",
+                    index: 0,
+                    status: PageMediaStatusFailed(error: KotlinThrowable(message: "Network timeout")),
+                    aspectRatio: nil
+                ),
+            ],
+            slots: [ReaderSlotSingle(pageIndex: 0)]
+        )
+        let controller = MangaReaderInteractionController()
+        let hostModel = ReaderTestHostModel(state: failedState, controller: controller)
+
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let previousKeyWindow = scene.windows.first(where: \.isKeyWindow)
+        let window = UIWindow(windowScene: scene)
+        window.frame = CGRect(x: 0, y: 0, width: 400, height: 700)
+        window.rootViewController = UIHostingController(rootView: ReaderCanvasTestHostView(model: hostModel))
+        window.makeKeyAndVisible()
+        defer {
+            window.isHidden = true
+            window.rootViewController = nil
+            previousKeyWindow?.makeKey()
+        }
+
+        try await eventually(window: window) {
+            controller.isBound &&
+                controller.pageRetryHandlers["failed-p0"] != nil &&
+                !(hostModel.interactiveFrames["error_failed-p0"]?.isEmpty ?? true)
+        }
+        let errorFrame = try XCTUnwrap(hostModel.interactiveFrames["error_failed-p0"])
+        XCTAssertFalse(errorFrame.isEmpty)
+        XCTAssertGreaterThan(errorFrame.width, 100)
+        XCTAssertLessThan(errorFrame.width, 400)
+        XCTAssertTrue(
+            IOSMangaZoneTapPolicy.shouldTapRecognizerYield(
+                pointInCanvas: CGPoint(x: errorFrame.midX, y: errorFrame.midY),
+                interactiveFrames: hostModel.interactiveFrames,
+                hitsUIControl: false
+            )
+        )
+        XCTAssertEqual(controller.interactiveFrames["error_failed-p0"], errorFrame)
+
+        let (_, errorSingleTap, errorDoubleTap, errorCoordinator) = try XCTUnwrap(
+            findZoneTapHost(in: window),
+            "Expected IOSMangaZoneTapCoordinator recognizers on error page UIScrollView"
+        )
+        let errorCoordView = try XCTUnwrap(controller.canvasCoordinateView)
+        XCTAssertFalse(
+            errorCoordinator.shouldReceive(
+                errorSingleTap,
+                pointInCanvas: CGPoint(x: errorFrame.midX, y: errorFrame.midY),
+                canvasBounds: errorCoordView.bounds,
+                touchView: nil
+            )
+        )
+        XCTAssertFalse(
+            errorCoordinator.shouldReceive(
+                errorDoubleTap,
+                pointInCanvas: CGPoint(x: errorFrame.midX, y: errorFrame.midY),
+                canvasBounds: errorCoordView.bounds,
+                touchView: nil
+            )
+        )
+        XCTAssertTrue(
+            errorCoordinator.shouldReceive(
+                errorSingleTap,
+                pointInCanvas: CGPoint(x: 10, y: errorFrame.midY),
+                canvasBounds: errorCoordView.bounds,
+                touchView: nil
+            )
+        )
+        XCTAssertFalse(
+            errorCoordinator.shouldReceive(
+                errorDoubleTap,
+                pointInCanvas: CGPoint(x: 10, y: errorFrame.midY),
+                canvasBounds: errorCoordView.bounds,
+                touchView: nil
+            )
+        )
+
+        XCTAssertTrue(controller.triggerPageRetryForTesting(pageId: "failed-p0"))
+        try await eventually(window: window) {
+            failedState.retriedPages.contains { $0.0 == "failed-p0" && $0.1 == nil }
+        }
+
+        let boundaryState = FakeMangaReaderState(
+            direction: .ltr,
+            pages: makeSamplePages(count: 1),
+            slots: [ReaderSlotSingle(pageIndex: 0)],
+            nextBoundary: ChapterBoundaryUnlocked(chapter: nextChapter, startFromEnd: false)
+        )
+        boundaryState.activeChapterId = "ch-12"
+        hostModel.setState(boundaryState)
+        try await eventually(window: window) {
+            controller.isBound &&
+                controller.pageRetryHandlers["failed-p0"] == nil &&
+                hostModel.interactiveFrames["error_failed-p0"] == nil &&
+                hostModel.pageFrames[0] != nil
+        }
+        controller.scrollToBoundary(isNext: true)
+        try await eventually(window: window) {
+            controller.isOnNextBoundaryPage &&
+                !(hostModel.interactiveFrames["boundary_manga_boundary_next_action"]?.isEmpty ?? true)
+        }
+        let boundaryFrame = try XCTUnwrap(hostModel.interactiveFrames["boundary_manga_boundary_next_action"])
+        XCTAssertGreaterThan(boundaryFrame.width, 100)
+        XCTAssertLessThan(boundaryFrame.width, 400)
+        XCTAssertEqual(controller.interactiveFrames["boundary_manga_boundary_next_action"], boundaryFrame)
+    }
+
     private func eventuallyCondition(
         timeout: TimeInterval = 15,
         _ condition: @MainActor () -> Bool,
@@ -3509,6 +6247,27 @@ final class MangaReaderAndDetailTests: XCTestCase {
 
     private func descendants(_ view: UIView) -> [UIView] { [view] + view.subviews.flatMap(descendants) }
 
+    private func menuForBarButtonItem(_ item: UIBarButtonItem) -> UIMenu? {
+        if let menu = item.menu { return menu }
+        if let customView = item.customView {
+            return descendants(customView).compactMap { ($0 as? UIButton)?.menu }.first
+        }
+        return nil
+    }
+
+    private func flattenMenuActions(from menu: UIMenu?) -> [UIAction] {
+        guard let menu else { return [] }
+        var actions: [UIAction] = []
+        for child in menu.children {
+            if let action = child as? UIAction {
+                actions.append(action)
+            } else if let submenu = child as? UIMenu {
+                actions.append(contentsOf: flattenMenuActions(from: submenu))
+            }
+        }
+        return actions
+    }
+
     private func findHorizontalPagingScrollView(in root: UIView) -> UIScrollView? {
         if let scrollView = root as? UIScrollView,
            scrollView.bounds.width >= 300,
@@ -3517,6 +6276,36 @@ final class MangaReaderAndDetailTests: XCTestCase {
         }
         for subview in root.subviews {
             if let found = findHorizontalPagingScrollView(in: subview) {
+                return found
+            }
+        }
+        return nil
+    }
+
+    private func findZoneTapHost(
+        in root: UIView
+    ) -> (UIScrollView, UITapGestureRecognizer, UITapGestureRecognizer, IOSMangaZoneTapCoordinator)? {
+        if let scrollView = root as? UIScrollView,
+           let recognizers = scrollView.gestureRecognizers {
+            var singleTap: UITapGestureRecognizer?
+            var doubleTap: UITapGestureRecognizer?
+            var coordinator: IOSMangaZoneTapCoordinator?
+            for recognizer in recognizers {
+                guard let tap = recognizer as? UITapGestureRecognizer,
+                      let delegate = tap.delegate as? IOSMangaZoneTapCoordinator else { continue }
+                coordinator = delegate
+                if tap.numberOfTapsRequired == 1 {
+                    singleTap = tap
+                } else if tap.numberOfTapsRequired == 2 {
+                    doubleTap = tap
+                }
+            }
+            if let singleTap, let doubleTap, let coordinator {
+                return (scrollView, singleTap, doubleTap, coordinator)
+            }
+        }
+        for subview in root.subviews {
+            if let found = findZoneTapHost(in: subview) {
                 return found
             }
         }
@@ -3563,9 +6352,11 @@ private final class ReaderTestHostModel {
     var hudVisible = true
     var isOverlayPresented = false
     var pageFrames: [Int: CGRect] = [:]
+    var interactiveFrames: [String: CGRect] = [:]
     var retryPageIds: Set<String> = []
     var scrubberLeadingLabelFrame: CGRect?
     var scrubberTrailingLabelFrame: CGRect?
+    var chromeFrames = IOSMangaReaderChromeFrames()
     private var stateGeneration = 0
 
     init(
@@ -3707,18 +6498,42 @@ private struct ReaderTestHostView: View {
             model.scrubberLeadingLabelFrame = frames.currentLabel
             model.scrubberTrailingLabelFrame = frames.totalLabel
         }
+        .onPreferenceChange(IOSMangaReaderChromeFramesPreferenceKey.self) { frames in
+            model.chromeFrames = frames
+        }
+    }
+}
+
+private struct ReaderCanvasTestHostView: View {
+    @Bindable var model: ReaderTestHostModel
+
+    var body: some View {
+        MangaReaderCanvas(
+            state: model.snapshot,
+            hudVisible: model.hudVisible,
+            onToggleHud: { model.hudVisible.toggle() },
+            controller: model.controller
+        )
+        .ignoresSafeArea()
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .onPreferenceChange(MangaReaderPageFramesPreferenceKey.self) { model.pageFrames = $0 }
+        .onPreferenceChange(MangaReaderInteractiveFramesPreferenceKey.self) { model.interactiveFrames = $0 }
+        .onPreferenceChange(MangaReaderRetryPageIdsPreferenceKey.self) { model.retryPageIds = $0 }
     }
 }
 
 @MainActor
-private func makeSamplePages(count: Int) -> [ReaderPageState] {
-    (0..<count).map { index in
+private func makeSamplePages(count: Int, whiteBackground: Bool = false) -> [ReaderPageState] {
+    let (prefix, fillColor) = whiteBackground
+        ? ("manga-test-white-page", UIColor.white)
+        : ("manga-test-page", UIColor.darkGray)
+    return (0..<count).map { index in
         let fileURL = FileManager.default.temporaryDirectory
-            .appendingPathComponent("manga-test-page-\(index).png")
+            .appendingPathComponent("\(prefix)-\(index).png")
         if !FileManager.default.fileExists(atPath: fileURL.path) {
             let renderer = UIGraphicsImageRenderer(size: CGSize(width: 100, height: 140))
             let png = renderer.pngData { ctx in
-                UIColor.darkGray.setFill()
+                fillColor.setFill()
                 ctx.fill(CGRect(x: 0, y: 0, width: 100, height: 140))
             }
             try? png.write(to: fileURL)
@@ -3781,6 +6596,7 @@ private final class FakeMangaReaderState: NSObject, MangaReaderPresenterState {
     var retryChapterCount = 0
     var retryChallengeFailuresCount = 0
     var loadedPageIds: Set<String> = []
+    var loadedPageDimensions: [String: (width: Float, height: Float)] = [:]
 
     init(
         direction: MangaReadingDirection,
@@ -3807,7 +6623,10 @@ private final class FakeMangaReaderState: NSObject, MangaReaderPresenterState {
         lastWideViewport = isWide
     }
 
-    func onPageDimensionsLoaded(pageId: String, width: Float, height: Float) { loadedPageIds.insert(pageId) }
+    func onPageDimensionsLoaded(pageId: String, width: Float, height: Float) {
+        loadedPageIds.insert(pageId)
+        loadedPageDimensions[pageId] = (width, height)
+    }
 
     func goToPage(pageIndex: Int32) {
         guard !pages.isEmpty else { return }
@@ -4039,11 +6858,14 @@ private struct CompactNavTestHost: View {
     @Bindable var model: CompactNavPathModel
     let detail: UiMangaDetail
     let chapters: [UiMangaChapterItem]
-    let readTarget: PrimaryReadTarget
+    let readTarget: PrimaryReadTarget?
     let onHeroFrames: (MangaDetailPaneFrames) -> Void
     let onBackdropFrame: (CGRect?) -> Void
     let onHeroVisible: (Bool?) -> Void
+    var onNavReadCTAVisible: (Bool?) -> Void = { _ in }
+    var onExpandedTagFrames: ([String: CGRect]) -> Void = { _ in }
     let onDummyDestinationLifecycle: (Bool) -> Void
+    var onNavigate: (Route) -> Void = { _ in }
 
     var body: some View {
         NavigationStack(path: $model.path) {
@@ -4055,11 +6877,13 @@ private struct CompactNavTestHost: View {
                             chapters: chapters,
                             primaryReadTarget: readTarget,
                             supportsComments: true,
-                            onNavigate: { _ in }
+                            onNavigate: onNavigate
                         )
                         .onPreferenceChange(MangaDetailPaneFramesPreferenceKey.self, perform: onHeroFrames)
                         .onPreferenceChange(IOSMangaCompactBackdropFramePreferenceKey.self, perform: onBackdropFrame)
                         .onPreferenceChange(IOSMangaCompactHeroVisiblePreferenceKey.self, perform: onHeroVisible)
+                        .onPreferenceChange(IOSMangaCompactNavReadCTAVisiblePreferenceKey.self, perform: onNavReadCTAVisible)
+                        .onPreferenceChange(IOSMangaExpandedTagFramesPreferenceKey.self, perform: onExpandedTagFrames)
                     } else {
                         Text("Dummy Reader Destination")
                             .frame(maxWidth: .infinity, maxHeight: .infinity)

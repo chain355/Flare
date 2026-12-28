@@ -2,6 +2,7 @@ import KotlinSharedUI
 import SwiftUI
 import UIKit
 import XCTest
+@testable import Flare
 @testable import FlareAppleUI
 
 @MainActor
@@ -86,7 +87,8 @@ final class PluginMarketplaceLayoutTests: XCTestCase {
             id: "dev.example.reader", name: "Community Timeline Reader",
             description: "Read timelines and saved posts.",
             repository: "https://github.com/example/community-plugins?path=/social/timeline-reader",
-            icon: "", version: "0.1.11", updatedAt: "2026-11-11", commitSha: nil
+            icon: "", version: "0.1.11", updatedAt: "2026-11-11", commitSha: nil,
+            defaultLocale: nil, localizations: [:]
         )
         func rowSize(at textSize: DynamicTypeSize) -> CGSize {
             let row = PluginMarketplaceRow(entry: entry, installed: true, managed: true, canInstall: true, onInstall: {}, onManage: {})
@@ -99,5 +101,106 @@ final class PluginMarketplaceLayoutTests: XCTestCase {
         XCTAssertEqual(normal.width, 290, accuracy: 1)
         XCTAssertEqual(accessible.width, 290, accuracy: 1)
         XCTAssertGreaterThan(accessible.height, normal.height)
+    }
+
+    func testMarketplaceRowUsesLocalizedEntryTextForEnvironmentLocale() {
+        let entry = PluginMarketplaceEntryV1(
+            id: "dev.maxlec.zhihu",
+            name: "知乎",
+            description: "中文简介",
+            repository: "https://github.com/anamaxlec/flare-zhihu-plugin",
+            icon: "",
+            version: nil,
+            updatedAt: nil,
+            commitSha: nil,
+            defaultLocale: "zh-Hans",
+            localizations: [
+                "en": PluginMarketplaceLocalizationV1(name: "Zhihu", description: "English summary"),
+                "zh-Hans": PluginMarketplaceLocalizationV1(name: "知乎", description: "中文简介"),
+                "zh-Hant": PluginMarketplaceLocalizationV1(name: "知乎（繁體）", description: "繁體簡介"),
+            ]
+        )
+
+        XCTAssertEqual(entry.localizedName(locale: "en_US"), "Zhihu")
+        XCTAssertEqual(entry.localizedDescription(locale: "en_US"), "English summary")
+        XCTAssertEqual(entry.localizedName(locale: "zh_Hans_CN"), "知乎")
+        XCTAssertEqual(entry.localizedDescription(locale: "zh_Hans_CN"), "中文简介")
+        XCTAssertEqual(entry.localizedName(locale: "zh_Hant_TW"), "知乎（繁體）")
+        XCTAssertEqual(entry.localizedDescription(locale: "zh_Hant_TW"), "繁體簡介")
+        XCTAssertEqual(entry.localizedName(locale: "ja_JP"), "Zhihu")
+        XCTAssertEqual(entry.localizedDescription(locale: "ja_JP"), "English summary")
+
+        let moreLabel = String(localized: "more")
+        XCTAssertEqual(
+            PluginMarketplaceRow.repositoryMenuAccessibilityLabel(for: entry, localeIdentifier: "en_US"),
+            "\(moreLabel): Zhihu"
+        )
+        XCTAssertEqual(
+            PluginMarketplaceRow.repositoryMenuAccessibilityLabel(for: entry, localeIdentifier: "zh_Hans_CN"),
+            "\(moreLabel): 知乎"
+        )
+        XCTAssertEqual(
+            PluginMarketplaceRow.repositoryMenuAccessibilityLabel(for: entry, localeIdentifier: "zh_Hant_TW"),
+            "\(moreLabel): 知乎（繁體）"
+        )
+
+        for localeIdentifier in ["en_US", "zh_Hans_CN", "zh_Hant_TW", "ja_JP"] {
+            let row = PluginMarketplaceRow(
+                entry: entry, installed: false, managed: false, canInstall: true,
+                onInstall: {}, onManage: {}
+            )
+            .environment(\.locale, Locale(identifier: localeIdentifier))
+            let size = UIHostingController(rootView: row).sizeThatFits(in: CGSize(width: 290, height: 2_000))
+            XCTAssertGreaterThan(size.height, 0, "Expected non-zero row height for \(localeIdentifier)")
+        }
+    }
+
+    func testPluginManagementAndMarketplaceUseDistinctRouteAndViewTypes() async throws {
+        XCTAssertNotEqual(Route.pluginManagement, Route.pluginMarketplace)
+        let management = PluginManagementView(marketplaceDestination: Route.pluginMarketplace, onCreateWithAI: {})
+        let marketplace = PluginMarketplaceView()
+        XCTAssertNotEqual(String(describing: type(of: management)), String(describing: type(of: marketplace)))
+
+        let managementRouteView = Route.pluginManagement.view(onNavigate: { _ in }, goBack: {})
+        let marketplaceRouteView = Route.pluginMarketplace.view(onNavigate: { _ in }, goBack: {})
+        XCTAssertTrue(String(describing: managementRouteView).contains("PluginManagementView"))
+        XCTAssertTrue(String(describing: marketplaceRouteView).contains("PluginMarketplaceView"))
+
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        defer {
+            window.isHidden = true
+            window.rootViewController = nil
+        }
+
+        // Plain NavigationStack (used inside iOS 17 sheet presentation)
+        let plainHost = UIHostingController(
+            rootView: NavigationStack {
+                PluginManagementView(marketplaceDestination: Route.pluginMarketplace, onCreateWithAI: {})
+                    .navigationDestination(for: Route.self) { route in
+                        route.view(onNavigate: { _ in }, goBack: {})
+                    }
+            }
+        )
+        window.rootViewController = plainHost
+        window.makeKeyAndVisible()
+        window.layoutIfNeeded()
+        try await Task.sleep(for: .milliseconds(50))
+
+        // Path-backed NavigationStack (used by iOS 18+ Router)
+        var path: [Route] = [.pluginManagement, .pluginMarketplace]
+        let pathBinding = Binding(get: { path }, set: { path = $0 })
+        let pathHost = UIHostingController(
+            rootView: NavigationStack(path: pathBinding) {
+                Color.clear
+                    .navigationDestination(for: Route.self) { route in
+                        route.view(onNavigate: { _ in }, goBack: {})
+                    }
+            }
+        )
+        window.rootViewController = pathHost
+        window.layoutIfNeeded()
+        try await Task.sleep(for: .milliseconds(50))
+        XCTAssertEqual(path, [.pluginManagement, .pluginMarketplace])
     }
 }

@@ -59,7 +59,7 @@ final class TimelineUIView: UIView, ManualLayoutMeasurable, TimelineHeightProvid
         ) {
             itemKey = data.itemKey ?? ""
             itemType = data.itemType
-            renderHash = data.renderHash
+            renderHash = data.liveRenderHash
             self.detailStatusKey = detailStatusKey
             self.showTranslate = showTranslate
             self.aiTldrEnabled = aiTldrEnabled
@@ -210,7 +210,11 @@ final class TimelineUIView: UIView, ManualLayoutMeasurable, TimelineHeightProvid
             desired.append(gapView)
         case .feed(let feed):
             feedView.onOpenURL = onOpenURL
-            feedView.configure(data: feed)
+            feedView.configure(
+                data: feed,
+                showTranslate: showTranslate,
+                showOriginalWithTranslation: appearance.showOriginalWithTranslation
+            )
             desired.append(feedView)
 
         case .post(let post):
@@ -419,13 +423,16 @@ final class TimelineUIView: UIView, ManualLayoutMeasurable, TimelineHeightProvid
     private func configureMessage(_ message: UiTimelineV2.Message, topMessageOnly: Bool, isPost: Bool = false) {
         messageView.onOpenURL = onOpenURL
         messageView.configure(message: message, topMessageOnly: topMessageOnly,
-                              postTextContentSizeCategory: appearance.preferredContentSizeCategory, isAbovePost: isPost)
+                              postTextContentSizeCategory: appearance.preferredContentSizeCategory, isAbovePost: isPost,
+                              usesSemanticIconTint: appearance.usesSemanticMessageIconTint)
 
         let leading: CGFloat
         if !appearance.fullWidthPost && !topMessageOnly {
             let traits = UITraitCollection(preferredContentSizeCategory: appearance.preferredContentSizeCategory)
             let iconSize = UIFontMetrics(forTextStyle: .body).scaledValue(for: 15, compatibleWith: traits)
-            leading = max(0, (isPost ? 48 : 44) - iconSize)
+            let avatarWidth = (isPost ? AvatarScaleRole.post : AvatarScaleRole.standard)
+                .scaledSize(for: appearance.preferredContentSizeCategory)
+            leading = max(0, avatarWidth - iconSize)
         } else {
             leading = 0
         }

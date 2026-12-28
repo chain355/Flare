@@ -6,12 +6,28 @@ import FlareAppleUI
 
 @MainActor
 final class StatusActionLayoutTests: XCTestCase {
+    func testReadOnlyReplyMenuUsesTheCountPreferenceAndStaysDisabled() throws {
+        let view = StatusActionsUIView()
+        for (count, showNumbers, title) in [(15, true, "Reply 15"), (15, false, "Reply"), (0, true, "Reply")] {
+            let reply = ActionMenu.Item(updateKey: "", icon: .reply, text: ActionMenuItemTextRaw(text: "Reply"),
+                                        count: UiNumber(value: Int64(count)), color: nil,
+                                        clickEvent: ClickEventNoop.shared, actionFamily: .reply, enabled: false)
+            let menu = view.contextMenu(data: [reply], postActionLayout: PostActionLayoutConfig.companion.Default, showNumbers: showNumbers)
+            let action = try XCTUnwrap(menu.children.first as? UIAction)
+            XCTAssertEqual(action.title, title)
+            XCTAssertTrue(action.attributes.contains(.disabled))
+        }
+    }
+
     func testPostActionsKeepTheirHitHeightWithCompactIconsAndCounts() {
         for fontSize: CGFloat in [17, 33, 53] {
             let body = StatusActionLayoutMetrics(fontSize: fontSize, scale: 3)
             let post = StatusActionLayoutMetrics(fontSize: fontSize, scale: 3, isPostAction: true)
             XCTAssertEqual(post.iconHeight, 16)
             XCTAssertEqual(post.fontSize, fontSize - 2)
+            let iconOnlyHeight = post.size(titleWidth: nil, reservesNumberWidth: false).height
+            let withCountHeight = post.size(titleWidth: 30, reservesNumberWidth: false).height
+            XCTAssertEqual(iconOnlyHeight, withCountHeight)
             for countWidth: CGFloat? in [nil, 30] {
                 XCTAssertEqual(post.size(titleWidth: countWidth, reservesNumberWidth: false).height,
                                body.size(titleWidth: countWidth, reservesNumberWidth: false).height)
@@ -207,7 +223,7 @@ final class StatusActionLayoutTests: XCTestCase {
         let sizes = [CGSize(width: 40, height: 24), CGSize(width: 100, height: 28), CGSize(width: 28, height: 23)]
         let frames = metrics.frames(width: 300, sizes: sizes, style: .stretch, allowSpacer: true, lastHasNumber: false)
         XCTAssertEqual(frames.map(\.minX), [0, 136, 272])
-        XCTAssertTrue(frames.allSatisfy { $0.maxY == 28 })
+        XCTAssertTrue(frames.allSatisfy { abs($0.midY - 14) <= 1.0 / 3 })
         let changedCounts = metrics.frames(width: 300, sizes: sizes.map { CGSize(width: $0.width * 2, height: $0.height) },
                                           style: .stretch, allowSpacer: true, lastHasNumber: false)
         XCTAssertEqual(frames.map(\.minX), changedCounts.map(\.minX))

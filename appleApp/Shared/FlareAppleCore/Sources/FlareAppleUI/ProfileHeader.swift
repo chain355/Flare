@@ -8,6 +8,51 @@ public enum CommonProfileHeaderConstants {
     public static let avatarSize: CGFloat = 96
 }
 
+nonisolated public struct AccountSettingsMenuAction: Equatable, Sendable {
+    public let title: UiStrings
+    public let icon: UiIcon
+
+    public init(title: UiStrings, icon: UiIcon) {
+        self.title = title
+        self.icon = icon
+    }
+}
+
+nonisolated public enum AccountEditEntryPolicy {
+    public static func profileHeaderButtonTitle(
+        isMe: UiState<KotlinBoolean>,
+        availability: AccountSettingsAvailability
+    ) -> UiStrings? {
+        guard case .success(let isMeState) = onEnum(of: isMe),
+              isMeState.data.boolValue else {
+            return nil
+        }
+        if availability.canEditProfile {
+            return .accountEditProfile
+        }
+        if availability.hasAccountSettings {
+            return .accountSettingsTitle
+        }
+        return nil
+    }
+
+    public static func accountManagementMenuAction(
+        item: AccountsStateAccountItem
+    ) -> AccountSettingsMenuAction? {
+        guard item.account.platformAvailable else {
+            return nil
+        }
+        let availability = item.accountSettingsAvailability
+        if availability.canEditProfile {
+            return AccountSettingsMenuAction(title: .accountEditTitle, icon: .edit)
+        }
+        if availability.hasAccountSettings {
+            return AccountSettingsMenuAction(title: .accountSettingsTitle, icon: .settings)
+        }
+        return nil
+    }
+}
+
 private extension FollowButtonState {
     var titleKey: LocalizedStringKey {
         switch onEnum(of: self) {
@@ -28,6 +73,8 @@ private extension FollowButtonState {
 public struct CommonProfileHeader: View {
     @Environment(\.timelineAppearance.timelineDisplayMode) private var timelineDisplayMode
     @Environment(\.profileUsesPlainStyle) private var profileUsesPlainStyle
+    @Environment(\.profileHeaderCardBelowBanner) private var cardBelowBanner
+    @Environment(\.translateConfig) private var translateConfig
     @Environment(\.openURL) private var openURL
     #if os(iOS)
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
@@ -39,6 +86,9 @@ public struct CommonProfileHeader: View {
     private let isMe: UiState<KotlinBoolean>
     private let bannerTopInset: CGFloat
     private let showsFollowButton: Bool
+    private let showTranslate: Bool
+    private let accountSettingsAvailability: AccountSettingsAvailability
+    private let onEditAccountClick: (() -> Void)?
     private let onFollowClick: (FollowButtonState) -> Void
     private let onFollowingClick: () -> Void
     private let onFansClick: () -> Void
@@ -50,6 +100,9 @@ public struct CommonProfileHeader: View {
         isMe: UiState<KotlinBoolean>,
         bannerTopInset: CGFloat = 0,
         showsFollowButton: Bool = true,
+        showTranslate: Bool = true,
+        accountSettingsAvailability: AccountSettingsAvailability = AccountSettingsAvailability(canEditProfile: false, hasAccountSettings: false),
+        onEditAccountClick: (() -> Void)? = nil,
         onFollowClick: @escaping (FollowButtonState) -> Void,
         onFollowingClick: @escaping () -> Void,
         onFansClick: @escaping () -> Void
@@ -60,6 +113,9 @@ public struct CommonProfileHeader: View {
         self.isMe = isMe
         self.bannerTopInset = bannerTopInset
         self.showsFollowButton = showsFollowButton
+        self.showTranslate = showTranslate
+        self.accountSettingsAvailability = accountSettingsAvailability
+        self.onEditAccountClick = onEditAccountClick
         self.onFollowClick = onFollowClick
         self.onFollowingClick = onFollowingClick
         self.onFansClick = onFansClick
@@ -146,7 +202,17 @@ public struct CommonProfileHeader: View {
                     VStack {
                         Spacer()
                             .frame(height: headerHeight)
-                        if showsFollowButton, case .success(let data) = onEnum(of: isMe), !data.data.boolValue {
+                        if let onEditAccountClick,
+                           let buttonTitle = AccountEditEntryPolicy.profileHeaderButtonTitle(
+                               isMe: isMe,
+                               availability: accountSettingsAvailability
+                           ) {
+                            Button(action: onEditAccountClick) {
+                                Text(buttonTitle.text)
+                            }
+                            .backport
+                            .glassButtonStyle(fallbackStyle: .bordered)
+                        } else if showsFollowButton, case .success(let data) = onEnum(of: isMe), !data.data.boolValue {
                             switch onEnum(of: followButtonState) {
                             case .success(let buttonState):
                                 VStack(spacing: 4) {
@@ -188,6 +254,7 @@ public struct CommonProfileHeader: View {
                 }
             }
             .padding(.horizontal)
+            .modifier(ProfileHeaderBodyCard(enabled: cardBelowBanner, bannerHeight: headerHeight))
         }
     }
 
@@ -255,16 +322,32 @@ public struct CommonProfileHeader: View {
                             .accessibilityLabel(Text("profile_mark_bot", bundle: FlareAppleUILocalization.bundle))
                     }
                 }
-                if user.translationDisplayState != .hidden {
-                    TranslateStatusComponent(data: user.translationDisplayState)
-                        .font(.caption)
-                        .flareSecondaryText()
-                }
             }
-            if let desc = user.description_ {
-                RichText(text: desc)
-                    .lineSpacing(1)
-                    .textSelection(.enabled)
+            let descriptions = user.visibleDescriptions(showOriginal: translateConfig.showOriginalWithTranslation).filter { !$0.isEmpty }
+            let translationBar = showTranslate ? user.translationBar : nil
+            if translationBar != nil || !descriptions.isEmpty {
+                let isBilingual = descriptions.count > 1
+                VStack(alignment: .leading, spacing: 4) {
+                    if let bar = translationBar {
+                        TranslationBarView(state: bar)
+                    }
+                    if !descriptions.isEmpty {
+                        VStack(alignment: .leading, spacing: isBilingual ? BilingualStyleMetrics.spacing : 8) {
+                            ForEach(Array(descriptions.enumerated()), id: \.offset) { index, desc in
+                                let isOriginalInBilingual = isBilingual && index == 0
+                                RichText(text: desc)
+                                    .if(isOriginalInBilingual) { view in
+                                        view.bilingualOriginalStyle()
+                                    }
+                                    .lineSpacing(1)
+                                    .textSelection(.enabled)
+                                if isOriginalInBilingual {
+                                    BilingualDividerView()
+                                }
+                            }
+                        }
+                    }
+                }
             }
 
             if let bottomContent = user.bottomContent {
@@ -286,12 +369,46 @@ public struct CommonProfileHeader: View {
     }
 }
 
+/// Draws a post-style card behind everything below the full-bleed banner. The card is a
+/// background layer so the avatar can straddle the banner and the card without clipping.
+private struct ProfileHeaderBodyCard: ViewModifier {
+    let enabled: Bool
+    let bannerHeight: CGFloat
+
+    func body(content: Content) -> some View {
+        if enabled {
+            content
+                // Match the 16pt side padding at the bottom of the card.
+                .padding(.bottom)
+                .flareTextBackground(.flareSecondarySystemGroupedBackground)
+                .background(alignment: .top) {
+                    // Square top edge so the card meets the banner without a corner gap.
+                    UnevenRoundedRectangle(
+                        cornerRadii: RectangleCornerRadii(
+                            bottomLeading: ListCardMetrics.cornerRadius,
+                            bottomTrailing: ListCardMetrics.cornerRadius
+                        ),
+                        style: .continuous
+                    )
+                    .fill(Color.flareSecondarySystemGroupedBackground)
+                    .padding(.top, bannerHeight)
+                }
+                .padding(.horizontal, TimelineHorizontalInsets.card)
+        } else {
+            content
+        }
+    }
+}
+
 public struct ProfileHeader: View {
     private let user: UiState<UiProfile>
     private let relation: UiState<UiRelation>
     private let followButtonState: UiState<FollowButtonState>
     private let isMe: UiState<KotlinBoolean>
     private let bannerTopInset: CGFloat
+    private let showTranslate: Bool
+    private let accountSettingsAvailability: AccountSettingsAvailability
+    private let onEditAccountClick: (() -> Void)?
     private let onFollowClick: (UiProfile, FollowButtonState) -> Void
     private let onFollowingClick: (MicroBlogKey) -> Void
     private let onFansClick: (MicroBlogKey) -> Void
@@ -302,6 +419,9 @@ public struct ProfileHeader: View {
         followButtonState: UiState<FollowButtonState>,
         isMe: UiState<KotlinBoolean>,
         bannerTopInset: CGFloat = 0,
+        showTranslate: Bool = true,
+        accountSettingsAvailability: AccountSettingsAvailability = AccountSettingsAvailability(canEditProfile: false, hasAccountSettings: false),
+        onEditAccountClick: (() -> Void)? = nil,
         onFollowClick: @escaping (UiProfile, FollowButtonState) -> Void,
         onFollowingClick: @escaping (MicroBlogKey) -> Void,
         onFansClick: @escaping (MicroBlogKey) -> Void
@@ -311,6 +431,9 @@ public struct ProfileHeader: View {
         self.followButtonState = followButtonState
         self.isMe = isMe
         self.bannerTopInset = bannerTopInset
+        self.showTranslate = showTranslate
+        self.accountSettingsAvailability = accountSettingsAvailability
+        self.onEditAccountClick = onEditAccountClick
         self.onFollowClick = onFollowClick
         self.onFollowingClick = onFollowingClick
         self.onFansClick = onFansClick
@@ -327,6 +450,9 @@ public struct ProfileHeader: View {
                 followButtonState: followButtonState,
                 isMe: isMe,
                 bannerTopInset: bannerTopInset,
+                showTranslate: showTranslate,
+                accountSettingsAvailability: accountSettingsAvailability,
+                onEditAccountClick: nil,
                 onFollowClick: { _ in },
                 onFollowingClick: {},
                 onFansClick: {}
@@ -339,6 +465,9 @@ public struct ProfileHeader: View {
                 followButtonState: followButtonState,
                 isMe: isMe,
                 bannerTopInset: bannerTopInset,
+                showTranslate: showTranslate,
+                accountSettingsAvailability: accountSettingsAvailability,
+                onEditAccountClick: onEditAccountClick,
                 onFollowClick: { followButtonState in onFollowClick(data.data, followButtonState) },
                 onFollowingClick: onFollowingClick,
                 onFansClick: onFansClick
@@ -353,6 +482,9 @@ public struct ProfileHeaderSuccess: View {
     private let followButtonState: UiState<FollowButtonState>
     private let isMe: UiState<KotlinBoolean>
     private let bannerTopInset: CGFloat
+    private let showTranslate: Bool
+    private let accountSettingsAvailability: AccountSettingsAvailability
+    private let onEditAccountClick: (() -> Void)?
     private let onFollowClick: (FollowButtonState) -> Void
     private let onFollowingClick: (MicroBlogKey) -> Void
     private let onFansClick: (MicroBlogKey) -> Void
@@ -363,6 +495,9 @@ public struct ProfileHeaderSuccess: View {
         followButtonState: UiState<FollowButtonState>,
         isMe: UiState<KotlinBoolean>,
         bannerTopInset: CGFloat = 0,
+        showTranslate: Bool = true,
+        accountSettingsAvailability: AccountSettingsAvailability = AccountSettingsAvailability(canEditProfile: false, hasAccountSettings: false),
+        onEditAccountClick: (() -> Void)? = nil,
         onFollowClick: @escaping (FollowButtonState) -> Void,
         onFollowingClick: @escaping (MicroBlogKey) -> Void,
         onFansClick: @escaping (MicroBlogKey) -> Void
@@ -372,6 +507,9 @@ public struct ProfileHeaderSuccess: View {
         self.followButtonState = followButtonState
         self.isMe = isMe
         self.bannerTopInset = bannerTopInset
+        self.showTranslate = showTranslate
+        self.accountSettingsAvailability = accountSettingsAvailability
+        self.onEditAccountClick = onEditAccountClick
         self.onFollowClick = onFollowClick
         self.onFollowingClick = onFollowingClick
         self.onFansClick = onFansClick
@@ -384,6 +522,9 @@ public struct ProfileHeaderSuccess: View {
             followButtonState: followButtonState,
             isMe: isMe,
             bannerTopInset: bannerTopInset,
+            showTranslate: showTranslate,
+            accountSettingsAvailability: accountSettingsAvailability,
+            onEditAccountClick: onEditAccountClick,
             onFollowClick: onFollowClick,
             onFollowingClick: {
                 onFollowingClick(user.key)

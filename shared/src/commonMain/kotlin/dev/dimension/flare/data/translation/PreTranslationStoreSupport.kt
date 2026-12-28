@@ -1,6 +1,5 @@
 package dev.dimension.flare.data.translation
 
-import dev.dimension.flare.data.database.cache.CacheDatabase
 import dev.dimension.flare.data.database.cache.model.DbTranslation
 import dev.dimension.flare.data.database.cache.model.TranslationDisplayMode
 import dev.dimension.flare.data.database.cache.model.TranslationEntityType
@@ -10,6 +9,7 @@ import dev.dimension.flare.data.datastore.model.AppSettings
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
 
 internal object PreTranslationStoreSupport {
     const val DEFAULT_PRE_TRANSLATION_MAX_ITEMS: Int = 8
@@ -28,6 +28,7 @@ internal object PreTranslationStoreSupport {
     const val SKIPPED_UNCHANGED_REASON: String = "unchanged"
     val PRE_TRANSLATION_BATCH_RETRY_DELAY: Duration = 500.milliseconds
     val STALE_TRANSLATION_TIMEOUT: Duration = 10.minutes
+    val STARTUP_CLEANUP_DELAY: Duration = 3.seconds
 
     fun toDbTranslation(
         candidate: PreparedTranslationCandidate,
@@ -87,8 +88,7 @@ internal object PreTranslationStoreSupport {
         return result
     }
 
-    suspend fun persistSkippedTranslationIfNeeded(
-        database: CacheDatabase,
+    fun buildSkippedTranslationIfNeeded(
         entityType: TranslationEntityType,
         entityKey: String,
         targetLanguage: String,
@@ -97,23 +97,21 @@ internal object PreTranslationStoreSupport {
         existing: DbTranslation?,
         statusReason: String,
         updatedAt: Long,
-    ) {
+    ): DbTranslation? {
         if (matchesSkipped(existing, sourceHash, statusReason)) {
-            return
+            return null
         }
-        database.translationDao().insert(
-            createTranslationRecord(
-                entityType = entityType,
-                entityKey = entityKey,
-                targetLanguage = targetLanguage,
-                sourceHash = sourceHash,
-                status = TranslationStatus.Skipped,
-                displayMode = displayMode,
-                payload = null,
-                statusReason = statusReason,
-                attemptCount = existing?.attemptCount ?: 0,
-                updatedAt = updatedAt,
-            ),
+        return createTranslationRecord(
+            entityType = entityType,
+            entityKey = entityKey,
+            targetLanguage = targetLanguage,
+            sourceHash = sourceHash,
+            status = TranslationStatus.Skipped,
+            displayMode = displayMode,
+            payload = null,
+            statusReason = statusReason,
+            attemptCount = existing?.attemptCount ?: 0,
+            updatedAt = updatedAt,
         )
     }
 
@@ -148,9 +146,12 @@ internal object PreTranslationStoreSupport {
 
     fun canRetrySkippedManually(existing: DbTranslation?): Boolean =
         existing?.status == TranslationStatus.Skipped &&
-            existing.statusReason == SKIPPED_EXCLUDED_LANGUAGE_REASON
+            (
+                existing.statusReason == SKIPPED_EXCLUDED_LANGUAGE_REASON ||
+                    existing.statusReason == SKIPPED_SAME_LANGUAGE_REASON
+            )
 
-    private fun matchesSkipped(
+    fun matchesSkipped(
         existing: DbTranslation?,
         sourceHash: String,
         statusReason: String,

@@ -122,11 +122,12 @@ The following services live under `capabilities` in the social definition.
 | Capability | Service operations |
 | --- | --- |
 | `flare.datasource.account-capabilities/v1` | `accountCapabilities.negotiate` |
+| `flare.datasource.account-edit/v1` | `accountEdit.load`, `update` (API v2; requires `profile/v1`) |
 | `flare.datasource.account-http/v1` | `accountHttp.authenticate` |
 | `flare.datasource.session-challenge/v1` | `sessionChallenge.complete` (API v2) |
 | `flare.datasource.timeline-page/v1` | `timelinePage.load` |
 | `flare.datasource.timeline/v1` | `timeline.page` |
-| `flare.datasource.search/v1` | `search.posts`, `profiles`, `discoverPosts`, `discoverProfiles`, `discoverHashtags` |
+| `flare.datasource.search/v1` | `search.posts`, `profiles`, `discoverPosts`, `discoverProfiles`, `discoverHashtags`, `searchPage` (API v2, paired with `platform.searchTabs`), `suggest` (API v2) |
 | `flare.datasource.profile/v1` | `profile.byId`, `byHandle`, `timeline`, `following`, `followers` |
 | `flare.datasource.post/v1` | `post.detail` (omissible for `mutate`-only in API v2), `context`, `delete`, `mutate`, `contextTabs` and `contextPage` (API v2 pair) |
 | `flare.datasource.relation/v1` | `relation.state`, `mutate` |
@@ -279,7 +280,8 @@ upgraded; a newer plugin cannot retrofit compatibility into them.
 Declare `apiVersion: 2` for application response headers (including Set-Cookie),
 manual redirects, versioned credential updates, WebCookie pending state, normalized
 `User-Agent` and Cookie metadata, native `flare.html` parsing, static `recommendedOrigins` /
-`allowCustomOrigin`, and `flare.datasource.session-challenge/v1` challenge recovery. Shared
+`allowCustomOrigin`, `platform.searchTabs` / `searchPage` / `suggest`, `platform.mediaLayout`, `platform.showGalleryContent`, `flare.datasource.session-challenge/v1` challenge recovery, and
+`flare.datasource.account-edit/v1` profile editing (requires `profile/v1`). Shared
 `V1` type names describe both Host API versions. Fields marked v2 require a v2 manifest.
 See [Host API requirements](references/manifest.md#host-api-versions).
 
@@ -309,7 +311,7 @@ are platform dependent; see [HTTP behavior](references/runtime-http.md#http-requ
    `compose/v2`, declare `supportedTypes` and read `request.reference`. Existing
    accounts keep their negotiated publish access and restrictions. Use
    `account-capabilities/v1` to negotiate newly supported Quote, `compose/v3`,
-   `account-http`, or `session-challenge` for saved accounts, or have the user sign
+   `account-http`, `session-challenge`, or `account-edit` for saved accounts, or have the user sign
    in again. Follow the [renegotiation contract](references/authentication.md#account-capability-renegotiation).
 5. Test the upgrade with the saved account, including the applicable login,
    credential refresh, new operations and timeline or publishing behavior.
@@ -520,8 +522,8 @@ grants, authenticated HTTP, scheduling and structured results.
 
 `flare.datasource.timeline-page/v1` registers `capabilities.timelinePage.load`.
 It accepts `{ pageId, page: PageRequestV1 }` and returns `PageV1<TimelineItemV1>`.
-`PostV1.target` and `PostPresentationV1.replyPreview.target` can use the `timelinePage` navigation target
-with `pageId`, a required `WireTextV1` title and optional string parameters.
+`PostV1.target`, `PostPresentationV1.replyPreview.target`, `FeedV1.target`, `MessageV1.target`, and `MangaTagV1.target` can use the `timelinePage` navigation target
+with `pageId`, a required `WireTextV1` title, optional string parameters, and optional `display` (`"List"` default or `"Grid"` for gallery waterfall layout).
 The Host binds plugin/package/account identity; target parameters live only in
 `page.parameters`. This capability does not register any home tab or catalog.
 Existing `detailType` hit handling, paging limits and validation still apply.

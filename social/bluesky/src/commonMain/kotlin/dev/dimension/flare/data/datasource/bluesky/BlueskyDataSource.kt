@@ -1,6 +1,7 @@
 package dev.dimension.flare.data.datasource.bluesky
 
 import androidx.paging.ExperimentalPagingApi
+import androidx.paging.LoadState
 import androidx.paging.Pager
 import androidx.paging.PagingData
 import androidx.paging.PagingState
@@ -18,6 +19,7 @@ import app.bsky.feed.GetQuotesSort
 import app.bsky.feed.Post
 import app.bsky.feed.PostEmbedUnion
 import app.bsky.feed.PostReplyRef
+import app.bsky.feed.SearchPostsSort
 import app.bsky.richtext.FacetFeatureUnion
 import app.bsky.unspecced.GetPopularFeedGeneratorsQueryParams
 import app.bsky.unspecced.GetPostThreadV2Sort
@@ -32,6 +34,7 @@ import dev.dimension.flare.common.BasePagingSource
 import dev.dimension.flare.common.graphemeCount
 import dev.dimension.flare.data.datasource.microblog.ActionMenu
 import dev.dimension.flare.data.datasource.microblog.AuthenticatedMicroblogDataSource
+import dev.dimension.flare.data.datasource.microblog.CachedProfileTab
 import dev.dimension.flare.data.datasource.microblog.ComposeConfig
 import dev.dimension.flare.data.datasource.microblog.ComposeData
 import dev.dimension.flare.data.datasource.microblog.ComposeDataSource
@@ -49,12 +52,17 @@ import dev.dimension.flare.data.datasource.microblog.ProfileTab
 import dev.dimension.flare.data.datasource.microblog.SearchOperation
 import dev.dimension.flare.data.datasource.microblog.UserPostsSearchCapability
 import dev.dimension.flare.ui.model.ClickEvent
+import dev.dimension.flare.data.datasource.microblog.SearchTab
+import dev.dimension.flare.data.datasource.microblog.account.AccountSettingsCapability
+import dev.dimension.flare.data.datasource.microblog.account.AccountSettingsDataSource
+import dev.dimension.flare.data.datasource.microblog.datasource.DynamicProfileTabsDataSource
 import dev.dimension.flare.data.datasource.microblog.datasource.ListDataSource
 import dev.dimension.flare.data.datasource.microblog.datasource.NotificationDataSource
 import dev.dimension.flare.data.datasource.microblog.datasource.PinnableTimelineTabDataSource
 import dev.dimension.flare.data.datasource.microblog.datasource.PinnableTimelineTabSection
 import dev.dimension.flare.data.datasource.microblog.datasource.PostDataSource
 import dev.dimension.flare.data.datasource.microblog.datasource.RelationDataSource
+import dev.dimension.flare.data.datasource.microblog.datasource.TimelinePageDataSource
 import dev.dimension.flare.data.datasource.microblog.datasource.TimelineTabConfigurationDataSource
 import dev.dimension.flare.data.datasource.microblog.datasource.UserDataSource
 import dev.dimension.flare.data.datasource.microblog.handler.DirectMessageHandler
@@ -80,6 +88,7 @@ import dev.dimension.flare.data.network.bluesky.BlueskyLinkCardResolver
 import dev.dimension.flare.data.network.bluesky.BlueskyService
 import dev.dimension.flare.data.network.bluesky.model.DidDoc
 import dev.dimension.flare.data.network.bluesky.toExternalEmbed
+import dev.dimension.flare.data.platform.BLUESKY_PLATFORM_ID
 import dev.dimension.flare.data.platform.BlueskyCredential
 import dev.dimension.flare.data.platform.BlueskyPlatformSpec
 import dev.dimension.flare.data.platform.CommonTimelineSpecs
@@ -111,10 +120,14 @@ import kotlinx.collections.immutable.toPersistentList
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import sh.christian.ozone.BlueskyApi
 import sh.christian.ozone.api.AtUri
 import sh.christian.ozone.api.Cid
 import sh.christian.ozone.api.Did
@@ -142,26 +155,36 @@ private val MEDIA_COMPRESSION =
 internal class BlueskyDataSource(
     override val accountKey: MicroBlogKey,
     private val credentialFlow: Flow<BlueskyCredential>,
+    private val suppliedApi: (suspend () -> BlueskyApi)? = null,
     private val updateCredential: suspend (BlueskyCredential) -> Unit,
 ) : AuthenticatedMicroblogDataSource,
     NotificationTimelineDataSource,
     ComposeDataSource,
+    DynamicProfileTabsDataSource,
     NotificationDataSource,
     UserDataSource,
     PostDataSource,
     ListDataSource,
     PinnableTimelineTabDataSource,
+    TimelinePageDataSource,
     TimelineTabConfigurationDataSource,
     RelationDataSource,
     DirectMessageDataSource,
     UserPostsSearchCapability,
+    AccountSettingsDataSource,
     PostEventHandler.Handler {
+    override val pluginId: String = BLUESKY_PLATFORM_ID
+    override val packageHash: String = ""
+    override val revision: StateFlow<Long> = MutableStateFlow(0L)
+
     private val coroutineScope: CoroutineScope by koinInject()
     private val imageCompressor: ImageCompressor by koinInject()
     private val linkCardResolver = BlueskyLinkCardResolver(ProxyRef.forAccount(accountKey))
     private var cachedPdsService: BlueskyService? = null
 
     private val mutex = Mutex(locked = false)
+
+    private suspend fun profileApi(): BlueskyApi = suppliedApi?.invoke() ?: pdsService()
 
     private suspend fun pdsService(): BlueskyService =
         mutex.withLock {
@@ -212,6 +235,28 @@ internal class BlueskyDataSource(
             proxy = ProxyRef.forAccount(accountKey),
             host = accountKey.host,
             loader = loader,
+        )
+    }
+
+    override val accountSettingsCapability: AccountSettingsCapability by lazy {
+        BlueskyAccountSettingsCapability(
+            profileEditorFactory = {
+                BlueskyAccountProfileEditor(
+                    accountKey = accountKey,
+                    getService = this::pdsService,
+                    imageCompressor = imageCompressor,
+                    onProfileUpdated = {
+                        val state =
+                            userHandler
+                                .userById(accountKey.id)
+                                .refreshState
+                                .first { it !is LoadState.Loading }
+                        if (state is LoadState.Error && state.error is CancellationException) {
+                            throw state.error
+                        }
+                    },
+                )
+            },
         )
     }
 
@@ -289,7 +334,7 @@ internal class BlueskyDataSource(
         userKey: MicroBlogKey,
         mediaOnly: Boolean,
     ) = UserTimelineRemoteMediator(
-        getService = this::pdsService,
+        getService = this::profileApi,
         accountKey,
         userKey,
         onlyMedia = mediaOnly,
@@ -598,7 +643,7 @@ internal class BlueskyDataSource(
                                 BlueskyReportStatusState.ReportReason.Other -> Token.ReasonOther
                             },
                         subject =
-                            CreateReportRequestSubjectUnion.RepoStrongRef(
+                            CreateReportRequestSubjectUnion.ComAtprotoRepoStrongRef(
                                 value =
                                     StrongRef(
                                         uri = post.uri,
@@ -779,6 +824,35 @@ internal class BlueskyDataSource(
                         query = "from:${userHandle ?: userKey.id} ",
                     ),
                 ),
+
+    override fun searchTabs(query: String): ImmutableList<SearchTab> =
+        persistentListOf(
+            SearchTab.timeline(
+                id = "top",
+                title = UiStrings.Top.asText(),
+            ) {
+                SearchStatusRemoteMediator(
+                    getService = this::pdsService,
+                    accountKey = accountKey,
+                    query = query,
+                    sort = SearchPostsSort.Top,
+                )
+            },
+            SearchTab.timeline(
+                id = "latest",
+                title = UiStrings.Latest.asText(),
+            ) {
+                SearchStatusRemoteMediator(
+                    getService = this::pdsService,
+                    accountKey = accountKey,
+                    query = query,
+                    sort = SearchPostsSort.Latest,
+                )
+            },
+            SearchTab.users(
+                id = "users",
+                title = UiStrings.Users.asText(),
+            ) { searchUser(query) },
         )
 
     override fun searchStatus(query: String) =
@@ -890,7 +964,7 @@ internal class BlueskyDataSource(
 
     fun feedTimelineLoader(uri: String) =
         FeedTimelineRemoteMediator(
-            getService = this::pdsService,
+            getService = this::profileApi,
             accountKey = accountKey,
             uri = uri,
         )
@@ -924,7 +998,7 @@ internal class BlueskyDataSource(
 
     override fun listTimeline(listId: String) =
         ListTimelineRemoteMediator(
-            getService = this::pdsService,
+            getService = this::profileApi,
             accountKey = accountKey,
             uri = listId,
         )
@@ -1104,11 +1178,76 @@ internal class BlueskyDataSource(
     override suspend fun profileTabs(userKey: MicroBlogKey): ImmutableList<ProfileTab> {
         val mediaCount = userMediaCount(userKey)
         return listOfNotNull(
+    override suspend fun profileTabs(userKey: MicroBlogKey): ImmutableList<ProfileTab> {
+        val mediaCount = userMediaCount(userKey)
+        val associated =
+            runCatching {
+                profileApi()
+                    .getProfile(GetProfileQueryParams(actor = Did(did = userKey.id)))
+                    .requireResponse()
+                    .associated
+            }.getOrNull()
+        return buildProfileTabs(
+            userKey = userKey,
+            includeFeeds = (associated?.feedgens ?: 0L) > 0L,
+            includeLists = (associated?.lists ?: 0L) > 0L,
+            includeStarterPacks = (associated?.starterPacks ?: 0L) > 0L,
+            mediaTitle = mediaCount?.let { "媒体 $it" },
+        )
+    }
+
+    override fun profileTabLoader(
+        userKey: MicroBlogKey,
+        tab: CachedProfileTab,
+    ): RemoteLoader<UiTimelineV2>? =
+        buildProfileTabs(
+            userKey = userKey,
+            includeFeeds = true,
+            includeLists = true,
+            includeStarterPacks = true,
+            mediaTitle = tab.title,
+        ).firstOrNull { it.toCached().copy(title = tab.title) == tab }?.loader
+
+    override fun isValidCachedProfileTabs(
+        userKey: MicroBlogKey,
+        cached: List<CachedProfileTab>,
+    ): Boolean {
+        val cachedIds = cached.mapTo(mutableSetOf()) { it.id }
+        return buildProfileTabs(
+            userKey = userKey,
+            includeFeeds = false,
+            includeLists = false,
+            includeStarterPacks = false,
+        ).all { it.id in cachedIds }
+    }
+
+    override fun timelinePage(
+        pageId: String,
+        parameters: Map<String, String>,
+    ): RemoteLoader<UiTimelineV2> {
+        val uri =
+            parameters[BLUESKY_URI_PARAM]?.takeIf { it.isNotBlank() }
+                ?: throw IllegalArgumentException("Missing $BLUESKY_URI_PARAM parameter")
+        return when (pageId) {
+            BLUESKY_FEED_PAGE_ID -> feedTimelineLoader(uri)
+            BLUESKY_LIST_PAGE_ID -> listTimeline(uri)
+            else -> throw IllegalArgumentException("Unknown Bluesky timeline page: $pageId")
+        }
+    }
+
+    private fun buildProfileTabs(
+        userKey: MicroBlogKey,
+        includeFeeds: Boolean,
+        includeLists: Boolean,
+        includeStarterPacks: Boolean,
+        mediaTitle: String? = null,
+    ): ImmutableList<ProfileTab> =
+        listOfNotNull(
             ProfileTab(
                 name = UiStrings.Posts,
                 loader =
                     UserTimelineRemoteMediator(
-                        getService = this::pdsService,
+                        getService = this::profileApi,
                         accountKey = accountKey,
                         userKey = userKey,
                         onlyMedia = false,
@@ -1119,22 +1258,67 @@ internal class BlueskyDataSource(
                 name = UiStrings.PostsWithReplies,
                 loader =
                     UserTimelineRemoteMediator(
-                        getService = this::pdsService,
+                        getService = this::profileApi,
                         accountKey,
                         userKey,
                         withReplies = true,
                     ),
             ),
             ProfileTab(
-                name =
-                    if (mediaCount != null) {
-                        UiText.Raw("媒体 $mediaCount")
-                    } else {
-                        UiStrings.Media.asText()
-                    },
+                name = mediaTitle?.let { UiText.Raw(it) } ?: UiStrings.Media.asText(),
                 displayType = ProfileTab.DisplayType.Gallery,
                 loader = userTimeline(userKey, mediaOnly = true),
             ),
+            ProfileTab(
+                name = UiStrings.Videos,
+                displayType = ProfileTab.DisplayType.Gallery,
+                loader =
+                    UserTimelineRemoteMediator(
+                        getService = this::profileApi,
+                        accountKey = accountKey,
+                        userKey = userKey,
+                        onlyVideo = true,
+                    ),
+            ),
+            if (includeFeeds) {
+                ProfileTab(
+                    name = UiStrings.Feeds,
+                    loader =
+                        BlueskyUserFeedsLoader(
+                            getService = this::profileApi,
+                            accountKey = accountKey,
+                            userKey = userKey,
+                        ),
+                )
+            } else {
+                null
+            },
+            if (includeLists) {
+                ProfileTab(
+                    name = UiStrings.List,
+                    loader =
+                        BlueskyUserListsLoader(
+                            getService = this::profileApi,
+                            accountKey = accountKey,
+                            userKey = userKey,
+                        ),
+                )
+            } else {
+                null
+            },
+            if (includeStarterPacks) {
+                ProfileTab(
+                    name = UiStrings.StarterPacks,
+                    loader =
+                        BlueskyUserStarterPacksLoader(
+                            getService = this::profileApi,
+                            accountKey = accountKey,
+                            userKey = userKey,
+                        ),
+                )
+            } else {
+                null
+            },
             if (userKey == accountKey) {
                 ProfileTab(
                     name = UiStrings.Liked,
@@ -1143,6 +1327,14 @@ internal class BlueskyDataSource(
                             getService = this::pdsService,
                             accountKey,
                         ),
+                )
+            } else {
+                null
+            },
+            if (userKey == accountKey) {
+                ProfileTab(
+                    name = UiStrings.Bookmark,
+                    loader = bookmarkTimeline(),
                 )
             } else {
                 null

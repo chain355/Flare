@@ -119,11 +119,12 @@ internal fun DMConversationScreen(
         topBar = {
             FlareTopAppBar(
                 title = {
-                    state.users
-                        .onSuccess {
-                            if (it.size == 1) {
+                    state.room
+                        .onSuccess { room ->
+                            val roomTitle = room.displayTitle
+                            if (roomTitle != null) {
                                 RichText(
-                                    text = it.first().name,
+                                    text = roomTitle,
                                     maxLines = 1,
                                 )
                             } else {
@@ -139,59 +140,61 @@ internal fun DMConversationScreen(
                     BackButton(onBack = onBack)
                 },
                 actions = {
-                    IconButton(
-                        onClick = {
-                            state.setShowDropdown(!state.showDropdown)
-                        },
-                    ) {
-                        FAIcon(
-                            imageVector = FontAwesomeIcons.Solid.EllipsisVertical,
-                            contentDescription = stringResource(R.string.more),
-                        )
-                    }
-                    val toProfileLabel = stringResource(R.string.dm_to_profile)
-                    val leaveLabel = stringResource(R.string.dm_leave)
-                    val singleUserKey = state.users.takeSuccess()?.singleOrNull()?.key
-                    val menuItems =
-                        buildList {
-                            if (singleUserKey != null) {
-                                add(
-                                    dev.dimension.flare.ui.component.CouiDropdownItem(
-                                        value = SingleDmMenuAction.ToProfile,
-                                        label = toProfileLabel,
-                                        icon = FontAwesomeIcons.Solid.CircleUser,
-                                    ),
-                                )
-                            }
-                            if (state.canLeave) {
-                                add(
-                                    dev.dimension.flare.ui.component.CouiDropdownItem(
-                                        value = SingleDmMenuAction.Leave,
-                                        label = leaveLabel,
-                                        icon = FontAwesomeIcons.Solid.ArrowRightFromBracket,
-                                        danger = true,
-                                        dividerBefore = true,
-                                    ),
-                                )
-                            }
+                    val profileUser = state.profileUser
+                    if (profileUser != null || state.canLeave) {
+                        IconButton(
+                            onClick = {
+                                state.setShowDropdown(!state.showDropdown)
+                            },
+                        ) {
+                            FAIcon(
+                                imageVector = FontAwesomeIcons.Solid.EllipsisVertical,
+                                contentDescription = stringResource(R.string.more),
+                            )
                         }
-                    dev.dimension.flare.ui.component.CouiDropdownMenu(
-                        expanded = state.showDropdown,
-                        onDismissRequest = {
-                            state.setShowDropdown(false)
-                        },
-                        items = menuItems,
-                        onItemClick = { action ->
-                            state.setShowDropdown(false)
-                            when (action) {
-                                SingleDmMenuAction.ToProfile -> singleUserKey?.let(toProfile)
-                                SingleDmMenuAction.Leave -> {
-                                    state.leave()
-                                    onBack()
+                        val toProfileLabel = stringResource(R.string.dm_to_profile)
+                        val leaveLabel = stringResource(R.string.dm_leave)
+                        val menuItems =
+                            buildList {
+                                if (profileUser != null) {
+                                    add(
+                                        dev.dimension.flare.ui.component.CouiDropdownItem(
+                                            value = SingleDmMenuAction.ToProfile,
+                                            label = toProfileLabel,
+                                            icon = FontAwesomeIcons.Solid.CircleUser,
+                                        ),
+                                    )
+                                }
+                                if (state.canLeave) {
+                                    add(
+                                        dev.dimension.flare.ui.component.CouiDropdownItem(
+                                            value = SingleDmMenuAction.Leave,
+                                            label = leaveLabel,
+                                            icon = FontAwesomeIcons.Solid.ArrowRightFromBracket,
+                                            danger = true,
+                                            dividerBefore = profileUser != null,
+                                        ),
+                                    )
                                 }
                             }
-                        },
-                    )
+                        dev.dimension.flare.ui.component.CouiDropdownMenu(
+                            expanded = state.showDropdown,
+                            onDismissRequest = {
+                                state.setShowDropdown(false)
+                            },
+                            items = menuItems,
+                            onItemClick = { action ->
+                                state.setShowDropdown(false)
+                                when (action) {
+                                    SingleDmMenuAction.ToProfile -> profileUser?.let { toProfile(it.key) }
+                                    SingleDmMenuAction.Leave -> {
+                                        state.leave()
+                                        onBack()
+                                    }
+                                }
+                            },
+                        )
+                    }
                 },
             )
         },

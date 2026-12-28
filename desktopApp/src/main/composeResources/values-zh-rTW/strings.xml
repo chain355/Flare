@@ -253,6 +253,7 @@
     <string name="settings_appearance_limit_single_media_height_description">展開媒體時，等比縮小過高的單附件，減少螢幕佔用。</string>
     <string name="settings_appearance_media_layout">媒體佈局</string>
     <string name="settings_appearance_media_layout_description">選擇時間軸貼文中多個媒體項目的排列方式</string>
+    <string name="settings_appearance_media_layout_auto">自動</string>
     <string name="settings_appearance_media_layout_grid">網格</string>
     <string name="settings_appearance_media_layout_carousel">平鋪</string>
     <string name="settings_appearance_video_autoplay">影片自動播放</string>
@@ -269,6 +270,11 @@
     <string name="settings_appearance_timeline_display_mode_card">卡片</string>
     <string name="settings_appearance_timeline_display_mode_plain">簡潔 (僅限單欄模式)</string>
     <string name="settings_appearance_timeline_display_mode_gallery">圖庫 (僅限首頁時間軸)</string>
+    <string name="settings_appearance_gallery_content_display">畫廊文字內容</string>
+    <string name="settings_appearance_gallery_content_display_description">選擇畫廊模式下是否在媒體下方顯示文字內容</string>
+    <string name="settings_appearance_gallery_content_display_auto">自動</string>
+    <string name="settings_appearance_gallery_content_display_show">顯示</string>
+    <string name="settings_appearance_gallery_content_display_hide">隱藏</string>
     <string name="settings_appearance_theme">主題</string>
     <string name="settings_appearance_theme_description">選擇應用程式主題</string>
     <string name="settings_appearance_theme_light">淺色</string>
@@ -337,6 +343,10 @@
     <string name="statues">貼文</string>
     <string name="search_unavailable">此帳號暫不支援搜尋</string>
     <string name="search_empty">沒有搜尋結果</string>
+    <string name="search_recent_accounts">最近搜尋的帳號</string>
+    <string name="search_recent_keywords">最近搜尋</string>
+    <string name="search_clear_all">清除全部</string>
+    <string name="search_for_query">搜尋「%1$s」</string>
     <string name="compose_title">發布</string>
     <string name="compose_hint">在想些什麼？</string>
     <string name="compose_poll_option_hint">選項 %1$s</string>

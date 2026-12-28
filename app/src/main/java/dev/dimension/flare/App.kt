@@ -16,6 +16,9 @@ import coil3.video.VideoFrameDecoder
 import dev.dimension.flare.common.AnimatedPngDecoder
 import dev.dimension.flare.common.AnimatedWebPDecoder
 import dev.dimension.flare.common.CorruptImageRetryInterceptor
+import dev.dimension.flare.common.StaticFirstFrameBypassDecoderFactory
+import dev.dimension.flare.common.StaticFirstFrameDecoderFactory
+import dev.dimension.flare.data.database.CacheDatabaseMaintenance
 import dev.dimension.flare.di.AndroidKoinApplication
 import dev.dimension.flare.di.koinGet
 import dev.dimension.flare.feature.plugin.PluginSubsystemV1
@@ -68,6 +71,7 @@ class App :
             }
         }
         BootLog.line("boot", "Application.onCreate done")
+        koinGet<CacheDatabaseMaintenance>().scheduleIdleOptimize()
     }
 
     /** 我们自己的记录器实例：用于识别处理链是否被第三方替换。 */
@@ -123,6 +127,22 @@ class App :
                 koinGet<PluginSubsystemV1>().onMemoryPressure()
             }
         }
+        @Suppress("DEPRECATION")
+        when {
+            level >= TRIM_MEMORY_UI_HIDDEN -> {
+                koinGet<CoroutineScope>().launch {
+                    val maintenance = koinGet<CacheDatabaseMaintenance>()
+                    maintenance.checkpointPassive()
+                    maintenance.shrinkMemory()
+                }
+            }
+
+            level >= TRIM_MEMORY_RUNNING_LOW -> {
+                koinGet<CoroutineScope>().launch {
+                    koinGet<CacheDatabaseMaintenance>().shrinkMemory()
+                }
+            }
+        }
     }
 
     @OptIn(ExperimentalCoilApi::class)
@@ -134,13 +154,14 @@ class App :
                 .components {
                     add(CorruptImageRetryInterceptor { imageLoader.diskCache })
                     if (Build.VERSION.SDK_INT >= 28) {
-                        add(factory = AnimatedImageDecoder.Factory())
+                        add(factory = StaticFirstFrameBypassDecoderFactory(AnimatedImageDecoder.Factory()))
                     } else {
-                        add(GifDecoder.Factory())
+                        add(StaticFirstFrameBypassDecoderFactory(GifDecoder.Factory()))
                     }
                     add(AnimatedPngDecoder.Factory())
                     add(SvgDecoder.Factory())
                     add(AnimatedWebPDecoder.Factory())
+                    add(StaticFirstFrameDecoderFactory())
                     add(VideoFrameDecoder.Factory())
                     add(
                         proxyImageFetcherFactory(),

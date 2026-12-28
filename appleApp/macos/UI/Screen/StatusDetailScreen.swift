@@ -6,6 +6,8 @@ import SwiftUI
 
 struct StatusDetailScreen: View {
     @Environment(\.timelineAppearance.timelineDisplayMode) private var timelineDisplayMode
+    @Environment(\.timelineAppearance.postActionStyle) private var postActionStyle
+    @Environment(\.timelineAppearance.postActionLayout) private var postActionLayout
 
     @State private var presenter: KotlinPresenter<StatusContextPresenterState>
     private let statusKey: MicroBlogKey
@@ -73,10 +75,12 @@ struct StatusDetailScreen: View {
     ) -> some View {
         if !header.isEmpty {
             ForEach(Array(header.enumerated()), id: \.element.stableItemKey) { index, item in
+                let post = item.timelineContentPost
                 AdaptiveTimelineCard(index: index, totalCount: header.count) {
                     TimelineView(data: item, detailStatusKey: statusKey)
                         .padding(.horizontal, TimelineHorizontalInsets.content)
-                        .padding(.vertical, 8)
+                        .padding(.top, post == nil ? 8 : StatusPostLayoutMetrics.topPadding)
+                        .padding(.bottom, headerBottomPadding(for: post))
                 }
                 .timelineReadingItem(item)
             }
@@ -86,7 +90,8 @@ struct StatusDetailScreen: View {
                 AdaptiveTimelineCard(index: 0, totalCount: 1) {
                     TimelinePlaceholderView()
                         .padding(.horizontal, TimelineHorizontalInsets.content)
-                        .padding(.vertical, 12)
+                        .padding(.top, StatusPostLayoutMetrics.topPadding)
+                        .padding(.bottom, StatusPostLayoutMetrics.bottomPaddingWithoutActions)
                 }
             case .error(let error):
                 ListErrorView(error: error.throwable) {
@@ -95,13 +100,27 @@ struct StatusDetailScreen: View {
                 .padding(16)
                 .frame(maxWidth: .infinity, alignment: .center)
             case .success(let success):
+                let post = success.data.timelineContentPost
                 AdaptiveTimelineCard(index: 0, totalCount: 1) {
                     TimelineView(data: success.data, detailStatusKey: statusKey)
                         .padding(.horizontal, TimelineHorizontalInsets.content)
-                        .padding(.vertical, 8)
+                        .padding(.top, post == nil ? 8 : StatusPostLayoutMetrics.topPadding)
+                        .padding(.bottom, headerBottomPadding(for: post))
                 }
             }
         }
+    }
+
+    private func headerBottomPadding(for post: UiTimelineV2.Post?) -> CGFloat {
+        guard let post else { return 8 }
+        return StatusPostLayoutMetrics.bottomPadding(
+            showsActions: StatusPostLayoutMetrics.hasVisiblePostActions(
+                actions: Array(post.actions),
+                postActionStyle: postActionStyle,
+                postActionLayout: postActionLayout,
+                isDetail: statusKey == post.statusKey
+            )
+        )
     }
 
     @ViewBuilder
@@ -140,31 +159,24 @@ struct StatusDetailScreen: View {
     }
 
     private func controls(_ state: StatusContextPresenterState) -> some View {
-        HStack(spacing: 8) {
+        let style = FlareTabBarStyle(timelineDisplayMode: timelineDisplayMode)
+        return HStack(spacing: 8) {
             if state.tabs.count > 1 {
                 ScrollView(.horizontal) {
-                    HStack(spacing: 16) {
+                    HStack(spacing: style == .pill ? FlarePillTabMetrics.spacing : 16) {
                         ForEach(state.tabs, id: \.id) { tab in
                             let selected = tab.id == state.selectedTabId
                             Button {
                                 state.selectTab(id: tab.id)
                             } label: {
-                                Text(verbatim: tab.title.text)
-                                    .foregroundStyle(selected ? Color.primary : Color.secondary)
-                                    .padding(.vertical, 12)
-                                    .overlay(alignment: .bottom) {
-                                        if selected {
-                                            Capsule()
-                                                .fill(Color.accentColor)
-                                                .frame(height: 3)
-                                        }
-                                    }
+                                tabLabel(tab.title.text, selected: selected, style: style)
                             }
                             .buttonStyle(.plain)
                             .accessibilityAddTraits(selected ? .isSelected : [])
                         }
                     }
-                    .padding(.horizontal, 16)
+                    .padding(.horizontal, style == .pill ? FlarePillTabMetrics.edgeInset : 16)
+                    .padding(.vertical, style == .pill ? FlarePillTabMetrics.rowVerticalPadding : 0)
                 }
                 .scrollIndicators(.hidden)
             } else {
@@ -198,7 +210,35 @@ struct StatusDetailScreen: View {
         .frame(minHeight: 40)
         .background(.bar)
         .overlay(alignment: .bottom) {
-            Divider()
+            if style.showsDivider {
+                Divider()
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func tabLabel(_ title: String, selected: Bool, style: FlareTabBarStyle) -> some View {
+        switch style {
+        case .underline:
+            Text(verbatim: title)
+                .foregroundStyle(selected ? Color.primary : Color.secondary)
+                .padding(.vertical, 12)
+                .overlay(alignment: .bottom) {
+                    if selected {
+                        Capsule()
+                            .fill(Color.accentColor)
+                            .frame(height: 3)
+                    }
+                }
+        case .pill:
+            Text(verbatim: title)
+                .foregroundStyle(selected ? Color.primary : Color.secondary)
+                .flarePillTabLabel()
+                .background {
+                    if selected {
+                        FlarePillTabIndicator()
+                    }
+                }
         }
     }
 

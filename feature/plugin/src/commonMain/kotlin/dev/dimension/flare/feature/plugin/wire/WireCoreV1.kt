@@ -1,14 +1,18 @@
 package dev.dimension.flare.feature.plugin.wire
 
+import dev.dimension.flare.data.model.PostMediaLayout
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlin.native.HiddenFromObjC
 
+@HiddenFromObjC
 @Serializable
 public data class EntityKeyV1(
     val id: String,
     val host: String,
 )
 
+@HiddenFromObjC
 @Serializable
 public enum class RichTextFormatV1 {
     @SerialName("plain")
@@ -18,12 +22,14 @@ public enum class RichTextFormatV1 {
     Html,
 }
 
+@HiddenFromObjC
 @Serializable
 public data class RichTextV1(
     val format: RichTextFormatV1 = RichTextFormatV1.Plain,
     val value: String,
 )
 
+@HiddenFromObjC
 @Serializable
 public data class ProfileV1(
     val key: EntityKeyV1,
@@ -48,12 +54,14 @@ public data class ProfileV1(
     val sourceLanguages: List<String> = emptyList(),
 )
 
+@HiddenFromObjC
 @Serializable
 public data class ProfileFieldV1(
     val name: String,
     val value: RichTextV1,
 )
 
+@HiddenFromObjC
 @Serializable
 public enum class MediaTypeV1 {
     @SerialName("image")
@@ -75,6 +83,7 @@ public enum class MediaTypeV1 {
     Unknown,
 }
 
+@HiddenFromObjC
 @Serializable
 public data class MediaV1(
     val id: String,
@@ -91,6 +100,7 @@ public data class MediaV1(
     val customHeaders: Map<String, String> = emptyMap(),
 )
 
+@HiddenFromObjC
 @Serializable
 public enum class VisibilityV1 {
     @SerialName("public")
@@ -119,6 +129,7 @@ public enum class VisibilityV1 {
         get() = this == Friends || this == SelfOnly
 }
 
+@HiddenFromObjC
 @Serializable
 public enum class MediaClickPolicyV1 {
     @SerialName("openMedia")
@@ -128,6 +139,23 @@ public enum class MediaClickPolicyV1 {
     OpenTarget,
 }
 
+@HiddenFromObjC
+@Serializable
+public enum class MediaLayoutV1 {
+    @SerialName("grid")
+    Grid,
+
+    @SerialName("carousel")
+    Carousel,
+}
+
+internal fun MediaLayoutV1.toHost(): PostMediaLayout =
+    when (this) {
+        MediaLayoutV1.Grid -> PostMediaLayout.Grid
+        MediaLayoutV1.Carousel -> PostMediaLayout.Carousel
+    }
+
+@HiddenFromObjC
 @Serializable(with = PostDetailTypeV1Serializer::class)
 public enum class PostDetailTypeV1 {
     @SerialName("post")
@@ -148,6 +176,7 @@ public enum class PostDetailTypeV1 {
     Unknown,
 }
 
+@HiddenFromObjC
 @Serializable
 public data class PostV1(
     val key: EntityKeyV1,
@@ -179,14 +208,18 @@ public data class PostV1(
     val authorSubtitle: String? = null,
     val mediaClickPolicy: MediaClickPolicyV1? = null,
     val extendedVisibility: VisibilityV1? = null,
+    val preferredMediaLayout: MediaLayoutV1? = null,
+    val showGalleryContent: Boolean? = null,
 )
 
+@HiddenFromObjC
 @Serializable
 public data class HashtagV1(
     val name: String,
     val url: String? = null,
 )
 
+@HiddenFromObjC
 @Serializable
 public enum class SemanticActionV1 {
     Favourite,
@@ -211,6 +244,7 @@ public enum class SemanticActionV1 {
     RejectFollowRequest,
 }
 
+@HiddenFromObjC
 @Serializable
 public data class ActionDescriptorV1(
     val action: SemanticActionV1,
@@ -221,6 +255,7 @@ public data class ActionDescriptorV1(
     val label: String? = null,
 )
 
+@HiddenFromObjC
 @Serializable
 public enum class PageDirectionV1 {
     @SerialName("refresh")
@@ -233,6 +268,7 @@ public enum class PageDirectionV1 {
     Newer,
 }
 
+@HiddenFromObjC
 @Serializable
 public data class PageRequestV1(
     val direction: PageDirectionV1,
@@ -241,6 +277,7 @@ public data class PageRequestV1(
     val parameters: Map<String, String> = emptyMap(),
 )
 
+@HiddenFromObjC
 @Serializable
 public data class PageV1<T>(
     val items: List<T> = emptyList(),
@@ -249,6 +286,7 @@ public data class PageV1<T>(
     val endReached: Boolean = false,
 )
 
+@HiddenFromObjC
 @Serializable
 public enum class HostIconV1 {
     Home,
@@ -271,8 +309,10 @@ public enum class HostIconV1 {
     Block,
     Mute,
     Info,
+    Settings,
 }
 
+@HiddenFromObjC
 @Serializable
 public enum class TimelineDisplayV1 {
     List,

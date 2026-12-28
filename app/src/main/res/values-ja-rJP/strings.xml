@@ -676,6 +676,8 @@
     <string name="clear_search">検索をクリア</string>
     <string name="collapsed">折りたたみ済み</string>
     <string name="compose_add_media">画像または動画を追加</string>
+    <string name="compose_media_picker_photos_and_videos">写真と動画</string>
+    <string name="compose_media_picker_files">ファイル</string>
     <string name="compose_add_poll_option">アンケートオプションを追加</string>
     <string name="compose_change_visibility">投稿の可視性を変更します。現在: %1$s</string>
     <string name="compose_disable_content_warning">コンテンツ警告を削除</string>
@@ -1010,8 +1012,11 @@
     <string name="visibility_self">自分のみ</string>
     <string name="visibility_self_description">あなただけがこの投稿を見ることができます</string>
     <string name="manga_detail_read">読む</string>
+    <string name="manga_detail_continue">続ける</string>
     <string name="manga_detail_start_chapter">読む: %1$s</string>
     <string name="manga_detail_continue_chapter">続きを読む: %1$s</string>
+    <string name="manga_detail_read_progress">%1$d / %2$d 既読</string>
+    <string name="manga_detail_refresh">更新</string>
     <string name="manga_detail_chapters_title">チャプター</string>
     <string name="manga_detail_tab_comments">コメント</string>
     <string name="manga_detail_tab_recommendations">おすすめ</string>

@@ -266,6 +266,7 @@
     <string name="settings_appearance_limit_single_media_height_description">展開媒體時，等比縮小過高的單附件，減少螢幕佔用。</string>
     <string name="settings_appearance_media_layout">媒體佈局</string>
     <string name="settings_appearance_media_layout_description">選擇時間軸貼文中多個媒體項目的排列方式</string>
+    <string name="settings_appearance_media_layout_auto">自動</string>
     <string name="settings_appearance_media_layout_grid">網格</string>
     <string name="settings_appearance_media_layout_carousel">平鋪</string>
     <string name="settings_appearance_video_autoplay">影片自動播放</string>
@@ -282,6 +283,11 @@
     <string name="settings_appearance_timeline_display_mode_card">卡片</string>
     <string name="settings_appearance_timeline_display_mode_plain">簡約 (僅限單欄)</string>
     <string name="settings_appearance_timeline_display_mode_gallery">藝廊 (僅限首頁時間軸)</string>
+    <string name="settings_appearance_gallery_content_display">畫廊文字內容</string>
+    <string name="settings_appearance_gallery_content_display_description">選擇畫廊模式下是否在媒體下方顯示文字內容</string>
+    <string name="settings_appearance_gallery_content_display_auto">自動</string>
+    <string name="settings_appearance_gallery_content_display_show">顯示</string>
+    <string name="settings_appearance_gallery_content_display_hide">隱藏</string>
     <string name="settings_appearance_theme">主題</string>
     <string name="settings_appearance_theme_description">選擇應用程式主題</string>
     <string name="settings_appearance_theme_light">淺色</string>
@@ -720,6 +726,8 @@
     <string name="clear_search">清除搜尋</string>
     <string name="collapsed">已收合</string>
     <string name="compose_add_media">新增圖片或影片</string>
+    <string name="compose_media_picker_photos_and_videos">相片與影片</string>
+    <string name="compose_media_picker_files">檔案</string>
     <string name="compose_add_poll_option">新增投票選項</string>
     <string name="compose_change_visibility">更改貼文可見性。目前：%1$s</string>
     <string name="compose_disable_content_warning">移除內容警告</string>
@@ -1023,8 +1031,11 @@
     <string name="plugin_timeline_processor_toggle">時間軸貼文小工具</string>
     <string name="plugin_up_to_date">GitHub 外掛程式已更新</string>
     <string name="manga_detail_read">開始閱讀</string>
+    <string name="manga_detail_continue">繼續</string>
     <string name="manga_detail_start_chapter">閱讀：%1$s</string>
     <string name="manga_detail_continue_chapter">繼續閱讀：%1$s</string>
+    <string name="manga_detail_read_progress">已讀 %1$d / %2$d</string>
+    <string name="manga_detail_refresh">重新整理</string>
     <string name="manga_detail_chapters_title">章節</string>
     <string name="manga_detail_tab_comments">評論</string>
     <string name="manga_detail_tab_recommendations">推薦</string>
@@ -1067,4 +1078,23 @@
     <string name="session_challenge_expired">目前驗證工作階段已過期或失效，請關閉後重試。</string>
     <string name="session_challenge_relogin_title">需要重新登入</string>
     <string name="session_challenge_relogin_message">目前登入狀態已失效，請重新登入以繼續使用。</string>
+    <string name="search_hashtags">標籤</string>
+    <string name="search_recent_accounts">最近搜尋的帳號</string>
+    <string name="search_recent_keywords">最近搜尋</string>
+    <string name="search_clear_all">清除全部</string>
+    <string name="search_for_query">搜尋「%1$s」</string>
+    <string name="search_filter">篩選</string>
+    <string name="notification_unread_count">%1$d 則未讀</string>
+    <string name="notification_switch_account_description">切換通知帳號，目前 %1$s</string>
+    <string name="notification_empty_no_accounts_title">尚無支援通知的帳號</string>
+    <string name="notification_empty_no_accounts_subtitle">登入支援通知功能的帳號後，新動態會顯示在這裡。</string>
+    <string name="notification_empty_all_title">尚無通知</string>
+    <string name="notification_empty_all_subtitle">按讚、回覆、轉發和追蹤會顯示在這裡。</string>
+    <string name="notification_empty_mention_title">尚無提及</string>
+    <string name="notification_empty_mention_subtitle">提及你的貼文會顯示在這裡。</string>
+    <string name="notification_empty_comment_title">尚無留言</string>
+    <string name="notification_empty_comment_subtitle">對你貼文的回覆與留言會顯示在這裡。</string>
+    <string name="notification_empty_like_title">尚無按讚</string>
+    <string name="notification_empty_like_subtitle">對你貼文的按讚和回應會顯示在這裡。</string>
+    <string name="notification_empty_refresh">重新整理</string>
 </resources>

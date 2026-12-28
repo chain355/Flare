@@ -22,28 +22,29 @@ import androidx.compose.ui.unit.dp
 import compose.icons.FontAwesomeIcons
 import compose.icons.fontawesomeicons.Solid
 import compose.icons.fontawesomeicons.solid.CircleExclamation
-import dev.dimension.flare.compose.ui.Res
-import dev.dimension.flare.compose.ui.dm_deleted
-import dev.dimension.flare.compose.ui.dm_sending
-import dev.dimension.flare.compose.ui.send
 import dev.dimension.flare.ui.component.AvatarComponent
-import dev.dimension.flare.ui.component.AvatarComponentDefaults
+import dev.dimension.flare.ui.component.AvatarScaleRole
 import dev.dimension.flare.ui.component.DateTimeText
 import dev.dimension.flare.ui.component.FAIcon
+import dev.dimension.flare.ui.component.LocalTimelineAppearance
 import dev.dimension.flare.ui.component.RichText
 import dev.dimension.flare.ui.component.placeholder
 import dev.dimension.flare.ui.component.platform.PlatformIconButton
 import dev.dimension.flare.ui.component.platform.PlatformText
+import dev.dimension.flare.ui.component.scaledAvatarSize
 import dev.dimension.flare.ui.component.status.CommonStatusComponent
 import dev.dimension.flare.ui.component.status.LocalStatusBackgroundColor
 import dev.dimension.flare.ui.component.status.MediaItem
+import dev.dimension.flare.ui.component.status.StatusComponentDefaults
+import dev.dimension.flare.ui.component.status.hasVisiblePostActions
 import dev.dimension.flare.ui.model.UiDMItem
 import dev.dimension.flare.ui.model.UiMedia
 import dev.dimension.flare.ui.model.UiProfile
 import dev.dimension.flare.ui.route.DeeplinkRoute
 import dev.dimension.flare.ui.route.toUri
+import dev.dimension.flare.ui.strings.ComposeUiString
+import dev.dimension.flare.ui.strings.composeString
 import dev.dimension.flare.ui.theme.PlatformTheme
-import org.jetbrains.compose.resources.stringResource
 
 @Composable
 public fun DMItem(
@@ -53,6 +54,7 @@ public fun DMItem(
     modifier: Modifier = Modifier,
 ) {
     val uriHandler = LocalUriHandler.current
+    val avatarSize = scaledAvatarSize(AvatarScaleRole.Standard)
     Column(
         modifier =
             modifier
@@ -81,6 +83,7 @@ public fun DMItem(
                 if (item.showSender) {
                     AvatarComponent(
                         data = item.user.avatar,
+                        size = avatarSize,
                         modifier =
                             Modifier.clickable {
                                 onUserClicked.invoke(item.user)
@@ -93,7 +96,7 @@ public fun DMItem(
                     ) {
                         FAIcon(
                             FontAwesomeIcons.Solid.CircleExclamation,
-                            contentDescription = stringResource(Res.string.send),
+                            contentDescription = composeString(ComposeUiString.send),
                             tint = PlatformTheme.colorScheme.error,
                         )
                     }
@@ -122,7 +125,7 @@ public fun DMItem(
 
                     UiDMItem.Message.Deleted -> {
                         PlatformText(
-                            text = stringResource(Res.string.dm_deleted),
+                            text = composeString(ComposeUiString.dm_deleted),
                             style = PlatformTheme.typography.caption,
                             color = PlatformTheme.colorScheme.onCard,
                         )
@@ -163,6 +166,7 @@ public fun DMItem(
                                     )
                                 },
                         ) {
+                            val showsActions = message.status.hasVisiblePostActions(appearance = LocalTimelineAppearance.current)
                             CommonStatusComponent(
                                 message.status,
                                 modifier =
@@ -171,7 +175,12 @@ public fun DMItem(
                                         .background(
                                             color = backgroundColor,
                                             shape = PlatformTheme.shapes.large,
-                                        ).padding(horizontal = 10.dp, vertical = 8.dp),
+                                        ).padding(
+                                            start = StatusComponentDefaults.horizontalPadding,
+                                            top = StatusComponentDefaults.topPadding,
+                                            end = StatusComponentDefaults.horizontalPadding,
+                                            bottom = StatusComponentDefaults.postBottomPadding(showsActions),
+                                        ),
                             )
                         }
                     }
@@ -183,7 +192,7 @@ public fun DMItem(
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             if (item.showSender) {
-                Spacer(modifier = Modifier.width(AvatarComponentDefaults.size))
+                Spacer(modifier = Modifier.width(avatarSize))
                 RichText(
                     text = item.user.name,
                     maxLines = 1,
@@ -194,7 +203,7 @@ public fun DMItem(
             }
             if (item.sendState == UiDMItem.SendState.Sending) {
                 PlatformText(
-                    text = stringResource(Res.string.dm_sending),
+                    text = composeString(ComposeUiString.dm_sending),
                     style = PlatformTheme.typography.caption,
                     color = PlatformTheme.colorScheme.onCard,
                 )

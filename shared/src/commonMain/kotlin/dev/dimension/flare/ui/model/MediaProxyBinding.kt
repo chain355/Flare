@@ -8,6 +8,7 @@ import kotlinx.collections.immutable.toImmutableList
 import kotlinx.collections.immutable.toImmutableMap
 import kotlin.native.HiddenFromObjC
 
+@HiddenFromObjC
 public fun UiMedia.withProxy(proxy: ProxyRef): UiMedia =
     when (this) {
         is UiMedia.Image -> copy(proxy = proxy)
@@ -59,6 +60,7 @@ private fun UiProfile.bindProfileProxy(proxy: ProxyRef): UiProfile =
         banner = banner?.copy(proxy = proxy),
         nameInternal = nameInternal.withProxy(proxy),
         description = description?.withProxy(proxy),
+        descriptionTranslation = descriptionTranslation?.withProxy(proxy),
         bottomContent =
             when (val content = bottomContent) {
                 is UiProfile.BottomContent.Fields -> {
@@ -273,4 +275,6 @@ public fun UiDMRoom.withProxy(proxy: ProxyRef): UiDMRoom =
     copy(
         users = users.map { it.filterPluginMedia(pluginId).withProxy(proxy) }.toImmutableList(),
         lastMessage = lastMessage?.filterPluginMedia(pluginId)?.withProxy(proxy),
+        title = title?.filterPluginMedia(pluginId)?.withProxy(proxy),
+        avatar = avatar?.takeIf { it.allowedForPlugin(pluginId) }?.copy(proxy = proxy),
     )

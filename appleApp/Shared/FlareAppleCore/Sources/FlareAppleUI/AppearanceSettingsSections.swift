@@ -138,6 +138,18 @@ public struct AppearanceLayoutSettingsSection<PostActionLayoutLink: View>: View 
                 Text("appearance_timeline_display_mode", bundle: FlareAppleUILocalization.bundle)
                 Text("appearance_timeline_display_mode_description", bundle: FlareAppleUILocalization.bundle)
             }
+            Picker(selection: Binding(get: {
+                appearance.galleryContentDisplay
+            }, set: { newValue in
+                presenter.state.updateGalleryContentDisplay(value: newValue)
+            })) {
+                Text("appearance_gallery_content_display_auto", bundle: FlareAppleUILocalization.bundle).tag(GalleryContentDisplay.auto)
+                Text("appearance_gallery_content_display_show", bundle: FlareAppleUILocalization.bundle).tag(GalleryContentDisplay.show)
+                Text("appearance_gallery_content_display_hide", bundle: FlareAppleUILocalization.bundle).tag(GalleryContentDisplay.hide)
+            } label: {
+                Text("appearance_gallery_content_display", bundle: FlareAppleUILocalization.bundle)
+                Text("appearance_gallery_content_display_description", bundle: FlareAppleUILocalization.bundle)
+            }
             #if os(iOS)
             Toggle(isOn: Binding(get: {
                 globalAppearance.showBottomBarLabels
@@ -146,6 +158,32 @@ public struct AppearanceLayoutSettingsSection<PostActionLayoutLink: View>: View 
             })) {
                 Text("appearance_show_bottom_bar_labels", bundle: FlareAppleUILocalization.bundle)
                 Text("appearance_show_bottom_bar_labels_description", bundle: FlareAppleUILocalization.bundle)
+            }
+            if #available(iOS 26.0, *) {
+                Toggle(isOn: Binding(get: {
+                    globalAppearance.bottomBarBehavior.minimizesBarsOnScroll
+                }, set: { newValue in
+                    presenter.state.updateBottomBarBehavior(
+                        value: BottomBarBehavior.forMinimizeOnScroll(newValue)
+                    )
+                })) {
+                    Text("appearance_minimize_tab_bar_on_scroll", bundle: FlareAppleUILocalization.bundle)
+                    if #available(iOS 27.0, *) {
+                        Text(
+                            LocalizedStringKey(
+                                BottomBarMinimizationCopy.descriptionKey(supportsNavigationBarMinimization: true)
+                            ),
+                            bundle: FlareAppleUILocalization.bundle
+                        )
+                    } else {
+                        Text(
+                            LocalizedStringKey(
+                                BottomBarMinimizationCopy.descriptionKey(supportsNavigationBarMinimization: false)
+                            ),
+                            bundle: FlareAppleUILocalization.bundle
+                        )
+                    }
+                }
             }
             Toggle(isOn: Binding(get: {
                 globalAppearance.deckMode
@@ -529,6 +567,8 @@ public struct AppearanceMediaSettingsSection: View {
                 }, set: { newValue in
                     presenter.state.updateMediaLayout(value: newValue)
                 })) {
+                    Text("appearance_media_layout_auto", bundle: FlareAppleUILocalization.bundle)
+                        .tag(TimelineMediaLayout.auto)
                     Text("appearance_media_layout_grid", bundle: FlareAppleUILocalization.bundle)
                         .tag(TimelineMediaLayout.grid)
                     Text("appearance_media_layout_carousel", bundle: FlareAppleUILocalization.bundle)
@@ -537,7 +577,7 @@ public struct AppearanceMediaSettingsSection: View {
                     Text("appearance_media_layout", bundle: FlareAppleUILocalization.bundle)
                     Text("appearance_media_layout_description", bundle: FlareAppleUILocalization.bundle)
                 }
-                if appearance.mediaLayout == .grid {
+                if appearance.mediaLayout.allowsGrid {
                     Toggle(isOn: Binding(get: {
                         appearance.limitMediaGridToNine
                     }, set: { newValue in

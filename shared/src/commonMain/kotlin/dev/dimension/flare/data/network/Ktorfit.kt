@@ -75,7 +75,17 @@ internal val httpClientEngine: HttpClientEngine get() = ProxyRoutingEngine(Proxy
 
 internal fun HttpRequestBuilder.isPrivateWeiboRequest(): Boolean =
     url.host == "m.weibo.cn" &&
-        url.encodedPath in setOf("/message/msglist", "/api/chat/list", "/api/chat/send", "/api/config", "/api/remind/unread")
+        url.encodedPath in
+        setOf(
+            "/message/msglist",
+            "/api/chat/list",
+            "/api/chat/send",
+            "/api/chat/upload",
+            "/api/groupchat/list",
+            "/api/groupchat/send",
+            "/api/config",
+            "/api/remind/unread",
+        )
 
 // Logging's BODY mode collects the entire outgoing stream. Keep upload payloads out of it,
 // including X's base64 form chunks and the authenticated retry of a Bluesky upload.
@@ -85,6 +95,9 @@ internal fun HttpRequestBuilder.isMediaUpload(): Boolean {
         path.endsWith("com.atproto.repo.uploadBlob") ||
         path.endsWith("app.bsky.video.uploadVideo") ||
         path.endsWith("api/v1/media") || path.endsWith("api/v2/media") ||
+        path.endsWith("api/v1/accounts/update_credentials") ||
+        path.endsWith("1.1/account/update_profile_image.json") ||
+        path.endsWith("1.1/account/update_profile_banner.json") ||
         path.endsWith("drive/files/create") || path.endsWith("upload") || path.endsWith("statuses/uploadPic")
 }
 

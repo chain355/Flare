@@ -86,10 +86,38 @@ export function localizedUiString(value: UiStrings): string {
 			return m.statusDetailReactions();
 		case 'AllReactions':
 			return m.statusDetailAllReactions();
+		case 'Users':
+			return m.searchTabUsers();
+		case 'Hashtags':
+			return m.searchTabHashtags();
+		case 'Top':
+			return m.searchFilterTop();
+		case 'Latest':
+			return m.searchFilterLatest();
+		case 'Creators':
+			return m.searchTabCreators();
+		case 'Realtime':
+			return m.searchFilterRealtime();
 		case 'Reposts':
 			return m.tabSettingsFilterRepost();
 		case 'Articles':
 			return m.profileTabArticles();
+		case 'Videos':
+			return m.profileTabVideos();
+		case 'Original':
+			return m.profileTabOriginal();
+		case 'Gallery':
+			return m.profileTabGallery();
+		case 'Novels':
+			return m.profileTabNovels();
+		case 'StarterPacks':
+			return m.profileTabStarterPacks();
+		case 'Clips':
+			return m.profileTabClips();
+		case 'Pages':
+			return m.profileTabPages();
+		case 'Plans':
+			return m.profileTabPlans();
 		case 'WeiboFriendsCircle':
 			return m.weiboFriendsCircleTitle();
 		case 'WeiboPrivateFollowing':

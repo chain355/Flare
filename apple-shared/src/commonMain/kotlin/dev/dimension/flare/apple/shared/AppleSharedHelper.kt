@@ -5,10 +5,14 @@ import co.touchlab.crashkios.crashlytics.setCrashlyticsUnhandledExceptionHook
 import dev.dimension.flare.common.InAppNotification
 import dev.dimension.flare.common.Message
 import dev.dimension.flare.common.SwiftOnDeviceAI
+import dev.dimension.flare.data.database.CacheDatabaseMaintenance
 import dev.dimension.flare.data.repository.SilentCookieRenewRequest
 import dev.dimension.flare.data.repository.SilentCookieRenewResult
 import dev.dimension.flare.data.repository.SilentWebCookieRenewer
+import dev.dimension.flare.di.koinGet
+import dev.dimension.flare.model.PlatformRegistry
 import dev.dimension.flare.ui.humanizer.SwiftFormatter
+import dev.dimension.flare.ui.presenter.login.LoginPlatformRegistry
 import dev.dimension.flare.ui.render.SwiftPlatformTextRenderer
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -63,7 +67,26 @@ public object AppleSharedHelper {
             swiftOnDeviceAI = swiftOnDeviceAI,
         )
         startKoin<AppleKoinApplication>()
+        koinGet<CacheDatabaseMaintenance>().scheduleIdleOptimize()
     }
+
+    public fun onCacheDatabaseBackground() {
+        koinGet<CoroutineScope>().launch {
+            val maintenance = koinGet<CacheDatabaseMaintenance>()
+            maintenance.checkpointPassive()
+            maintenance.shrinkMemory()
+        }
+    }
+
+    public fun onCacheDatabaseMemoryWarning() {
+        koinGet<CoroutineScope>().launch {
+            koinGet<CacheDatabaseMaintenance>().shrinkMemory()
+        }
+    }
+
+    public fun registeredPlatformIds(): Set<String> = koinGet<PlatformRegistry>().all.mapTo(linkedSetOf()) { it.platformId }
+
+    public fun registeredLoginMethodCount(platformId: String): Int = koinGet<LoginPlatformRegistry>().methods(platformId).size
 }
 
 @HiddenFromObjC

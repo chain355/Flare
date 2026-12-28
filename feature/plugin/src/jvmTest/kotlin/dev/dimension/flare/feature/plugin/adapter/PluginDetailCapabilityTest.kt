@@ -18,7 +18,11 @@ import dev.dimension.flare.data.datasource.microblog.list.ListMetaData
 import dev.dimension.flare.data.datasource.microblog.loader.RelationActionType
 import dev.dimension.flare.data.datasource.microblog.paging.CacheableRemoteLoader
 import dev.dimension.flare.data.datasource.microblog.paging.PagingRequest
+import dev.dimension.flare.data.datasource.microblog.paging.notSupported
+import dev.dimension.flare.data.model.IconType
 import dev.dimension.flare.data.model.ProxyRef
+import dev.dimension.flare.data.model.tab.TimelineLoaderFactory
+import dev.dimension.flare.data.model.tab.TimelineSpec
 import dev.dimension.flare.feature.plugin.abi.PluginAbiV1
 import dev.dimension.flare.feature.plugin.host.PluginHttpTransport
 import dev.dimension.flare.feature.plugin.host.PluginTransportBodyV1
@@ -45,15 +49,18 @@ import dev.dimension.flare.model.ReferenceType
 import dev.dimension.flare.ui.model.ClickContext
 import dev.dimension.flare.ui.model.ClickEvent
 import dev.dimension.flare.ui.model.UiDMItem
+import dev.dimension.flare.ui.model.UiIcon
 import dev.dimension.flare.ui.model.UiMangaDetail
 import dev.dimension.flare.ui.model.UiMangaPage
 import dev.dimension.flare.ui.model.UiMedia
+import dev.dimension.flare.ui.model.UiNumber
 import dev.dimension.flare.ui.model.UiText
 import dev.dimension.flare.ui.model.UiTimelineV2
 import dev.dimension.flare.ui.model.UriLauncher
 import dev.dimension.flare.ui.model.postEventOrNull
 import dev.dimension.flare.ui.presenter.compose.ComposeStatus
 import dev.dimension.flare.ui.route.DeeplinkRoute
+import dev.dimension.flare.ui.route.TimelinePageDisplay
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -887,6 +894,120 @@ class PluginDetailCapabilityTest {
         }
 
     @Test
+    fun tabCatalogIconUrlFlowsToCandidatesAndRequiresMediaNetworkPermission() =
+        runBlocking<Unit> {
+            val avatarUrl = "https://cdn.example/forums/tieba.png"
+            val script =
+                SCRIPT.replace(
+                    "page() { return { items: [] }; },",
+                    """
+                    page() {
+                      return {
+                        items: [{
+                          id: "forums",
+                          title: { value: "Forums" },
+                          timelines: {
+                            items: [
+                              { id: "dynamic-feed", title: { value: "With icon" }, icon: "List", iconUrl: "$avatarUrl", parameters: { kind: "photos" } },
+                              { id: "dynamic-feed", title: { value: "Material fallback" }, icon: "Featured", parameters: { kind: "details" } }
+                            ],
+                            endReached: true
+                          }
+                        }],
+                        endReached: true
+                      };
+                    },
+                    """.trimIndent(),
+                )
+            val dynamicSpec =
+                TimelineSpec(
+                    id = "plugin:$PLUGIN_ID:catalog",
+                    title = UiText.Raw("Catalog"),
+                    icon = IconType.Material(UiIcon.World),
+                    serializer = PluginTimelineDataV1.serializer(),
+                    targetId = { data -> "${data.accountKey}:${data.timelineId}:${data.parameters.entries.sortedBy { it.key }}" },
+                    loaderFactory = TimelineLoaderFactory { _, _ -> flowOf(notSupported()) },
+                )
+            val allowed = authenticated(install(MANIFEST, script), dynamicTimelineSpec = dynamicSpec)
+            val candidates =
+                requireNotNull(allowed.extraCapabilities.dynamicTabCatalog)
+                    .loader
+                    .load(20, PagingRequest.Refresh)
+                    .data
+            assertEquals(2, candidates.size)
+            val proxy = ProxyRef.Account(MicroBlogKey("account-1", "plugin.example"))
+            assertEquals(IconType.Url(avatarUrl, UiIcon.List, proxy, PLUGIN_ID), candidates[0].icon)
+            assertEquals(IconType.Material(UiIcon.Featured), candidates[1].icon)
+
+            val disallowed =
+                authenticated(
+                    install(MANIFEST.replace("\"mediaNetwork\": true", "\"mediaNetwork\": false"), script),
+                    dynamicTimelineSpec = dynamicSpec,
+                )
+            assertFailsWith<IllegalArgumentException> {
+                requireNotNull(disallowed.extraCapabilities.dynamicTabCatalog)
+                    .loader
+                    .load(20, PagingRequest.Refresh)
+            }
+        }
+
+    @Test
+    fun readOnlyDisabledReplyActionRendersCountWithoutComposeInAccountAndGuestModes() =
+        runBlocking<Unit> {
+            val manifest =
+                MANIFEST.replace(
+                    "\"capabilities\": {",
+                    "\"guest\": {\"enabled\": true}, \"capabilities\": {",
+                )
+            val script =
+                SCRIPT.replace(
+                    "return { items: [{ type: \"post\", post: { key: { id: \"post-1\", host: \"plugin.example\" }, author: profile, createdAt: \"2026-01-01T00:00:00Z\", content: { value: \"Dynamic\" } } }] };",
+                    """
+                    return {
+                      items: [{
+                        type: "post",
+                        post: {
+                          key: { id: "post-1", host: "plugin.example" },
+                          author: profile,
+                          createdAt: "2026-01-01T00:00:00Z",
+                          content: { value: "Read-only reply count" },
+                          repliesCount: 15,
+                          actions: [
+                            { action: "Reply", enabled: false, count: 15 },
+                            { action: "Favourite", enabled: false, count: 99 }
+                          ]
+                        }
+                      }]
+                    };
+                    """.trimIndent(),
+                )
+            val plugin = install(manifest, script)
+            val sources =
+                listOf(
+                    authenticated(plugin),
+                    PluginDataSourceV1.guest(plugin, runtimePool, ORIGIN, "en", emptyMap(), null),
+                )
+            for (source in sources) {
+                assertNull(source.capabilitySet.compose)
+                val post =
+                    assertIs<UiTimelineV2.TimelinePostItem>(
+                        source
+                            .timeline("dynamic-feed", mapOf("kind" to "photos"))
+                            .load(20, PagingRequest.Refresh)
+                            .data
+                            .single(),
+                    ).post
+                val reply =
+                    post.actions
+                        .filterIsInstance<ActionMenu.Item>()
+                        .single { it.actionFamily == PostActionFamily.Reply }
+                assertFalse(reply.enabled)
+                assertEquals(UiNumber(15), reply.count)
+                assertEquals(ClickEvent.Noop, reply.clickEvent)
+            }
+        }
+
+    @Test
     fun composeBridgePreservesReplyAndQuoteWithoutLegacyFields() =
         runBlocking {
             val source = authenticated(installCompose()).capabilitySet.compose!!
@@ -1690,6 +1811,108 @@ class PluginDetailCapabilityTest {
         }
 
     @Test
+    fun mangaTagTimelinePagePreservesGridDisplayThroughPluginRuntime() =
+        runTest {
+            val manifest =
+                """
+                {
+                  "schemaVersion": 1,
+                  "apiVersion": 2,
+                  "id": "dev.example.manga.tags",
+                  "version": "1.0.0",
+                  "name": "Manga Tag Test",
+                  "permissions": { "mediaNetwork": true },
+                  "platform": {
+                    "id": "MangaTagTest",
+                    "name": "Manga Tag Test",
+                    "guest": { "enabled": true, "origin": "$ORIGIN" },
+                    "capabilities": {
+                      "flare.datasource.manga/v1": {
+                        "operations": {
+                          "detail": {},
+                          "pages": {}
+                        }
+                      },
+                      "flare.datasource.timeline-page/v1": {
+                        "operations": {
+                          "load": { "directions": ["refresh"] }
+                        }
+                      }
+                    }
+                  }
+                }
+                """.trimIndent()
+            val script =
+                """
+                defineFlareSocialPlugin({
+                  capabilities: {
+                    manga: {
+                      detail(request) {
+                        return {
+                          key: request.key,
+                          title: "Tagged Series",
+                          tags: [
+                            {
+                              name: "Sci-Fi",
+                              target: {
+                                type: "timelinePage",
+                                pageId: "tag-manga",
+                                title: { value: "Sci-Fi" },
+                                parameters: { tag: "sci-fi" },
+                                display: "Grid"
+                              }
+                            },
+                            {
+                              name: "Comments",
+                              target: {
+                                type: "timelinePage",
+                                pageId: "tag-list",
+                                title: { value: "Comments" }
+                              }
+                            }
+                          ],
+                          chapters: [{ id: "ch-1", title: "Chapter 1" }]
+                        };
+                      },
+                      pages() {
+                        return { pages: [{ id: "p-1", media: { id: "img-1", type: "image", url: "https://plugin.example/1.jpg" } }] };
+                      }
+                    },
+                    timelinePage: {
+                      load() {
+                        return { items: [], endReached: true };
+                      }
+                    }
+                  }
+                });
+                """.trimIndent()
+            val plugin = install(manifest, script)
+            val source = authenticated(plugin, accountKey = MicroBlogKey("account-1", "plugin.example"))
+            val manga = requireNotNull(source.capabilitySet.manga)
+            val detailCache = manga.mangaDetail(MicroBlogKey("m1", "plugin.example"))
+            val loaded =
+                withContext(Dispatchers.Default) {
+                    assertIs<LoadState.NotLoading>(detailCache.refreshState.first { it !is LoadState.Loading })
+                    assertIs<CacheState.Success<UiMangaDetail>>(detailCache.data.first { it is CacheState.Success }).data
+                }
+            val tags = loaded.tagGroups.single().tags
+            val gridRoute =
+                assertIs<DeeplinkRoute.Timeline.Page>(
+                    DeeplinkRoute.parse(assertIs<ClickEvent.Deeplink>(tags[0].clickEvent).url),
+                )
+            assertEquals("tag-manga", gridRoute.pageId)
+            assertEquals(mapOf("tag" to "sci-fi"), gridRoute.parameters)
+            assertEquals(TimelinePageDisplay.Grid, gridRoute.display)
+
+            val listRoute =
+                assertIs<DeeplinkRoute.Timeline.Page>(
+                    DeeplinkRoute.parse(assertIs<ClickEvent.Deeplink>(tags[1].clickEvent).url),
+                )
+            assertEquals("tag-list", listRoute.pageId)
+            assertEquals(TimelinePageDisplay.List, listRoute.display)
+        }
+
+    @Test
     fun mangaAdapterForwardsPageImageRetryMetadataAndRejectsInvalidRetryArgs() =
         runTest {
             val manifest =
@@ -2315,6 +2538,7 @@ class PluginDetailCapabilityTest {
         unavailableOperations: Map<String, Set<String>> = emptyMap(),
         accountKey: MicroBlogKey = MicroBlogKey("account-1", "plugin.example"),
         origin: String = ORIGIN,
+        dynamicTimelineSpec: TimelineSpec<PluginTimelineDataV1>? = null,
     ): PluginDataSourceV1 {
         val success =
             LoginSuccessV1(
@@ -2332,7 +2556,7 @@ class PluginDetailCapabilityTest {
             runtimePool = runtimePool,
             context = MemoryPlatformContext(accountKey, plugin.accountCredential(success)),
             timelineSpecs = emptyMap(),
-            dynamicTimelineSpec = null,
+            dynamicTimelineSpec = dynamicTimelineSpec,
             coroutineScope = scope,
         )
     }

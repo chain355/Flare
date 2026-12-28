@@ -1,5 +1,6 @@
 package dev.dimension.flare.ui.component.status
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -19,11 +20,16 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import dev.dimension.flare.compose.ui.Res
 import dev.dimension.flare.compose.ui.mastodon_item_show_less
 import dev.dimension.flare.compose.ui.mastodon_item_show_more
@@ -31,19 +37,26 @@ import dev.dimension.flare.compose.ui.reply_preview_show_more
 import dev.dimension.flare.compose.ui.reply_preview_view_all
 import dev.dimension.flare.compose.ui.reply_preview_view_all_count
 import dev.dimension.flare.ui.component.AvatarComponent
+import dev.dimension.flare.ui.component.AvatarScaleRole
+import dev.dimension.flare.ui.component.BilingualDivider
 import dev.dimension.flare.ui.component.DateTimeText
 import dev.dimension.flare.ui.component.FlareDividerDefaults
 import dev.dimension.flare.ui.component.LocalPostLineSpacing
 import dev.dimension.flare.ui.component.LocalTimelineAppearance
 import dev.dimension.flare.ui.component.NetworkImage
 import dev.dimension.flare.ui.component.RichText
+import dev.dimension.flare.ui.component.TranslationBar
+import dev.dimension.flare.ui.component.asBilingualOriginal
 import dev.dimension.flare.ui.component.platform.PlatformText
+import dev.dimension.flare.ui.component.scaledAvatarSize
 import dev.dimension.flare.ui.model.ClickEvent
 import dev.dimension.flare.ui.model.TranslationDisplayState
 import dev.dimension.flare.ui.model.UiMedia
 import dev.dimension.flare.ui.model.UiTimelineV2
+import dev.dimension.flare.ui.strings.ComposeUiString
+import dev.dimension.flare.ui.strings.composeString
+import dev.dimension.flare.ui.theme.PlatformContentColor
 import dev.dimension.flare.ui.theme.PlatformTheme
-import org.jetbrains.compose.resources.stringResource
 
 @Composable
 internal fun ReplyPreviewComponent(
@@ -78,14 +91,14 @@ internal fun ReplyPreviewComponent(
             val count = preview.actionCount
             val label =
                 when {
-                    isExpanded -> stringResource(Res.string.mastodon_item_show_less)
-                    count != null -> stringResource(Res.string.reply_preview_view_all_count, count)
-                    target != null -> stringResource(Res.string.reply_preview_view_all)
-                    else -> stringResource(Res.string.reply_preview_show_more)
+                    isExpanded -> composeString(ComposeUiString.mastodon_item_show_less)
+                    count != null -> composeString(ComposeUiString.reply_preview_view_all_count, count)
+                    target != null -> composeString(ComposeUiString.reply_preview_view_all)
+                    else -> composeString(ComposeUiString.reply_preview_show_more)
                 }
             PlatformText(
                 text = label,
-                style = PlatformTheme.typography.caption,
+                style = replyPreviewSecondaryTextStyle(),
                 color = PlatformTheme.colorScheme.primary,
                 fontWeight = FontWeight.Medium,
                 modifier =
@@ -137,23 +150,82 @@ private fun ReplyPreviewRow(
             )
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            reply.user?.name?.let {
-                RichText(it, maxLines = 1, fontWeight = FontWeight.SemiBold, textStyle = PlatformTheme.typography.body)
-            }
-            contents.forEach { text ->
-                if (!text.isEmpty) {
-                    RichText(
-                        text,
-                        maxLines = if (limitText) 3 else Int.MAX_VALUE,
-                        textStyle = PlatformTheme.typography.body,
-                        postLineSpacing = LocalPostLineSpacing.current,
+            reply.user?.let { user ->
+                val subtitle = reply.authorSubtitle
+                val showSubtitle = subtitle.isNotBlank()
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    AvatarComponent(
+                        data = user.avatar,
+                        size = scaledAvatarSize(AvatarScaleRole.Inline),
+                        modifier = Modifier.background(PlatformTheme.colorScheme.outline),
                     )
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        RichText(
+                            user.name,
+                            modifier =
+                                Modifier.alignByBaseline().layout { measurable, constraints ->
+                                    val maxWidth =
+                                        if (showSubtitle && constraints.hasBoundedWidth) {
+                                            (constraints.maxWidth * 0.6f).toInt().coerceAtLeast(constraints.minWidth)
+                                        } else {
+                                            constraints.maxWidth
+                                        }
+                                    val name = measurable.measure(constraints.copy(maxWidth = maxWidth))
+                                    layout(name.width, name.height) { name.placeRelative(0, 0) }
+                                },
+                            maxLines = 1,
+                            textStyle = PlatformTheme.typography.postBody.copy(fontWeight = FontWeight.SemiBold),
+                        )
+                        if (showSubtitle) {
+                            PlatformText(
+                                text = subtitle,
+                                modifier = Modifier.alignByBaseline(),
+                                style = replyPreviewSecondaryTextStyle(),
+                                color = StatusComponentDefaults.secondaryColor,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+            }
+            reply.translationBar?.takeIf { appearance.showTranslateButton }?.let { bar ->
+                TranslationBar(
+                    state = bar,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+            }
+            val nonEmptyContents = contents.filter { !it.isEmpty }
+            val isBilingual = nonEmptyContents.size > 1
+            nonEmptyContents.forEachIndexed { index, text ->
+                val isOriginalInBilingual = isBilingual && index == 0
+                RichText(
+                    text,
+                    maxLines = if (limitText) 3 else Int.MAX_VALUE,
+                    color = if (isOriginalInBilingual) StatusComponentDefaults.secondaryColor else PlatformContentColor.current,
+                    textStyle =
+                        if (isOriginalInBilingual) {
+                            PlatformTheme.typography.postBody.asBilingualOriginal()
+                        } else {
+                            PlatformTheme.typography.postBody
+                        },
+                    postLineSpacing = LocalPostLineSpacing.current,
+                )
+                if (isOriginalInBilingual) {
+                    BilingualDivider(modifier = Modifier.padding(vertical = 4.dp))
                 }
             }
             if (canRevealWarning) {
                 PlatformText(
-                    text = stringResource(if (warningRevealed) Res.string.mastodon_item_show_less else Res.string.mastodon_item_show_more),
-                    style = PlatformTheme.typography.body,
+                    text =
+                        composeString(
+                            if (warningRevealed) {
+                                ComposeUiString.mastodon_item_show_less
+                            } else {
+                                ComposeUiString.mastodon_item_show_more
+                            },
+                        ),
+                    style = PlatformTheme.typography.postBody,
                     color = PlatformTheme.colorScheme.primary,
                     fontWeight = FontWeight.SemiBold,
                     modifier =
@@ -164,7 +236,7 @@ private fun ReplyPreviewRow(
             }
             DateTimeText(
                 data = reply.createdAt,
-                style = PlatformTheme.typography.caption,
+                style = replyPreviewSecondaryTextStyle(),
                 color = PlatformTheme.colorScheme.caption,
             )
         }
@@ -176,4 +248,13 @@ private fun ReplyPreviewRow(
             )
         }
     }
+}
+
+@Composable
+private fun replyPreviewSecondaryTextStyle(): TextStyle {
+    val postBody = PlatformTheme.typography.postBody
+    return postBody.copy(
+        fontSize = (postBody.fontSize.value - 2).coerceAtLeast(1f).sp,
+        lineHeight = TextUnit.Unspecified,
+    )
 }

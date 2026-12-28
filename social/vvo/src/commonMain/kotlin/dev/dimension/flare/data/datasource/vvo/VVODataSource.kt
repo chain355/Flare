@@ -9,6 +9,7 @@ import dev.dimension.flare.data.datasource.microblog.AccountHttpCapability
 import dev.dimension.flare.data.datasource.microblog.ActionMenu
 import dev.dimension.flare.data.datasource.microblog.AccountHttpRequest
 import dev.dimension.flare.data.datasource.microblog.AuthenticatedMicroblogDataSource
+import dev.dimension.flare.data.datasource.microblog.CachedProfileTab
 import dev.dimension.flare.data.datasource.microblog.ComposeConfig
 import dev.dimension.flare.data.datasource.microblog.ComposeData
 import dev.dimension.flare.data.datasource.microblog.ComposeDataSource
@@ -26,6 +27,8 @@ import dev.dimension.flare.data.datasource.microblog.PostEvent
 import dev.dimension.flare.data.datasource.microblog.ProfileTab
 import dev.dimension.flare.data.datasource.microblog.SearchOperation
 import dev.dimension.flare.data.datasource.microblog.UserPostsSearchCapability
+import dev.dimension.flare.data.datasource.microblog.SearchTab
+import dev.dimension.flare.data.datasource.microblog.datasource.DynamicProfileTabsDataSource
 import dev.dimension.flare.data.datasource.microblog.datasource.NotificationDataSource
 import dev.dimension.flare.data.datasource.microblog.datasource.PinnableTimelineTabDataSource
 import dev.dimension.flare.data.datasource.microblog.datasource.PinnableTimelineTabSection
@@ -91,6 +94,7 @@ import io.ktor.client.HttpClientConfig
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.toPersistentList
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -102,6 +106,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
+
+private const val VVO_PROFILE_CONTAINER_ID_PARAM = "containerId"
 
 private val MEDIA_COMPRESSION =
     ComposeConfig.Media.Compression(
@@ -143,6 +149,7 @@ internal class VVODataSource(
 ) : AuthenticatedMicroblogDataSource,
     NotificationTimelineDataSource,
     ComposeDataSource,
+    DynamicProfileTabsDataSource,
     NotificationDataSource,
     UserDataSource,
     RelationDataSource,
@@ -543,6 +550,38 @@ internal class VVODataSource(
 
     override val searchOperations: Set<SearchOperation> = SearchOperation.entries.toSet() - SearchOperation.DiscoverProfiles
 
+    override val supportsRemoteSearchSuggestions: Boolean = false
+
+    override fun searchTabs(query: String): ImmutableList<SearchTab> =
+        persistentListOf(
+            SearchTab.timeline(
+                id = "all",
+                title = UiStrings.Top.asText(),
+            ) {
+                SearchStatusRemoteMediator(
+                    service = service,
+                    accountKey = accountKey,
+                    query = query,
+                    searchType = "1",
+                )
+            },
+            SearchTab.timeline(
+                id = "realtime",
+                title = UiStrings.Realtime.asText(),
+            ) {
+                SearchStatusRemoteMediator(
+                    service = service,
+                    accountKey = accountKey,
+                    query = query,
+                    searchType = "61",
+                )
+            },
+            SearchTab.users(
+                id = "users",
+                title = UiStrings.Users.asText(),
+            ) { searchUser(query) },
+        )
+
     override fun searchStatus(query: String) =
         if (query.trim().startsWith("from:")) {
             // “from:<uid> <keyword>”：按用户过滤的关键词搜索（个人主页菜单入口）
@@ -619,22 +658,158 @@ internal class VVODataSource(
                 }
             }.getOrNull()
         return persistentListOf(
-            ProfileTab(
-                name = UiStrings.Posts,
-                loader = userTimeline(userKey, false),
-            ),
-            ProfileTab(
-                name =
-                    if (mediaCount != null) {
-                        UiText.Raw("媒体 $mediaCount")
-                    } else {
-                        UiStrings.Media.asText()
-                    },
-                displayType = ProfileTab.DisplayType.Gallery,
-                loader = userTimeline(userKey, true),
-            ),
+    override suspend fun profileTabs(userKey: MicroBlogKey): ImmutableList<ProfileTab> {
+        val config = service.config()
+        if (config.data?.login != true) {
+            throw LoginExpiredException(
+                accountKey = accountKey,
+                platformId = VVO_PLATFORM_ID,
+            )
+        }
+        val tabsInfo =
+            service
+                .getContainerIndex(type = "uid", value = userKey.id)
+                .data
+                ?.tabsInfo
+        val mediaCount =
+            runCatching {
+                kotlinx.coroutines.withTimeoutOrNull(MEDIA_COUNT_TIMEOUT_MILLIS) {
+                    service.userMediaCount(userKey.id)
+                }
+            }.getOrNull()
+        return buildProfileTabs(
+            userKey = userKey,
+            containers = parseVvoProfileContainers(tabsInfo),
+            mediaTitle = mediaCount?.let { "媒体 $it" },
         )
     }
+
+    override fun profileTabLoader(
+        userKey: MicroBlogKey,
+        tab: CachedProfileTab,
+    ): RemoteLoader<UiTimelineV2>? {
+        val containerId = tab.parameters[VVO_PROFILE_CONTAINER_ID_PARAM]?.trim()?.takeIf { it.isNotEmpty() }
+        val candidates =
+            buildProfileTabs(
+                userKey = userKey,
+                containers =
+                    VvoProfileContainers(
+                        originalContainerId = containerId,
+                        mediaContainerId = containerId,
+                        videosContainerId = containerId,
+                        articlesContainerId = containerId,
+                    ),
+                mediaTitle = tab.title,
+            )
+        return candidates.firstOrNull { it.toCached().copy(title = tab.title) == tab }?.loader
+    }
+
+    override fun isValidCachedProfileTabs(
+        userKey: MicroBlogKey,
+        cached: List<CachedProfileTab>,
+    ): Boolean {
+        val cachedIds = cached.mapTo(mutableSetOf()) { it.id }
+        return buildProfileTabs(
+            userKey = userKey,
+            containers = VvoProfileContainers(),
+        ).all { it.id in cachedIds }
+    }
+
+    private fun buildProfileTabs(
+        userKey: MicroBlogKey,
+        containers: VvoProfileContainers,
+        mediaTitle: String? = null,
+    ): ImmutableList<ProfileTab> =
+        listOfNotNull(
+            ProfileTab(
+                name = UiStrings.Posts,
+                loader =
+                    UserTimelineRemoteMediator(
+                        userKey = userKey,
+                        service = service,
+                        accountKey = accountKey,
+                        mediaOnly = false,
+                        initialContainerId = containers.postsContainerId,
+                    ),
+            ),
+            containers.originalContainerId?.let { containerId ->
+                ProfileTab(
+                    name = UiStrings.Original,
+                    loader =
+                        UserTimelineRemoteMediator(
+                            userKey = userKey,
+                            service = service,
+                            accountKey = accountKey,
+                            mediaOnly = false,
+                            initialContainerId = containerId,
+                            customPagingKey = VvoProfileContainerKind.Original.pagingKey(accountKey, userKey, containerId),
+                        ),
+                    parameters = mapOf(VVO_PROFILE_CONTAINER_ID_PARAM to containerId),
+                )
+            },
+            containers.mediaContainerId?.let { containerId ->
+                ProfileTab(
+                    name = mediaTitle?.let { UiText.Raw(it) } ?: UiStrings.Media.asText(),
+                    displayType = ProfileTab.DisplayType.Gallery,
+                    loader =
+                        UserTimelineRemoteMediator(
+                            userKey = userKey,
+                            service = service,
+                            accountKey = accountKey,
+                            mediaOnly = true,
+                            initialContainerId = containerId,
+                            customPagingKey = VvoProfileContainerKind.Media.pagingKey(accountKey, userKey, containerId),
+                        ),
+                    parameters = mapOf(VVO_PROFILE_CONTAINER_ID_PARAM to containerId),
+                )
+            },
+            containers.videosContainerId?.let { containerId ->
+                ProfileTab(
+                    name = UiStrings.Videos,
+                    loader =
+                        UserTimelineRemoteMediator(
+                            userKey = userKey,
+                            service = service,
+                            accountKey = accountKey,
+                            mediaOnly = false,
+                            initialContainerId = containerId,
+                            customPagingKey = VvoProfileContainerKind.Videos.pagingKey(accountKey, userKey, containerId),
+                        ),
+                    parameters = mapOf(VVO_PROFILE_CONTAINER_ID_PARAM to containerId),
+                )
+            },
+            containers.articlesContainerId?.let { containerId ->
+                ProfileTab(
+                    name = UiStrings.Articles,
+                    loader =
+                        UserTimelineRemoteMediator(
+                            userKey = userKey,
+                            service = service,
+                            accountKey = accountKey,
+                            mediaOnly = false,
+                            initialContainerId = containerId,
+                            customPagingKey = VvoProfileContainerKind.Articles.pagingKey(accountKey, userKey, containerId),
+                        ),
+                    parameters = mapOf(VVO_PROFILE_CONTAINER_ID_PARAM to containerId),
+                )
+            },
+            if (userKey == accountKey) {
+                ProfileTab(
+                    name = UiStrings.Liked,
+                    loader = likeRemoteMediator(),
+                )
+            } else {
+                null
+            },
+            if (userKey == accountKey) {
+                ProfileTab(
+                    name = UiStrings.Bookmark,
+                    loader = favouriteTimeline(),
+                )
+            } else {
+                null
+            },
+        ).toPersistentList()
 
     override suspend fun publish(
         data: ComposeData,

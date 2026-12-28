@@ -3,8 +3,10 @@ package dev.dimension.flare.feature.plugin.manifest
 import dev.dimension.flare.feature.plugin.abi.PluginAbiV1
 import dev.dimension.flare.feature.plugin.wire.requireValid
 import dev.dimension.flare.feature.plugin.wire.withLegacyComposeTypes
-import kotlinx.datetime.TimeZone
+import kotlinx.datetime.TimeZoneContext
+import kotlin.native.HiddenFromObjC
 
+@HiddenFromObjC
 public data class ManifestValidationV1(
     val errors: List<ManifestIssueV1>,
     val warnings: List<ManifestIssueV1>,
@@ -17,12 +19,14 @@ public data class ManifestValidationV1(
     }
 }
 
+@HiddenFromObjC
 public data class ManifestIssueV1(
     val code: String,
     val path: String,
     val message: String,
 )
 
+@HiddenFromObjC
 public fun PluginManifestV1.validate(methodTable: PluginMethodTableV1? = null): ManifestValidationV1 {
     val errors = mutableListOf<ManifestIssueV1>()
     val warnings = mutableListOf<ManifestIssueV1>()
@@ -199,7 +203,7 @@ public fun PluginManifestV1.validate(methodTable: PluginMethodTableV1? = null): 
             validateText(action.title, "$path.title", errors)
             action.description?.let { validateText(it, "$path.description", errors) }
             check(
-                action.dailyTimeZone == null || runCatching { TimeZone.of(action.dailyTimeZone) }.isSuccess,
+                action.dailyTimeZone == null || runCatching { TimeZoneContext.System.get(action.dailyTimeZone) }.isSuccess,
                 "extension.timezone",
                 "$path.dailyTimeZone",
                 "Invalid timezone",
@@ -231,6 +235,22 @@ public fun PluginManifestV1.validate(methodTable: PluginMethodTableV1? = null): 
                 "recommendedOrigins.version",
                 if (platform.recommendedOrigins.isNotEmpty()) "platform.recommendedOrigins" else "platform.allowCustomOrigin",
                 "Recommended origins and single-site origin restrictions require Host API v2",
+            )
+        }
+        if (platform.mediaLayout != null) {
+            check(
+                apiVersion >= 2,
+                "mediaLayout.version",
+                "platform.mediaLayout",
+                "Default media layout requires Host API v2",
+            )
+        }
+        if (platform.showGalleryContent != null) {
+            check(
+                apiVersion >= 2,
+                "showGalleryContent.version",
+                "platform.showGalleryContent",
+                "Default gallery content visibility requires Host API v2",
             )
         }
         check(
@@ -309,6 +329,12 @@ public fun PluginManifestV1.validate(methodTable: PluginMethodTableV1? = null): 
                 path,
                 "Session challenge requires plugin API v2",
             )
+            check(
+                capabilityId != PluginAbiV1.Capabilities.ACCOUNT_EDIT || apiVersion >= 2,
+                "capability.version",
+                path,
+                "Account editing requires plugin API v2",
+            )
             check(CAPABILITY_ID.matches(capabilityId), "capability.id", path, "Invalid capability ID")
             val knownOperations = PluginAbiV1.knownCapabilityOperations[capabilityId] ?: return@forEach
             check(declaration.operations.size <= 32, "capability.operations", path, "Too many operations")
@@ -371,6 +397,14 @@ public fun PluginManifestV1.validate(methodTable: PluginMethodTableV1? = null): 
                     "capability.incomplete",
                     path,
                     "Post context tabs require both contextTabs and contextPage",
+                )
+            }
+            if (capabilityId == PluginAbiV1.Capabilities.SEARCH) {
+                check(
+                    apiVersion >= 2 || operations.none { it in PluginAbiV1.searchV2Operations },
+                    "capability.version",
+                    path,
+                    "Search tabs, searchPage, and suggest require plugin API v2",
                 )
             }
             if (capabilityId == PluginAbiV1.Capabilities.MANGA) {
@@ -459,6 +493,15 @@ public fun PluginManifestV1.validate(methodTable: PluginMethodTableV1? = null): 
         } else if (platform.hasOperation(PluginAbiV1.Capabilities.TIMELINE, "page")) {
             check(false, "timeline.missing", "platform.timelines", "Timeline capability requires a declared timeline")
         }
+        if (PluginAbiV1.Capabilities.ACCOUNT_EDIT in platform.capabilities) {
+            check(
+                platform.hasOperation(PluginAbiV1.Capabilities.PROFILE, "byId") &&
+                    platform.hasOperation(PluginAbiV1.Capabilities.PROFILE, "byHandle"),
+                "accountEdit.profile",
+                "platform.capabilities.${PluginAbiV1.Capabilities.ACCOUNT_EDIT}",
+                "Account editing requires the profile capability",
+            )
+        }
         if (platform.hasOperation(PluginAbiV1.Capabilities.TAB_CATALOG, "page")) {
             check(
                 platform.hasOperation(PluginAbiV1.Capabilities.TIMELINE, "page"),
@@ -482,6 +525,56 @@ public fun PluginManifestV1.validate(methodTable: PluginMethodTableV1? = null): 
                 "platform.profileTabs",
                 "Profile timeline operation is required",
             )
+        }
+
+        val hasSearchPage = platform.hasOperation(PluginAbiV1.Capabilities.SEARCH, "searchPage")
+        if (platform.searchTabs.isNotEmpty()) {
+            check(
+                apiVersion >= 2,
+                "searchTab.version",
+                "platform.searchTabs",
+                "Search tabs require Host API v2",
+            )
+        }
+        check(
+            platform.searchTabs.isNotEmpty() == hasSearchPage,
+            "searchTab.capability",
+            "platform.searchTabs",
+            "Search tabs and searchPage operation must be declared together",
+        )
+        check(
+            platform.searchTabs.size <= 16,
+            "searchTab.count",
+            "platform.searchTabs",
+            "Too many search tabs",
+        )
+        validateUniqueIds(platform.searchTabs.map(SearchTabManifestV1::id), "platform.searchTabs", errors)
+        platform.searchTabs.forEachIndexed { index, tab ->
+            val path = "platform.searchTabs[$index]"
+            check(ID.matches(tab.id), "searchTab.id", "$path.id", "Invalid search tab ID")
+            validateText(tab.title, "$path.title", errors)
+            validateParameters(tab.parameters, "$path.parameters", errors)
+            tab.filter?.let { filter ->
+                val filterPath = "$path.filter"
+                check(
+                    filter.options.size in 1..32,
+                    "searchTab.filter.options",
+                    "$filterPath.options",
+                    "Invalid number of search tab filter options",
+                )
+                validateUniqueIds(filter.options.map(SearchTabFilterOptionManifestV1::id), "$filterPath.options", errors)
+                filter.options.forEachIndexed { optionIndex, option ->
+                    val optionPath = "$filterPath.options[$optionIndex]"
+                    check(ID.matches(option.id), "searchTab.filter.option.id", "$optionPath.id", "Invalid search tab filter option ID")
+                    validateText(option.title, "$optionPath.title", errors)
+                }
+                check(
+                    filter.options.any { it.id == filter.defaultOptionId },
+                    "searchTab.filter.default",
+                    "$filterPath.defaultOptionId",
+                    "Default search tab filter option must reference a declared option",
+                )
+            }
         }
 
         validateUniqueIds(platform.loginMethods.map(LoginMethodManifestV1::id), "platform.loginMethods", errors)
@@ -565,6 +658,7 @@ public fun PluginManifestV1.validate(methodTable: PluginMethodTableV1? = null): 
 
 internal const val TIMELINE_PROCESS_BATCH_METHOD = "timelineProcessor.processBatch"
 
+@HiddenFromObjC
 public fun PluginManifestV1.requiredMethods(): Set<String> =
     buildSet {
         platform?.let { platform ->
@@ -921,6 +1015,7 @@ internal val PLUGIN_SEMVER =
             "(?:\\+[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?",
     )
 
+@HiddenFromObjC
 public fun isPluginSettingsPath(path: String): Boolean =
     path.startsWith("settings/") && path.length <= 512 &&
         path.split('/').all {

@@ -64,9 +64,13 @@ API on a build that implements the capability.
 | Application response headers, manual redirects, credential revisions or V2 WebCookie state, `userAgent` and metadata | `2` |
 | Native HTML extraction and entity decoding (`flare.html.{extract,query,decodeEntities}`) | `2` |
 | Static recommended origins and single-site origin restriction (`platform.recommendedOrigins`, `allowCustomOrigin: false`) | `2` |
+| Platform default post media layout (`platform.mediaLayout`) | `2` |
+| Platform default gallery content visibility (`platform.showGalleryContent`) | `2` |
 | Interactive WebView session challenge recovery (`flare.datasource.session-challenge/v1`) | `2` |
 | QR login (`QrCode`) | `2` |
 | Configurable post detail tabs (`contextTabs` and `contextPage`) | `2` |
+| Custom search tabs, `searchPage`, and search suggestions (`platform.searchTabs`, `searchPage`, `suggest`) | `2` |
+| Account profile editing (`flare.datasource.account-edit/v1`) | `2` |
 | Plugin storage, text translation or offline settings | `2` |
 | Existing-account actions or `flare.datasource.account-http/v1` | `2` |
 | Temporary timelines using `flare.datasource.timeline-page/v1` | `2` |
@@ -141,12 +145,15 @@ version omits the platform; see [update compatibility](publishing.md#updates-and
 | `capabilities` | `{}` | Capability ID → declaration; up to 32 entries |
 | `timelines` | `[]` | Static timeline declarations; timeline capability requires at least one |
 | `profileTabs` | `[]` | Profile tab declarations; requires `profile.timeline` |
+| `searchTabs` | `[]` | API v2: up to 16 static search tabs (`{ "id", "title", "kind", "filter"?, "parameters"? }`); must be paired with `flare.datasource.search/v1` `searchPage` |
 | `deepLinks` | `[]` | Up to 64 structured rules; see [Deep Links](recipes.md#deep-links) |
 | `composeDefaults` | Omitted | Required conservative defaults when declaring `compose.publish` |
 | `composeDefaultsV3` | Omitted | Required defaults with visibility when declaring `composeV3.publish` |
 | `guest` | Omitted | `{ "enabled": true, "origin": "https://api.example.org" }`; `enabled` defaults true; optional exact HTTPS `origin` (API v2) enables standalone no-login guest tabs, search, and detail routing (must be in `recommendedOrigins` when `allowCustomOrigin: false`) |
 | `recommendedOrigins` | `[]` | API v2: up to 8 unique exact HTTPS origins (`{ "origin", "name"?, "description"? }`), shown in the service selector and matched statically at priority `0` without launching JS |
 | `allowCustomOrigin` | `true` | API v2 when `false`: whether users may enter custom origins beyond `recommendedOrigins`; `false` requires nonempty `recommendedOrigins` and disables custom detector/login origins |
+| `mediaLayout` | Omitted or `null` | API v2: `"grid"` or `"carousel"`; default post media layout for this platform when a post omits `preferredMediaLayout` (defaults to `"grid"`) |
+| `showGalleryContent` | Omitted or `null` | API v2: boolean; default gallery content visibility for this platform when a post or feed omits `showGalleryContent` (defaults to `false`) |
 | `credentialSchemaVersion` | `1` | Integer 1..1000000; changing it requires existing accounts to log in again |
 | `timelineSchemaVersion` | `1` | Integer 1..1000000; changes timeline identity; see [upgrades](publishing.md#updates-and-compatibility) |
 
@@ -210,6 +217,7 @@ without re-login. See [session challenge recovery](authentication.md#session-cha
 | `display` | `"List"` | `"List"` |
 | `parameters` | `{}` | `{}` |
 | `defaultForNewAccount` | `false` | Not a profile-tab field |
+| `selfOnly` | Not a timeline field | `false` (when `true`, shown only on the signed-in account's own profile) |
 
 IDs must be unique within each list. At least one declared timeline must have
 `defaultForNewAccount: true`. `display` is `List` or `Grid`, not lowercase.
@@ -223,7 +231,7 @@ declare a post/quote navigation target for the temporary page.
 Icons use these Host semantic names:
 `Home`, `Notification`, `Search`, `Profile`, `Local`, `World`, `Featured`,
 `Bookmark`, `Heart`, `List`, `Messages`, `Channel`, `Like`, `Repost`, `Reply`,
-`Delete`, `Follow`, `Block`, `Mute`, `Info`. The platform icon itself is the
+`Delete`, `Follow`, `Block`, `Mute`, `Info`, `Settings`. The platform icon itself is the
 package's `assets/icon.<extension>` (PNG, JPEG, WebP, GIF or ICO), not one of these names.
 
 #### Default and manually added tabs
@@ -253,6 +261,23 @@ Automatic addition happens only when creating an account. Signing in again or
 updating/reloading a plugin does not recreate existing tabs or overwrite saved
 names, icons, ordering or user customizations. Updated declarations apply to
 newly added tabs.
+
+### Search tabs (API v2)
+
+Declare `platform.searchTabs` together with `flare.datasource.search/v1` operation
+`searchPage` on Host API v2. Declaring one without the other fails validation.
+
+| Field | Required / default | Contract |
+| --- | --- | --- |
+| `id` | Required | Unique identifier within `searchTabs`, `[A-Za-z][A-Za-z0-9_.-]{0,127}` |
+| `title` | Required | Manifest text (literal or localized `{ key, fallback }`) |
+| `kind` | Required | One of `"timeline"`, `"gallery"`, `"users"`, `"hashtags"` |
+| `filter` | Omitted or `null` | Optional single filter group `{ "options": [{ "id", "title" }], "defaultOptionId" }` (`1..32` unique option IDs; `defaultOptionId` must match an option) |
+| `parameters` | `{}` | Up to 32 string key-value pairs copied into `request.page.parameters` on every `searchPage` call |
+
+`searchTabs` entries do not accept extra fields (such as `showAllImagesInGallery`).
+All localized keys in tab titles and filter option titles must exist in the default
+locale catalog.
 
 ### Login methods
 
@@ -344,6 +369,8 @@ older additive Hosts.
 
 - Timeline capability without a static/default timeline.
 - A profile tab without the profile timeline operation.
+- Declaring `platform.searchTabs` without `searchPage`, or `searchPage` without `platform.searchTabs`.
+- Declaring `flare.datasource.account-edit/v1` without `flare.datasource.profile/v1`.
 - Compose capability without compose defaults, or defaults without the capability.
 - An empty `operations` object for `flare.datasource.search/v1`.
 - A login method ID that differs from the corresponding `login` object key.

@@ -50,8 +50,7 @@ import dev.dimension.flare.ui.component.FAIcon
 import dev.dimension.flare.ui.component.FavIcon
 import dev.dimension.flare.ui.component.FlareScrollBar
 import dev.dimension.flare.ui.component.RssRichText
-import dev.dimension.flare.ui.component.TranslationButton
-import dev.dimension.flare.ui.component.TranslationRetryButton
+import dev.dimension.flare.ui.component.TranslationBar
 import dev.dimension.flare.ui.component.listCard
 import dev.dimension.flare.ui.model.collectAsUiState
 import dev.dimension.flare.ui.model.flatMap
@@ -65,10 +64,10 @@ import dev.dimension.flare.ui.presenter.home.rss.RssDetailPresenter
 import dev.dimension.flare.ui.presenter.home.rss.RssDetailTranslatePresenter
 import dev.dimension.flare.ui.presenter.invoke
 import dev.dimension.flare.ui.presenter.server.AiTLDRPresenter
+import dev.dimension.flare.ui.render.parseHtml
 import dev.dimension.flare.ui.theme.screenHorizontalPadding
 import io.github.composefluent.FluentTheme
 import io.github.composefluent.component.ListItemSeparator
-import io.github.composefluent.component.ProgressBar
 import io.github.composefluent.component.ProgressRing
 import io.github.composefluent.component.SubtleButton
 import io.github.composefluent.component.Text
@@ -144,9 +143,6 @@ internal fun RssDetailScreen(
                                         FontAwesomeIcons.Solid.ShareNodes,
                                         contentDescription = stringResource(Res.string.status_share),
                                     )
-                                }
-                                state.translateState?.let { translation ->
-                                    TranslationButton(translation.showTranslation, translation::toggleTranslation)
                                 }
                                 AnimatedVisibility(
                                     state.data.isSuccess &&
@@ -288,16 +284,20 @@ internal fun RssDetailScreen(
                                     }
                                 }
                             }
-                            if (state.translateState?.isTranslating == true) {
-                                ProgressBar(modifier = Modifier.fillMaxWidth())
+                            state.translateState?.let { translation ->
+                                translation.translationBar?.let { bar ->
+                                    TranslationBar(
+                                        state = bar,
+                                        onClick = translation::onTranslationBarClick,
+                                    )
+                                }
                             }
                             SelectionContainer {
                                 val html = state.translateState?.displayHtml ?: data.content
-                                val displayData = remember(data, html) { data.copy(content = html) }
-                                RssRichText(element = displayData.element, modifier = Modifier.fillMaxWidth())
-                            }
-                            state.translateState?.let { translation ->
-                                if (translation.error != null) TranslationRetryButton(translation::retry)
+                                RssRichText(
+                                    element = remember(html, url) { parseHtml(html, baseUri = url) },
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
                             }
                         }
                 }

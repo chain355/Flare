@@ -18,7 +18,6 @@ import dev.dimension.flare.ui.model.UiTimelineV2
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
 import kotlin.native.HiddenFromObjC
 
@@ -39,15 +38,17 @@ public class PostEventHandler(
     }
 
     public fun handleEvent(event: PostEvent) {
+        if (event is PostEvent.PollEvent && event.options.isEmpty()) {
+            return
+        }
         coroutineScope.launch {
             val originalData =
                 database
                     .statusDao()
-                    .get(
+                    .getSync(
                         statusKey = event.postKey,
                         accountType = dbAccountType,
-                    ).firstOrNull()
-                    ?.content
+                    )?.content
             if (event is UpdatePostActionMenuEvent && originalData is UiTimelineV2.Post) {
                 val updatedData =
                     originalData.copy(
@@ -65,39 +66,32 @@ public class PostEventHandler(
                     text = updatedData.searchText,
                 )
             }
+            var effectiveEvent: PostEvent = event
             if (event is PostEvent.PollEvent && originalData is UiTimelineV2.Post) {
-                val updatedData =
-                    originalData.copy(
-                        poll =
-                            originalData.poll?.copy(
-                                ownVotes = event.options,
-                                options =
-                                    originalData.poll.options
-                                        .mapIndexed { index, option ->
-                                            if (event.options.contains(index)) {
-                                                option.copy(
-                                                    votesCount =
-                                                        option.votesCount.plus(
-                                                            1,
-                                                        ),
-                                                )
-                                            } else {
-                                                option
-                                            }
-                                        }.toImmutableList(),
-                            ),
+                val originalPoll = originalData.poll
+                if (originalPoll != null) {
+                    val newlySelected =
+                        event.options
+                            .distinct()
+                            .filter { it in originalPoll.options.indices && it !in originalPoll.ownVotes }
+                    if (newlySelected.isEmpty()) {
+                        return@launch
+                    }
+                    val updatedPoll = originalPoll.withVotesApplied(newlySelected) ?: return@launch
+                    effectiveEvent = event.copyWithOptions(newlySelected)
+                    val updatedData = originalData.copy(poll = updatedPoll)
+                    database.statusDao().update(
+                        statusKey = event.postKey,
+                        accountType = dbAccountType,
+                        content = updatedData,
+                        renderHash = updatedData.renderHash,
+                        text = updatedData.searchText,
                     )
-                database.statusDao().update(
-                    statusKey = event.postKey,
-                    accountType = dbAccountType,
-                    content = updatedData,
-                    renderHash = updatedData.renderHash,
-                    text = updatedData.searchText,
-                )
+                }
             }
             tryRun {
                 handler.handle(
-                    event = event,
+                    event = effectiveEvent,
                     updater = this@PostEventHandler,
                 )
             }.onFailure { error ->
@@ -114,7 +108,7 @@ public class PostEventHandler(
                 if (error is SessionChallengeException) {
                     SessionChallengePromptBus.emit(
                         exception = error,
-                        onCompleted = { handleEvent(event) },
+                        onCompleted = { handleEvent(effectiveEvent) },
                     )
                 }
             }
@@ -142,11 +136,10 @@ public class PostEventHandler(
             val currentData =
                 database
                     .statusDao()
-                    .get(
+                    .getSync(
                         statusKey = postKey,
                         accountType = dbAccountType,
-                    ).firstOrNull()
-                    ?.content
+                    )?.content
             if (currentData != null) {
                 val updatedData = update(currentData)
                 database.statusDao().update(
@@ -168,11 +161,10 @@ public class PostEventHandler(
             val currentData =
                 database
                     .statusDao()
-                    .get(
+                    .getSync(
                         statusKey = postKey,
                         accountType = dbAccountType,
-                    ).firstOrNull()
-                    ?.content
+                    )?.content
             if (currentData != null && currentData is UiTimelineV2.Post) {
                 val updatedData =
                     currentData.copy(

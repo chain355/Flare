@@ -4,15 +4,21 @@ import android.Manifest
 import android.content.ClipData
 import android.content.Context
 import android.os.Build
+import android.os.SystemClock
 import android.view.WindowManager
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
@@ -21,6 +27,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -32,6 +39,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -51,6 +59,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.BottomSheetDefaults
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularWavyProgressIndicator
 import androidx.compose.material3.ContainedLoadingIndicator
 import dev.dimension.flare.ui.component.FlareMenuItem
@@ -64,6 +73,7 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import com.itos.coui.slider.Slider
@@ -110,13 +120,18 @@ import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.layoutId
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.UriHandler
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -125,6 +140,10 @@ import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import com.itos.coui.menu.couiMenuAnchor
 import androidx.compose.ui.window.DialogWindowProvider
@@ -192,6 +211,7 @@ import dev.dimension.flare.ui.component.status.CommonStatusComponent
 import dev.dimension.flare.ui.component.status.ListEmptyView
 import dev.dimension.flare.ui.component.status.LocalStatusBackgroundColor
 import dev.dimension.flare.ui.component.status.StatusComponentDefaults
+import dev.dimension.flare.ui.component.status.hasVisiblePostActions
 import dev.dimension.flare.ui.humanizer.humanize
 import dev.dimension.flare.ui.model.ClickEvent
 import dev.dimension.flare.ui.model.UiMedia
@@ -237,6 +257,7 @@ import moe.tlaster.precompose.molecule.producePresenter
 import moe.tlaster.swiper.Swiper
 import moe.tlaster.swiper.rememberSwiperState
 import org.koin.compose.koinInject
+import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.time.Duration.Companion.milliseconds
 import androidx.compose.foundation.border
@@ -1215,10 +1236,98 @@ private fun MediaPageSlider(
     }
 }
 
+private const val SEEK_SETTLE_TOLERANCE_MS = 250L
+private const val SEEK_END_LOOP_POSITION_MS = 500L
+private const val SEEK_SETTLE_TIMEOUT_MS = 350L
+private val SPEED_SLOT_MIN_WIDTH = 64.dp
+private val PLAYER_CONTROL_MIN_HEIGHT = 48.dp
+internal const val PLAYER_CONTROL_TEST_TAG = "video-player-control"
+internal val PLAYER_CONTROL_MIN_SINGLE_ROW_WIDTH = 460.dp
+internal val PLAYER_CONTROL_MIN_SINGLE_ROW_SLIDER_WIDTH = 180.dp
+
+internal fun shouldUseSingleRowPlayerControl(
+    availableWidthDp: Float,
+    reservedNonSliderWidthDp: Float,
+): Boolean =
+    availableWidthDp >= PLAYER_CONTROL_MIN_SINGLE_ROW_WIDTH.value &&
+        availableWidthDp - reservedNonSliderWidthDp >= PLAYER_CONTROL_MIN_SINGLE_ROW_SLIDER_WIDTH.value
+
+internal data class PlayerControlLayoutMetrics(
+    val useSingleRow: Boolean,
+    val sliderWidthPx: Int,
+)
+
+internal fun resolvePlayerControlLayout(
+    maxWidthPx: Int,
+    playWidthPx: Int,
+    timeWidthPx: Int,
+    reservedSpeedWidthPx: Int,
+    singleRowSpacingPx: Int,
+    minSingleRowWidthPx: Int,
+    minSingleRowSliderWidthPx: Int,
+): PlayerControlLayoutMetrics {
+    val safeMaxWidthPx = maxWidthPx.coerceAtLeast(0)
+    val reservedNonSliderWidthPx = playWidthPx + timeWidthPx + reservedSpeedWidthPx + singleRowSpacingPx * 3
+    val useSingleRow =
+        safeMaxWidthPx >= minSingleRowWidthPx &&
+            safeMaxWidthPx - reservedNonSliderWidthPx >= minSingleRowSliderWidthPx
+    val sliderWidthPx =
+        if (useSingleRow) {
+            (safeMaxWidthPx - reservedNonSliderWidthPx).coerceAtLeast(0)
+        } else {
+            safeMaxWidthPx
+        }
+    return PlayerControlLayoutMetrics(
+        useSingleRow = useSingleRow,
+        sliderWidthPx = sliderWidthPx,
+    )
+}
+
+internal data class PendingVideoSeek(
+    val targetPositionMs: Long,
+    val previousPositionMs: Long,
+    val startedAtMs: Long,
+    val isPlaying: Boolean,
+)
+
+internal fun hasPendingVideoSeekSettled(
+    playerPositionMs: Long,
+    pendingSeek: PendingVideoSeek,
+    durationMs: Long,
+    nowMs: Long,
+): Boolean {
+    if (nowMs - pendingSeek.startedAtMs >= SEEK_SETTLE_TIMEOUT_MS) return true
+    if (abs(playerPositionMs - pendingSeek.targetPositionMs) <= SEEK_SETTLE_TOLERANCE_MS) return true
+    if (
+        pendingSeek.isPlaying &&
+        durationMs > SEEK_END_LOOP_POSITION_MS &&
+        pendingSeek.previousPositionMs > SEEK_END_LOOP_POSITION_MS &&
+        pendingSeek.targetPositionMs >= durationMs - SEEK_SETTLE_TOLERANCE_MS &&
+        playerPositionMs <= SEEK_END_LOOP_POSITION_MS
+    ) {
+        return true
+    }
+    return false
+}
+
+private fun formatPlayerTime(
+    positionMs: Long,
+    durationMs: Long,
+): Pair<String, String> {
+    val formattedDuration = durationMs.milliseconds.humanize()
+    val formattedTime =
+        buildString {
+            append(positionMs.milliseconds.humanize())
+            append(" / ")
+            append(formattedDuration)
+        }
+    return formattedTime to formattedDuration
+}
+
 @androidx.annotation.OptIn(UnstableApi::class)
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalMaterial3Api::class)
 @Composable
-private fun PlayerControl(
+internal fun PlayerControl(
     player: ExoPlayer,
     selectedSpeed: VideoPlaybackSpeed,
     onSpeedSelected: ((VideoPlaybackSpeed) -> Unit)?,
@@ -1665,9 +1774,196 @@ private enum class ViewerAction {
 }
 
 @Composable
+private fun PlayerSpeedSlotReserveProbe(modifier: Modifier = Modifier) {
+    Box(
+        modifier =
+            modifier
+                .alpha(0f)
+                .clearAndSetSemantics {},
+        contentAlignment = Alignment.Center,
+    ) {
+        FastPlaybackBadge(
+            label = VideoPlaybackSpeed.DOUBLE.label,
+            minWidth = SPEED_SLOT_MIN_WIDTH,
+        )
+        Box(
+            modifier =
+                Modifier
+                    .defaultMinSize(minWidth = SPEED_SLOT_MIN_WIDTH, minHeight = PLAYER_CONTROL_MIN_HEIGHT)
+                    .padding(ButtonDefaults.TextButtonContentPadding),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = VideoPlaybackSpeed.THREE_QUARTERS.label,
+                style = MaterialTheme.typography.labelLarge,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun AnimatedFastPlaybackBadge(
+    visible: Boolean,
+    content: @Composable () -> Unit,
+) {
+    val motionScheme = MaterialTheme.motionScheme
+    AnimatedVisibility(
+        visible = visible,
+        enter =
+            fadeIn(motionScheme.fastEffectsSpec()) +
+                expandHorizontally(motionScheme.fastSpatialSpec(), expandFrom = Alignment.End) +
+                scaleIn(initialScale = 0.88f, animationSpec = motionScheme.fastSpatialSpec()),
+        exit =
+            fadeOut(motionScheme.fastEffectsSpec()) +
+                shrinkHorizontally(motionScheme.fastSpatialSpec(), shrinkTowards = Alignment.End) +
+                scaleOut(targetScale = 0.88f, animationSpec = motionScheme.fastSpatialSpec()),
+    ) {
+        content()
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun PlayerSpeedSlot(
+    isFastPlayback: Boolean,
+    selectedSpeed: VideoPlaybackSpeed,
+    onSpeedSelected: ((VideoPlaybackSpeed) -> Unit)?,
+    modifier: Modifier = Modifier,
+) {
+    val motionScheme = MaterialTheme.motionScheme
+    val density = LocalDensity.current
+    var measuredMenuWidthPx by remember { mutableIntStateOf(0) }
+    var measuredMenuHeightPx by remember { mutableIntStateOf(0) }
+    var measuredBadgeWidthPx by remember { mutableIntStateOf(0) }
+    var measuredBadgeHeightPx by remember { mutableIntStateOf(0) }
+    val matchedWidth =
+        maxOf(
+            SPEED_SLOT_MIN_WIDTH,
+            with(density) { maxOf(measuredMenuWidthPx, measuredBadgeWidthPx).toDp() },
+        )
+    val matchedHeight =
+        maxOf(
+            PLAYER_CONTROL_MIN_HEIGHT,
+            with(density) { maxOf(measuredMenuHeightPx, measuredBadgeHeightPx).toDp() },
+        )
+
+    if (onSpeedSelected != null) {
+        Box(
+            modifier = modifier.defaultMinSize(minHeight = matchedHeight),
+            contentAlignment = Alignment.Center,
+        ) {
+            FastPlaybackBadge(
+                label = VideoPlaybackSpeed.DOUBLE.label,
+                minWidth = SPEED_SLOT_MIN_WIDTH,
+                modifier =
+                    Modifier
+                        .alpha(0f)
+                        .clearAndSetSemantics {}
+                        .onSizeChanged { size ->
+                            if (size.width > 0 && size.width != measuredBadgeWidthPx) {
+                                measuredBadgeWidthPx = size.width
+                            }
+                            if (size.height > 0 && size.height != measuredBadgeHeightPx) {
+                                measuredBadgeHeightPx = size.height
+                            }
+                        },
+            )
+            AnimatedContent(
+                targetState = isFastPlayback,
+                transitionSpec = {
+                    (
+                        fadeIn(motionScheme.fastEffectsSpec()) +
+                            scaleIn(initialScale = 0.88f, animationSpec = motionScheme.fastSpatialSpec())
+                    ) togetherWith (
+                        fadeOut(motionScheme.fastEffectsSpec()) +
+                            scaleOut(targetScale = 0.88f, animationSpec = motionScheme.fastSpatialSpec())
+                    ) using SizeTransform(clip = false)
+                },
+                contentAlignment = Alignment.Center,
+                label = "PlayerSpeedSlot",
+            ) { fast ->
+                if (fast) {
+                    FastPlaybackBadge(
+                        label = VideoPlaybackSpeed.DOUBLE.label,
+                        minWidth = matchedWidth,
+                    )
+                } else {
+                    PlaybackSpeedMenu(
+                        selectedSpeed = selectedSpeed,
+                        onSpeedSelected = onSpeedSelected,
+                        minWidth = matchedWidth,
+                        onMeasuredWidth = { width ->
+                            if (width > 0 && width != measuredMenuWidthPx) {
+                                measuredMenuWidthPx = width
+                            }
+                        },
+                        onMeasuredHeight = { height ->
+                            if (height > 0 && height != measuredMenuHeightPx) {
+                                measuredMenuHeightPx = height
+                            }
+                        },
+                    )
+                }
+            }
+        }
+    } else {
+        Box(
+            modifier = modifier.defaultMinSize(minHeight = PLAYER_CONTROL_MIN_HEIGHT),
+            contentAlignment = Alignment.Center,
+        ) {
+            AnimatedFastPlaybackBadge(visible = isFastPlayback) {
+                FastPlaybackBadge(
+                    label = VideoPlaybackSpeed.DOUBLE.label,
+                    minWidth = SPEED_SLOT_MIN_WIDTH,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun FastPlaybackBadge(
+    label: String,
+    modifier: Modifier = Modifier,
+    minWidth: Dp = SPEED_SLOT_MIN_WIDTH,
+) {
+    val speedLabel = stringResource(R.string.media_playback_speed)
+    Row(
+        modifier =
+            modifier
+                .defaultMinSize(minWidth = minWidth, minHeight = 36.dp)
+                .semantics(mergeDescendants = true) {
+                    contentDescription = speedLabel
+                    stateDescription = label
+                }.background(MaterialTheme.colorScheme.primaryContainer, CircleShape)
+                .padding(horizontal = 10.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        FAIcon(
+            FontAwesomeIcons.Solid.Forward,
+            contentDescription = null,
+            modifier = Modifier.size(12.dp),
+            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+        )
+        Text(
+            label,
+            color = MaterialTheme.colorScheme.onPrimaryContainer,
+            style = MaterialTheme.typography.labelLarge,
+            maxLines = 1,
+        )
+    }
+}
+
+@Composable
 private fun PlaybackSpeedMenu(
     selectedSpeed: VideoPlaybackSpeed,
     onSpeedSelected: (VideoPlaybackSpeed) -> Unit,
+    minWidth: Dp = SPEED_SLOT_MIN_WIDTH,
+    onMeasuredWidth: (Int) -> Unit = {},
+    onMeasuredHeight: (Int) -> Unit = {},
 ) {
     var expanded by remember { mutableStateOf(false) }
     val label = stringResource(R.string.media_playback_speed)

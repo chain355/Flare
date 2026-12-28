@@ -1,6 +1,6 @@
 # Flare（COUI 定制版）
 
-基于 [flaresocialapp/Flare](https://github.com/flaresocialapp/Flare) 的个人定制分支，当前版本 **1.12.2（versionCode 1912）**，包名 `dev.dimension.flare.coui2`。
+基于 [flaresocialapp/Flare](https://github.com/flaresocialapp/Flare) 的个人定制分支，当前版本 **1.13.0（versionCode 1913）**，包名 `dev.dimension.flare.coui2`。
 
 以下仅列出当前版本相对上游官方版仍然有效的功能新增、增强与移除项。
 
@@ -18,10 +18,20 @@
 
 ### 个人主页
 
+- 微博个人主页按服务端返回动态展示「全部 / 媒体 / 视频 / 文章 / 喜欢 / 收藏」等标签页，并保留媒体总数显示。
+- Bluesky 个人主页按账号关联数据动态展示 Feeds / Lists / Starter Packs 标签页。
 - 微博个人主页新增「全部 / 媒体」tab，媒体 tab 显示媒体总量并加载独立媒体时间线。
 - X 个人主页媒体 tab 显示媒体总量。
 - Bluesky 个人主页媒体 tab 按 `posts_with_media` 分页统计并显示媒体总量。
 - 微博、X、Bluesky 个人主页右上角提供作者内容搜索入口。
+
+### 搜索、通知与设置
+
+- 搜索页支持多标签结果分类、账号筛选、热门标签展示与账号切换。
+- 通知页新增未读角标、空状态提示、账号切换选择器与评论/提及/喜欢筛选胶囊。
+- 账号菜单新增「账号设置」入口。
+- 插件市场安装前先展示插件检查详情，再确认安装。
+- 表情选择器升级为可分页浏览与搜索的新版面板。
 
 ### COUI 界面与交互
 

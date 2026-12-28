@@ -214,7 +214,7 @@ class MangaReaderPresenterTest {
                         if (chapterId == "ch-3") {
                             return readyPages(count = 2, prefix = "ch3")
                         }
-                        return (0 until 8)
+                        return (0 until 12)
                             .map { idx ->
                                 UiMangaPage.Deferred(
                                     id = "p-$idx",
@@ -276,7 +276,7 @@ class MangaReaderPresenterTest {
             val unlockedJob = SupervisorJob()
             val unlockedScope = CoroutineScope(dispatcher + unlockedJob)
             val lockedPresenter = MangaReaderPresenter(accountType, mangaKey, initialChapterId = "ch-3")
-            val unlockedPresenter = MangaReaderPresenter(accountType, mangaKey, initialChapterId = "ch-2", initialPage = 2)
+            val unlockedPresenter = MangaReaderPresenter(accountType, mangaKey, initialChapterId = "ch-2", initialPage = 3)
             try {
                 // 1. Enter locked "ch-3" directly -> loadState shows locked gate with openUrl, chapterPages() is NEVER called.
                 val lockedStates = MutableStateFlow<MangaReaderPresenter.State?>(null)
@@ -313,8 +313,8 @@ class MangaReaderPresenterTest {
                 releaseResolveGate = CompletableDeferred()
                 threePermitsEntered = CompletableDeferred()
 
-                // 2. Enter unlocked "ch-2" directly at page 2 -> mangaDetail loads first, chapterPages() receives tokens,
-                //    deferred pages within [currentPage-1 .. currentPage+3] = [1..5] resolve with max concurrency <= 3.
+                // 2. Enter unlocked "ch-2" directly at page 3 -> mangaDetail loads first, chapterPages() receives tokens,
+                //    deferred pages within [currentPage-2 .. currentPage+6] = [1..9] resolve with max concurrency <= 3.
                 val unlockedStates = MutableStateFlow<MangaReaderPresenter.State?>(null)
                 unlockedScope.launch {
                     moleculeFlow(RecompositionMode.Immediate) { unlockedPresenter.body() }.collect { unlockedStates.value = it }
@@ -323,10 +323,10 @@ class MangaReaderPresenterTest {
                 withContext(Dispatchers.Default) {
                     withTimeout(5_000) { threePermitsEntered.await() }
                 }
-                val loadingWindowState = awaitReaderState(unlockedStates) { it.pages.size == 8 }
-                assertEquals(2, loadingWindowState.currentPageIndex)
+                val loadingWindowState = awaitReaderState(unlockedStates) { it.pages.size == 12 }
+                assertEquals(3, loadingWindowState.currentPageIndex)
                 assertTrue(maxObservedConcurrency.get() in 1..3, "Expected concurrency in 1..3, got ${maxObservedConcurrency.get()}")
-                // Verify outside-window pages (0, 6, 7) are Loading with bound ProxyRef.Account.
+                // Verify outside-window pages (0, 10, 11) are Loading with bound ProxyRef.Account.
                 val page0Loading = assertIs<PageMediaStatus.Loading>(loadingWindowState.pages[0].status)
                 assertEquals(ProxyRef.Account(accountKey), page0Loading.proxy)
 
@@ -334,19 +334,19 @@ class MangaReaderPresenterTest {
 
                 val readyWindowState =
                     awaitReaderState(unlockedStates) { state ->
-                        state.pages.size == 8 && (1..5).all { idx -> state.pages[idx].status is PageMediaStatus.Ready }
+                        state.pages.size == 12 && (1..9).all { idx -> state.pages[idx].status is PageMediaStatus.Ready }
                     }
                 assertTrue(maxObservedConcurrency.get() <= 3, "Max concurrency exceeded 3: ${maxObservedConcurrency.get()}")
-                assertEquals(setOf("p-1", "p-2", "p-3", "p-4", "p-5"), resolvedPageIds.toSet())
+                assertEquals(setOf("p-1", "p-2", "p-3", "p-4", "p-5", "p-6", "p-7", "p-8", "p-9"), resolvedPageIds.toSet())
                 assertIs<PageMediaStatus.Loading>(readyWindowState.pages[0].status)
-                assertIs<PageMediaStatus.Loading>(readyWindowState.pages[6].status)
-                assertIs<PageMediaStatus.Loading>(readyWindowState.pages[7].status)
-                // Verify prefetchMedia exposes [currentPageIndex + 1 .. currentPageIndex + 3] = [p-3, p-4, p-5] with bound proxy.
+                assertIs<PageMediaStatus.Loading>(readyWindowState.pages[10].status)
+                assertIs<PageMediaStatus.Loading>(readyWindowState.pages[11].status)
+                // Verify prefetchMedia exposes [currentPageIndex + 1 .. currentPageIndex + 3] = [p-4, p-5, p-6] with bound proxy.
                 assertEquals(
                     listOf(
-                        "https://manga.example/full/p-3.jpg",
                         "https://manga.example/full/p-4.jpg",
                         "https://manga.example/full/p-5.jpg",
+                        "https://manga.example/full/p-6.jpg",
                     ),
                     readyWindowState.prefetchMedia.map { it.url },
                 )
@@ -3726,6 +3726,727 @@ class MangaReaderPresenterTest {
                 }
             } finally {
                 job.cancelAndJoin()
+                presenter.awaitPendingWrites()
+                mockClient.close()
+                stopKoin()
+                cacheDatabase.close()
+                deleteTestRootPath(root)
+                tempDir.toFile().deleteRecursively()
+                Dispatchers.resetMain()
+            }
+        }
+
+    @Test
+    fun explicitOutOfWindowPageRetrySurvivesConcurrentChunkWindowSync() =
+        runTest {
+            val dispatcher = UnconfinedTestDispatcher(testScheduler)
+            Dispatchers.setMain(dispatcher)
+            val tempDir = Files.createTempDirectory("manga-reader-out-of-window-retry-test")
+            val root = createTestRootPath()
+            val fileStorage = OkioFileStorage(createTestFileSystem(), root)
+            val realStorage = OkioFileStorage(FileSystem.SYSTEM, tempDir.toString().toPath(), cacheRoot = tempDir.toString().toPath())
+            val appDataStore = AppDataStore(fileStorage)
+            val cacheDatabase =
+                Room
+                    .databaseBuilder<CacheDatabase>(name = tempDir.resolve("cache.db").toAbsolutePath().toString())
+                    .setDriver(createDatabaseDriver())
+                    .setQueryCoroutineContext(PlatformDispatchers.IO)
+                    .build()
+            val progressRepository = MangaProgressRepository(cacheDatabase) { 61_000L }
+            val mockClient = HttpClient(MockEngine { respond(ByteArray(0)) })
+            val imageTranslationRepository =
+                ImageTranslationRepository(
+                    storage = realStorage,
+                    client = mockClient,
+                    adapters = emptyList(),
+                    sourceClient = { mockClient },
+                    imageCompressor = JvmImageCompressor(),
+                )
+
+            val totalPages = 120
+            val chunkSize = 20
+            val chunk60Started = CompletableDeferred<Unit>()
+            val chunk60Gate = CompletableDeferred<Unit>()
+            val retryP10Started = CompletableDeferred<Unit>()
+            val retryP10Gate = CompletableDeferred<Unit>()
+            val resolveAttemptsForP10 = CopyOnWriteArrayList<Int>()
+            val retryCancelled = AtomicBoolean(false)
+            val detail =
+                readerDetail(
+                    readingDirection = MangaReadingDirection.Ltr,
+                    chapterGroups =
+                        persistentListOf(
+                            UiMangaChapterGroup(
+                                id = "group-a",
+                                title = UiText.Raw("Main"),
+                                chapters = persistentListOf(UiMangaChapter("ch-1", "Chapter 1", null, null, locked = false, url = null)),
+                            ),
+                        ),
+                )
+            val detailCache = MutableStateFlow<UiMangaDetail?>(null)
+
+            fun pageList(indices: IntRange): ImmutableList<UiMangaPage> =
+                indices
+                    .map { idx ->
+                        if (idx == 10) {
+                            UiMangaPage.Deferred(
+                                id = "p-10",
+                                pageToken = "tok-10",
+                                previewUrl = null,
+                                width = 800f,
+                                height = 1200f,
+                                customHeaders = null,
+                                proxy = ProxyRef.Global,
+                            )
+                        } else {
+                            UiMangaPage.Ready(id = "p-$idx", media = UiMedia.Image("https://manga.example/p-$idx.jpg"))
+                        }
+                    }.toImmutableList()
+
+            val mangaDataSource =
+                object : MangaDataSource {
+                    override fun mangaDetail(mangaKey: MicroBlogKey): Cacheable<UiMangaDetail> =
+                        Cacheable(
+                            fetchSource = { detailCache.value = detail },
+                            cacheSource = { detailCache.filterNotNull() },
+                        )
+
+                    override suspend fun chapterPages(
+                        mangaKey: MicroBlogKey,
+                        chapterId: String,
+                    ): ImmutableList<UiMangaPage> = error("chapterPagesChunk must be used")
+
+                    override suspend fun chapterPagesChunk(
+                        mangaKey: MicroBlogKey,
+                        chapterId: String,
+                        offset: Int,
+                        limit: Int?,
+                        cursor: String?,
+                    ): MangaPagesChunk {
+                        val start = (offset / chunkSize) * chunkSize
+                        if (start == 60) {
+                            chunk60Started.complete(Unit)
+                            chunk60Gate.await()
+                        }
+                        val end = minOf(totalPages - 1, start + chunkSize - 1)
+                        return MangaPagesChunk(
+                            pages = pageList(start..end),
+                            offset = start,
+                            totalCount = totalPages,
+                            endReached = true,
+                        )
+                    }
+
+                    override suspend fun resolvePageMedia(
+                        mangaKey: MicroBlogKey,
+                        chapterId: String,
+                        pageId: String,
+                        pageToken: String,
+                    ): UiMedia = error("Unused")
+
+                    override suspend fun resolvePageMedia(
+                        mangaKey: MicroBlogKey,
+                        chapterId: String,
+                        pageId: String,
+                        pageToken: String,
+                        attempt: Int,
+                        reason: MangaPageImageResolveReason,
+                        failedUrl: String?,
+                    ): UiMedia {
+                        if (pageId == "p-10") {
+                            resolveAttemptsForP10 += attempt
+                            if (attempt == 1) {
+                                retryP10Started.complete(Unit)
+                                try {
+                                    retryP10Gate.await()
+                                } catch (e: CancellationException) {
+                                    retryCancelled.set(true)
+                                    throw e
+                                }
+                            }
+                        }
+                        return UiMedia.Image("https://cdn.example/$pageId-v$attempt.jpg")
+                    }
+                }
+
+            val accountService = FakeReaderAccountService(accountKey, mangaDataSource)
+            startKoin {
+                modules(
+                    module {
+                        testSingle<AccountService> { accountService }
+                        testSingle { appDataStore }
+                        testSingle { cacheDatabase }
+                        testSingle { progressRepository }
+                        testSingle { imageTranslationRepository }
+                    },
+                )
+            }
+
+            val readerJob = SupervisorJob()
+            val readerScope = CoroutineScope(dispatcher + readerJob)
+            val presenter = MangaReaderPresenter(accountType, mangaKey, initialChapterId = "ch-1", initialPage = 10)
+            try {
+                val states = MutableStateFlow<MangaReaderPresenter.State?>(null)
+                readerScope.launch {
+                    moleculeFlow(RecompositionMode.Immediate) { presenter.body() }.collect { states.value = it }
+                }
+
+                val initialP10 =
+                    awaitReaderState(states) { state ->
+                        state.loadState is UiState.Success && state.pages[10].status is PageMediaStatus.Ready
+                    }
+
+                // Move to page 45 so p-10 is outside [44..48] while chunk [60..79] is still in flight.
+                initialP10.goToPage(45)
+                Snapshot.sendApplyNotifications()
+                runCurrent()
+                val atPage45 =
+                    awaitReaderState(states) { state ->
+                        state.currentPageIndex == 45 && state.pages[45].id == "p-45"
+                    }
+                withContext(Dispatchers.Default) {
+                    withTimeout(5_000) { chunk60Started.await() }
+                }
+
+                // Explicitly retry out-of-window p-10, then finish chunk [60..79] to trigger syncResolutionWindow(45).
+                atPage45.retryPage("p-10", failedUrl = "https://cdn.example/p-10-v0.jpg")
+                Snapshot.sendApplyNotifications()
+                runCurrent()
+                withContext(Dispatchers.Default) {
+                    withTimeout(5_000) { retryP10Started.await() }
+                }
+
+                chunk60Gate.complete(Unit)
+                awaitReaderState(states) { state -> state.pages[60].id == "p-60" }
+
+                retryP10Gate.complete(Unit)
+                val retriedP10 =
+                    awaitReaderState(states) { state ->
+                        val ready = state.pages[10].status as? PageMediaStatus.Ready
+                        (ready?.original as? UiMedia.Image)?.url == "https://cdn.example/p-10-v1.jpg"
+                    }
+                assertFalse(retryCancelled.get(), "Explicit out-of-window retryPage must not be cancelled by syncResolutionWindow")
+                assertEquals(listOf(0, 1), resolveAttemptsForP10.toList())
+                assertEquals(
+                    "https://cdn.example/p-10-v1.jpg",
+                    (assertIs<PageMediaStatus.Ready>(retriedP10.pages[10].status).original as UiMedia.Image).url,
+                )
+            } finally {
+                chunk60Gate.complete(Unit)
+                retryP10Gate.complete(Unit)
+                readerJob.cancelAndJoin()
+                presenter.awaitPendingWrites()
+                mockClient.close()
+                stopKoin()
+                cacheDatabase.close()
+                deleteTestRootPath(root)
+                tempDir.toFile().deleteRecursively()
+                Dispatchers.resetMain()
+            }
+        }
+
+    @Test
+    fun initialLandingDoesNotSyncPageZeroBeforePagesLoadStateCommits() =
+        runTest {
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            Dispatchers.setMain(dispatcher)
+            val tempDir = Files.createTempDirectory("manga-reader-preloaded-sync-test")
+            val root = createTestRootPath()
+            val fileStorage = OkioFileStorage(createTestFileSystem(), root)
+            val realStorage = OkioFileStorage(FileSystem.SYSTEM, tempDir.toString().toPath(), cacheRoot = tempDir.toString().toPath())
+            val appDataStore = AppDataStore(fileStorage)
+            val cacheDatabase =
+                Room
+                    .databaseBuilder<CacheDatabase>(name = tempDir.resolve("cache.db").toAbsolutePath().toString())
+                    .setDriver(createDatabaseDriver())
+                    .setQueryCoroutineContext(PlatformDispatchers.IO)
+                    .build()
+            val progressRepository = MangaProgressRepository(cacheDatabase) { 62_000L }
+            val mockClient = HttpClient(MockEngine { respond(ByteArray(0)) })
+            val imageTranslationRepository =
+                ImageTranslationRepository(
+                    storage = realStorage,
+                    client = mockClient,
+                    adapters = emptyList(),
+                    sourceClient = { mockClient },
+                    imageCompressor = JvmImageCompressor(),
+                )
+
+            val cursorChunk2Started = CompletableDeferred<Unit>()
+            val cursorChunk2Gate = CompletableDeferred<Unit>()
+            val resolvedPageIds = CopyOnWriteArrayList<String>()
+            val detail =
+                readerDetail(
+                    readingDirection = MangaReadingDirection.Ltr,
+                    chapterGroups =
+                        persistentListOf(
+                            UiMangaChapterGroup(
+                                id = "group-a",
+                                title = UiText.Raw("Main"),
+                                chapters = persistentListOf(UiMangaChapter("ch-cursor", "Cursor", null, null, locked = false, url = null)),
+                            ),
+                        ),
+                )
+            val detailCache = MutableStateFlow<UiMangaDetail?>(null)
+
+            fun deferredPages(range: IntRange): ImmutableList<UiMangaPage> =
+                range
+                    .map { idx ->
+                        UiMangaPage.Deferred(
+                            id = "p-$idx",
+                            pageToken = "tok-$idx",
+                            previewUrl = null,
+                            width = 800f,
+                            height = 1200f,
+                            customHeaders = null,
+                            proxy = ProxyRef.Global,
+                        )
+                    }.toImmutableList()
+
+            val mangaDataSource =
+                object : MangaDataSource {
+                    override fun mangaDetail(mangaKey: MicroBlogKey): Cacheable<UiMangaDetail> =
+                        Cacheable(
+                            fetchSource = { detailCache.value = detail },
+                            cacheSource = { detailCache.filterNotNull() },
+                        )
+
+                    override suspend fun chapterPages(
+                        mangaKey: MicroBlogKey,
+                        chapterId: String,
+                    ): ImmutableList<UiMangaPage> = error("chapterPagesChunk must be used")
+
+                    override suspend fun chapterPagesChunk(
+                        mangaKey: MicroBlogKey,
+                        chapterId: String,
+                        offset: Int,
+                        limit: Int?,
+                        cursor: String?,
+                    ): MangaPagesChunk =
+                        when (cursor) {
+                            null -> {
+                                MangaPagesChunk(
+                                    pages = deferredPages(0..19),
+                                    offset = 0,
+                                    totalCount = null,
+                                    nextCursor = "cur-1",
+                                    endReached = false,
+                                )
+                            }
+
+                            "cur-1" -> {
+                                cursorChunk2Started.complete(Unit)
+                                cursorChunk2Gate.await()
+                                MangaPagesChunk(
+                                    pages = deferredPages(20..39),
+                                    offset = 20,
+                                    totalCount = null,
+                                    nextCursor = null,
+                                    endReached = true,
+                                )
+                            }
+
+                            else -> {
+                                error("Unexpected cursor $cursor")
+                            }
+                        }
+
+                    override suspend fun resolvePageMedia(
+                        mangaKey: MicroBlogKey,
+                        chapterId: String,
+                        pageId: String,
+                        pageToken: String,
+                    ): UiMedia {
+                        resolvedPageIds += pageId
+                        return UiMedia.Image("https://cdn.example/$pageId.jpg")
+                    }
+                }
+
+            val accountService = FakeReaderAccountService(accountKey, mangaDataSource)
+            startKoin {
+                modules(
+                    module {
+                        testSingle<AccountService> { accountService }
+                        testSingle { appDataStore }
+                        testSingle { cacheDatabase }
+                        testSingle { progressRepository }
+                        testSingle { imageTranslationRepository }
+                    },
+                )
+            }
+
+            val readerJob = SupervisorJob()
+            val readerScope = CoroutineScope(dispatcher + readerJob)
+            val presenter = MangaReaderPresenter(accountType, mangaKey, initialChapterId = "ch-cursor", initialPage = 25)
+            try {
+                val states = MutableStateFlow<MangaReaderPresenter.State?>(null)
+                readerScope.launch {
+                    moleculeFlow(RecompositionMode.Immediate) { presenter.body() }.collect { states.value = it }
+                }
+
+                // Drain until loadInitial applies chunk 0 (loadedPagesVersion = 1, pagesLoadState = Loading) and suspends on cur-1.
+                runCurrent()
+                withContext(Dispatchers.Default) {
+                    withTimeout(5_000) { cursorChunk2Started.await() }
+                }
+                // Let the intermediate composition run while pagesLoadState is still Loading, then release cur-1 before queued effects execute.
+                Snapshot.sendApplyNotifications()
+                cursorChunk2Gate.complete(Unit)
+                runCurrent()
+
+                val landed =
+                    awaitReaderState(states) { state ->
+                        state.loadState is UiState.Success &&
+                            state.currentPageIndex == 25 &&
+                            state.pages[25].status is PageMediaStatus.Ready
+                    }
+                assertEquals(25, landed.currentPageIndex)
+                assertTrue(
+                    resolvedPageIds.none { it in setOf("p-0", "p-1", "p-2", "p-3") },
+                    "Pre-loaded composition must not sync page 0 window before landing at 25: $resolvedPageIds",
+                )
+            } finally {
+                cursorChunk2Gate.complete(Unit)
+                readerJob.cancelAndJoin()
+                presenter.awaitPendingWrites()
+                mockClient.close()
+                stopKoin()
+                cacheDatabase.close()
+                deleteTestRootPath(root)
+                tempDir.toFile().deleteRecursively()
+                Dispatchers.resetMain()
+            }
+        }
+
+    @Test
+    fun rapidConsecutivePageSwitchesCoalesceWindowSyncAndSkipIntermediateRequests() =
+        runTest {
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            Dispatchers.setMain(dispatcher)
+            val tempDir = Files.createTempDirectory("manga-reader-burst-coalesce-test")
+            val root = createTestRootPath()
+            val fileStorage = OkioFileStorage(createTestFileSystem(), root)
+            val realStorage = OkioFileStorage(FileSystem.SYSTEM, tempDir.toString().toPath(), cacheRoot = tempDir.toString().toPath())
+            val appDataStore = AppDataStore(fileStorage)
+            val cacheDatabase =
+                Room
+                    .databaseBuilder<CacheDatabase>(name = tempDir.resolve("cache.db").toAbsolutePath().toString())
+                    .setDriver(createDatabaseDriver())
+                    .setQueryCoroutineContext(PlatformDispatchers.IO)
+                    .build()
+            val progressRepository = MangaProgressRepository(cacheDatabase) { 72_000L }
+            val mockClient = HttpClient(MockEngine { respond(ByteArray(0)) })
+            val imageTranslationRepository =
+                ImageTranslationRepository(
+                    storage = realStorage,
+                    client = mockClient,
+                    adapters = emptyList(),
+                    sourceClient = { mockClient },
+                    imageCompressor = JvmImageCompressor(),
+                )
+
+            val resolvedPageIds = CopyOnWriteArrayList<String>()
+            val detail =
+                readerDetail(
+                    readingDirection = MangaReadingDirection.Ltr,
+                    chapterGroups =
+                        persistentListOf(
+                            UiMangaChapterGroup(
+                                id = "group-a",
+                                title = UiText.Raw("Main"),
+                                chapters =
+                                    persistentListOf(
+                                        UiMangaChapter("ch-1", "Chapter 1", null, null, locked = false, url = null),
+                                    ),
+                            ),
+                        ),
+                )
+            val detailCache = MutableStateFlow<UiMangaDetail?>(null)
+            val deferredPages =
+                (0 until 80)
+                    .map { idx ->
+                        UiMangaPage.Deferred(
+                            id = "p-$idx",
+                            pageToken = "tok-$idx",
+                            previewUrl = null,
+                            width = 800f,
+                            height = 1200f,
+                            customHeaders = null,
+                            proxy = ProxyRef.Unbound,
+                        )
+                    }.toImmutableList()
+
+            val mangaDataSource =
+                object : MangaDataSource {
+                    override fun mangaDetail(mangaKey: MicroBlogKey): Cacheable<UiMangaDetail> =
+                        Cacheable(
+                            fetchSource = { detailCache.value = detail },
+                            cacheSource = { detailCache.filterNotNull() },
+                        )
+
+                    override suspend fun chapterPages(
+                        mangaKey: MicroBlogKey,
+                        chapterId: String,
+                    ): ImmutableList<UiMangaPage> = deferredPages
+
+                    override suspend fun resolvePageMedia(
+                        mangaKey: MicroBlogKey,
+                        chapterId: String,
+                        pageId: String,
+                        pageToken: String,
+                    ): UiMedia {
+                        resolvedPageIds += pageId
+                        return UiMedia.Image(
+                            url = "https://manga.example/full/$pageId.jpg",
+                            previewUrl = "https://manga.example/preview/$pageId.jpg",
+                            description = null,
+                            height = 1200f,
+                            width = 800f,
+                            sensitive = false,
+                        )
+                    }
+                }
+
+            val accountService = FakeReaderAccountService(accountKey, mangaDataSource)
+            startKoin {
+                modules(
+                    module {
+                        testSingle<AccountService> { accountService }
+                        testSingle { appDataStore }
+                        testSingle { cacheDatabase }
+                        testSingle { progressRepository }
+                        testSingle { imageTranslationRepository }
+                    },
+                )
+            }
+
+            val readerJob = SupervisorJob()
+            val readerScope = CoroutineScope(dispatcher + readerJob)
+            val presenter = MangaReaderPresenter(accountType, mangaKey, initialChapterId = "ch-1", initialPage = 0)
+            try {
+                val states = MutableStateFlow<MangaReaderPresenter.State?>(null)
+                readerScope.launch {
+                    moleculeFlow(RecompositionMode.Immediate) { presenter.body() }.collect { states.value = it }
+                }
+
+                // Initial load resolves the initial window around page 0 immediately.
+                runCurrent()
+                awaitReaderState(states) { state ->
+                    state.loadState is UiState.Success && (0..3).all { state.pages[it].status is PageMediaStatus.Ready }
+                }
+                runCurrent()
+                advanceTimeBy(350)
+                runCurrent()
+
+                // Isolated first navigation executes immediately without waiting for debounce.
+                states.value!!.goToPage(10)
+                Snapshot.sendApplyNotifications()
+                runCurrent()
+                assertEquals(10, states.value!!.currentPageIndex)
+                assertTrue("p-10" in resolvedPageIds)
+
+                // Rapid consecutive flips within the burst window must NOT launch intermediate page resolutions (20, 30, 40).
+                resolvedPageIds.clear()
+                for (target in listOf(20, 30, 40, 50)) {
+                    advanceTimeBy(40)
+                    runCurrent()
+                    states.value!!.goToPage(target)
+                    Snapshot.sendApplyNotifications()
+                    runCurrent()
+                }
+                assertTrue(
+                    resolvedPageIds.isEmpty(),
+                    "Rapid consecutive navigations must coalesce until burst settles, but resolved: $resolvedPageIds",
+                )
+
+                // Once the burst settles (120ms after the last flip), only the final landing window around page 50 resolves,
+                // and cooldown has already elapsed so the next isolated navigation is immediate again (0ms delay).
+                advanceTimeBy(125)
+                runCurrent()
+                assertEquals(50, states.value!!.currentPageIndex)
+                assertTrue("p-50" in resolvedPageIds)
+                assertTrue(
+                    resolvedPageIds.none { it in setOf("p-20", "p-30", "p-40") },
+                    "Intermediate burst targets must not be resolved: $resolvedPageIds",
+                )
+
+                states.value!!.goToPage(60)
+                Snapshot.sendApplyNotifications()
+                runCurrent()
+                assertEquals(60, states.value!!.currentPageIndex)
+                assertTrue("p-60" in resolvedPageIds)
+            } finally {
+                readerJob.cancelAndJoin()
+                presenter.awaitPendingWrites()
+                mockClient.close()
+                stopKoin()
+                cacheDatabase.close()
+                deleteTestRootPath(root)
+                tempDir.toFile().deleteRecursively()
+                Dispatchers.resetMain()
+            }
+        }
+
+    @Test
+    fun backgroundChunkArrivalDuringBurstDoesNotResetDebounceWindow() =
+        runTest {
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            Dispatchers.setMain(dispatcher)
+            val tempDir = Files.createTempDirectory("manga-reader-burst-chunk-arrival-test")
+            val root = createTestRootPath()
+            val fileStorage = OkioFileStorage(createTestFileSystem(), root)
+            val realStorage = OkioFileStorage(FileSystem.SYSTEM, tempDir.toString().toPath(), cacheRoot = tempDir.toString().toPath())
+            val appDataStore = AppDataStore(fileStorage)
+            val cacheDatabase =
+                Room
+                    .databaseBuilder<CacheDatabase>(name = tempDir.resolve("cache.db").toAbsolutePath().toString())
+                    .setDriver(createDatabaseDriver())
+                    .setQueryCoroutineContext(PlatformDispatchers.IO)
+                    .build()
+            val progressRepository = MangaProgressRepository(cacheDatabase) { 73_000L }
+            val mockClient = HttpClient(MockEngine { respond(ByteArray(0)) })
+            val imageTranslationRepository =
+                ImageTranslationRepository(
+                    storage = realStorage,
+                    client = mockClient,
+                    adapters = emptyList(),
+                    sourceClient = { mockClient },
+                    imageCompressor = JvmImageCompressor(),
+                )
+
+            val chunk20Started = CompletableDeferred<Unit>()
+            val chunk20Gate = CompletableDeferred<Unit>()
+            val requestedOffsets = CopyOnWriteArrayList<Int>()
+            val detail =
+                readerDetail(
+                    readingDirection = MangaReadingDirection.Ltr,
+                    chapterGroups =
+                        persistentListOf(
+                            UiMangaChapterGroup(
+                                id = "group-a",
+                                title = UiText.Raw("Main"),
+                                chapters =
+                                    persistentListOf(
+                                        UiMangaChapter("ch-1", "Chapter 1", null, null, locked = false, url = null),
+                                    ),
+                            ),
+                        ),
+                )
+            val detailCache = MutableStateFlow<UiMangaDetail?>(null)
+
+            val mangaDataSource =
+                object : MangaDataSource {
+                    override fun mangaDetail(mangaKey: MicroBlogKey): Cacheable<UiMangaDetail> =
+                        Cacheable(
+                            fetchSource = { detailCache.value = detail },
+                            cacheSource = { detailCache.filterNotNull() },
+                        )
+
+                    override suspend fun chapterPages(
+                        mangaKey: MicroBlogKey,
+                        chapterId: String,
+                    ): ImmutableList<UiMangaPage> = error("chapterPagesChunk must be used")
+
+                    override suspend fun chapterPagesChunk(
+                        mangaKey: MicroBlogKey,
+                        chapterId: String,
+                        offset: Int,
+                        limit: Int?,
+                        cursor: String?,
+                    ): MangaPagesChunk {
+                        requestedOffsets += offset
+                        if (offset == 20) {
+                            chunk20Started.complete(Unit)
+                            chunk20Gate.await()
+                        }
+                        val count = minOf(20, 120 - offset)
+                        return MangaPagesChunk(
+                            pages =
+                                (offset until (offset + count))
+                                    .map { idx ->
+                                        UiMangaPage.Ready("p-$idx", UiMedia.Image("https://manga.example/$idx.jpg"))
+                                    }.toImmutableList(),
+                            offset = offset,
+                            totalCount = 120,
+                            endReached = true,
+                        )
+                    }
+
+                    override suspend fun resolvePageMedia(
+                        mangaKey: MicroBlogKey,
+                        chapterId: String,
+                        pageId: String,
+                        pageToken: String,
+                    ): UiMedia = error("resolvePageMedia is not used for ready pages")
+                }
+
+            val accountService = FakeReaderAccountService(accountKey, mangaDataSource)
+            startKoin {
+                modules(
+                    module {
+                        testSingle<AccountService> { accountService }
+                        testSingle { appDataStore }
+                        testSingle { cacheDatabase }
+                        testSingle { progressRepository }
+                        testSingle { imageTranslationRepository }
+                    },
+                )
+            }
+
+            val readerJob = SupervisorJob()
+            val readerScope = CoroutineScope(dispatcher + readerJob)
+            val presenter = MangaReaderPresenter(accountType, mangaKey, initialChapterId = "ch-1", initialPage = 0)
+            try {
+                val states = MutableStateFlow<MangaReaderPresenter.State?>(null)
+                readerScope.launch {
+                    moleculeFlow(RecompositionMode.Immediate) { presenter.body() }.collect { states.value = it }
+                }
+
+                runCurrent()
+                awaitReaderState(states) { state -> state.loadState is UiState.Success }
+                runCurrent()
+                withContext(Dispatchers.Default) {
+                    withTimeout(5_000) { chunk20Started.await() }
+                }
+                runCurrent()
+
+                // First navigation arms the burst cooldown; second navigation 40ms later enters burst debounce (120ms).
+                states.value!!.goToPage(5)
+                Snapshot.sendApplyNotifications()
+                runCurrent()
+                assertEquals(5, states.value!!.currentPageIndex)
+
+                advanceTimeBy(40)
+                runCurrent()
+                states.value!!.goToPage(80)
+                Snapshot.sendApplyNotifications()
+                runCurrent()
+                assertEquals(80, states.value!!.currentPageIndex)
+                assertTrue(requestedOffsets.none { it >= 60 })
+
+                // 70ms into the 120ms debounce, background chunk 20 finishes and bumps loadedPagesVersion.
+                advanceTimeBy(70)
+                runCurrent()
+                chunk20Gate.complete(Unit)
+                runCurrent()
+                Snapshot.sendApplyNotifications()
+                runCurrent()
+                assertTrue(
+                    states.value!!.pages[20].status is PageMediaStatus.Ready,
+                    "Expected background chunk 20 arrival to recompose mid-burst",
+                )
+                assertTrue(requestedOffsets.none { it >= 60 })
+
+                // 60ms later (130ms total after goToPage(80), but only 60ms after chunk 20 arrived), the landing window must have synced.
+                advanceTimeBy(60)
+                runCurrent()
+                assertTrue(
+                    requestedOffsets.any { it >= 60 },
+                    "Background chunk arrival must not reset burst debounce timer, requestedOffsets=$requestedOffsets",
+                )
+            } finally {
+                chunk20Gate.complete(Unit)
+                readerJob.cancelAndJoin()
                 presenter.awaitPendingWrites()
                 mockClient.close()
                 stopKoin()

@@ -2,7 +2,9 @@ package dev.dimension.flare.feature.plugin.wire
 
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlin.native.HiddenFromObjC
 
+@HiddenFromObjC
 @Serializable
 public sealed interface TimelineItemV1 {
     @Serializable
@@ -41,6 +43,7 @@ public sealed interface TimelineItemV1 {
     ) : TimelineItemV1
 }
 
+@HiddenFromObjC
 @Serializable
 public data class PostPresentationV1(
     val message: MessageV1? = null,
@@ -51,6 +54,7 @@ public data class PostPresentationV1(
     val replyPreview: ReplyPreviewV1? = null,
 )
 
+@HiddenFromObjC
 @Serializable
 public data class ReplyPreviewV1(
     val items: List<PostV1>,
@@ -58,6 +62,7 @@ public data class ReplyPreviewV1(
     val totalCount: Long? = null,
 )
 
+@HiddenFromObjC
 @Serializable
 public sealed interface NavigationTargetV1 {
     @Serializable
@@ -107,6 +112,7 @@ public sealed interface NavigationTargetV1 {
         val pageId: String,
         val title: WireTextV1,
         val parameters: Map<String, String> = emptyMap(),
+        val display: TimelineDisplayV1 = TimelineDisplayV1.List,
     ) : NavigationTargetV1
 
     @Serializable
@@ -116,6 +122,7 @@ public sealed interface NavigationTargetV1 {
     ) : NavigationTargetV1
 }
 
+@HiddenFromObjC
 @Serializable
 public data class FeedV1(
     val url: String,
@@ -127,14 +134,17 @@ public data class FeedV1(
     val media: MediaV1? = null,
     val sourceLanguages: List<String> = emptyList(),
     val target: NavigationTargetV1? = null,
+    val showGalleryContent: Boolean? = null,
 )
 
+@HiddenFromObjC
 @Serializable
 public data class FeedSourceV1(
     val name: String,
     val iconUrl: String? = null,
 )
 
+@HiddenFromObjC
 @Serializable
 public data class TimelineUserV1(
     val key: EntityKeyV1,
@@ -145,6 +155,7 @@ public data class TimelineUserV1(
     val buttons: List<ActionDescriptorV1> = emptyList(),
 )
 
+@HiddenFromObjC
 @Serializable
 public data class TimelineUserListV1(
     val key: EntityKeyV1,
@@ -154,6 +165,7 @@ public data class TimelineUserListV1(
     val post: PostV1? = null,
 )
 
+@HiddenFromObjC
 @Serializable
 public data class MessageV1(
     val key: EntityKeyV1,
@@ -167,6 +179,7 @@ public data class MessageV1(
     val target: NavigationTargetV1? = null,
 )
 
+@HiddenFromObjC
 @Serializable
 public enum class MessageKindV1 {
     Mention,
@@ -196,21 +209,25 @@ public enum class MessageKindV1 {
     Like,
 }
 
+@HiddenFromObjC
 @Serializable
 public enum class PostReferenceTypeV1 { Reply, Quote, Repost }
 
+@HiddenFromObjC
 @Serializable
 public data class PostReferenceV1(
     val key: EntityKeyV1,
     val type: PostReferenceTypeV1,
 )
 
+@HiddenFromObjC
 @Serializable
 public data class SourceChannelV1(
     val id: String,
     val name: String,
 )
 
+@HiddenFromObjC
 @Serializable
 public data class CardV1(
     val title: String,
@@ -220,6 +237,7 @@ public data class CardV1(
     val media: MediaV1? = null,
 )
 
+@HiddenFromObjC
 @Serializable
 public data class PollV1(
     val id: String,
@@ -231,12 +249,14 @@ public data class PollV1(
     val actionToken: String? = null,
 )
 
+@HiddenFromObjC
 @Serializable
 public data class PollOptionV1(
     val title: String,
     val votesCount: Long = 0,
 )
 
+@HiddenFromObjC
 @Serializable
 public data class EmojiReactionV1(
     val name: String,
@@ -248,12 +268,14 @@ public data class EmojiReactionV1(
     val actionToken: String? = null,
 )
 
+@HiddenFromObjC
 @Serializable
 public data class UgoiraMetadataV1(
     val zipUrl: String,
     val frames: List<UgoiraFrameV1>,
 )
 
+@HiddenFromObjC
 @Serializable
 public data class UgoiraFrameV1(
     val file: String,

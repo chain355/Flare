@@ -7,8 +7,10 @@ import dev.dimension.flare.data.model.AppearanceSettings
 import dev.dimension.flare.data.model.AvatarShape
 import dev.dimension.flare.data.model.BottomBarBehavior
 import dev.dimension.flare.data.model.BottomBarStyle
+import dev.dimension.flare.data.model.GalleryContentDisplay
 import dev.dimension.flare.data.model.IconType
 import dev.dimension.flare.data.model.PostActionStyle
+import dev.dimension.flare.data.model.PostMediaLayout
 import dev.dimension.flare.data.model.Theme
 import dev.dimension.flare.data.model.TimelineDisplayMode
 import dev.dimension.flare.data.model.TimelineMediaLayout
@@ -21,6 +23,9 @@ import dev.dimension.flare.model.MicroBlogKey
 import dev.dimension.flare.ui.model.UiIcon
 import dev.dimension.flare.ui.model.UiText
 import kotlinx.serialization.ExperimentalSerializationApi
+import kotlinx.serialization.builtins.serializer
+import kotlinx.serialization.encodeToHexString
+import kotlinx.serialization.protobuf.ProtoBuf
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -108,10 +113,102 @@ class AppearancePatchTest {
     fun emptyPatchSynthesizesDefaultAppearanceSettings() {
         assertEquals(AppearanceSettings.Default, AppearancePatch.EMPTY.toAppearanceSettings())
         assertFalse(TimelineAppearance.Default.expandContentWarning)
-        assertEquals(TimelineMediaLayout.Grid, TimelineAppearance.Default.mediaLayout)
+        assertEquals(TimelineMediaLayout.Auto, TimelineAppearance.Default.mediaLayout)
         assertEquals(true, TimelineAppearance.Default.limitMediaGridToNine)
         assertEquals(true, TimelineAppearance.Default.showEmojiReactions)
         assertEquals(true, AppearancePatch.EMPTY.toGlobalAppearance().showPostInMediaViewer)
+    }
+
+    @Test
+    fun mediaLayoutResolutionAndAllowsGridCoverAllCombinations() {
+        assertEquals(PostMediaLayout.Grid, TimelineMediaLayout.Auto.resolve(PostMediaLayout.Grid))
+        assertEquals(PostMediaLayout.Carousel, TimelineMediaLayout.Auto.resolve(PostMediaLayout.Carousel))
+        assertEquals(PostMediaLayout.Grid, TimelineMediaLayout.Grid.resolve(PostMediaLayout.Grid))
+        assertEquals(PostMediaLayout.Grid, TimelineMediaLayout.Grid.resolve(PostMediaLayout.Carousel))
+        assertEquals(PostMediaLayout.Carousel, TimelineMediaLayout.Carousel.resolve(PostMediaLayout.Grid))
+        assertEquals(PostMediaLayout.Carousel, TimelineMediaLayout.Carousel.resolve(PostMediaLayout.Carousel))
+        assertTrue(TimelineMediaLayout.Auto.allowsGrid)
+        assertTrue(TimelineMediaLayout.Grid.allowsGrid)
+        assertFalse(TimelineMediaLayout.Carousel.allowsGrid)
+    }
+
+    @OptIn(ExperimentalSerializationApi::class)
+    @Test
+    fun legacyMediaLayoutProtoBufOrdinalsRemainCompatible() {
+        val gridHex = ProtoBuf.encodeToHexString(Int.serializer(), 0)
+        val carouselHex = ProtoBuf.encodeToHexString(Int.serializer(), 1)
+        val autoHex = ProtoBuf.encodeToHexString(Int.serializer(), 2)
+
+        assertEquals(
+            TimelineMediaLayout.Grid,
+            AppearanceBag(entries = mapOf(AppearanceKeys.MediaLayout.id to gridHex))
+                .toPatch()
+                .toTimelineAppearance()
+                .mediaLayout,
+        )
+        assertEquals(
+            TimelineMediaLayout.Carousel,
+            AppearanceBag(entries = mapOf(AppearanceKeys.MediaLayout.id to carouselHex))
+                .toPatch()
+                .toTimelineAppearance()
+                .mediaLayout,
+        )
+        assertEquals(
+            TimelineMediaLayout.Auto,
+            AppearanceBag(entries = mapOf(AppearanceKeys.MediaLayout.id to autoHex))
+                .toPatch()
+                .toTimelineAppearance()
+                .mediaLayout,
+        )
+
+        val autoRoundTrip =
+            AppearancePatch.EMPTY
+                .set(AppearanceKeys.MediaLayout, TimelineMediaLayout.Auto)
+                .toBag()
+                .toPatch()
+        assertEquals(TimelineMediaLayout.Auto, autoRoundTrip.toTimelineAppearance().mediaLayout)
+    }
+
+    @Test
+    fun galleryContentDisplayDefaultsToAutoResolvesAllCombinationsAndRoundTrips() {
+        assertEquals(GalleryContentDisplay.Auto, TimelineAppearance.Default.galleryContentDisplay)
+        assertEquals(
+            GalleryContentDisplay.Auto,
+            AppearanceBag().toPatch().toTimelineAppearance().galleryContentDisplay,
+        )
+
+        assertFalse(GalleryContentDisplay.Auto.resolve(false))
+        assertTrue(GalleryContentDisplay.Auto.resolve(true))
+        assertTrue(GalleryContentDisplay.Show.resolve(false))
+        assertTrue(GalleryContentDisplay.Show.resolve(true))
+        assertFalse(GalleryContentDisplay.Hide.resolve(false))
+        assertFalse(GalleryContentDisplay.Hide.resolve(true))
+
+        for (mode in GalleryContentDisplay.entries) {
+            val roundTripped =
+                AppearancePatch.EMPTY
+                    .set(AppearanceKeys.GalleryContentDisplay, mode)
+                    .toBag()
+                    .toPatch()
+                    .toTimelineAppearance()
+                    .galleryContentDisplay
+            assertEquals(mode, roundTripped)
+        }
+
+        val global =
+            AppearancePatch.EMPTY
+                .set(AppearanceKeys.GalleryContentDisplay, GalleryContentDisplay.Hide)
+                .toBag()
+                .toPatch()
+        val override =
+            AppearancePatch.EMPTY
+                .set(AppearanceKeys.GalleryContentDisplay, GalleryContentDisplay.Show)
+                .toBag()
+                .toPatch()
+
+        assertEquals(GalleryContentDisplay.Show, global.toTimelineAppearance().withPatch(override).galleryContentDisplay)
+        assertEquals(GalleryContentDisplay.Show, global.toTimelineAppearance(override).galleryContentDisplay)
+        assertEquals(GalleryContentDisplay.Hide, global.toTimelineAppearance(AppearancePatch.EMPTY).galleryContentDisplay)
     }
 
     @Test
@@ -283,6 +380,7 @@ class AppearancePatchTest {
                 AppearanceKeys.LimitSingleMediaHeight,
                 AppearanceKeys.MediaLayout,
                 AppearanceKeys.LimitMediaGridToNine,
+                AppearanceKeys.GalleryContentDisplay,
                 AppearanceKeys.ShowEmojiReactions,
                 AppearanceKeys.PostActionLayout,
                 AppearanceKeys.PostActionFixedWidth,
