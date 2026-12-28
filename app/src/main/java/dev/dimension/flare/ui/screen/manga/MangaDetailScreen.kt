@@ -141,6 +141,42 @@ import moe.tlaster.nestedscrollview.NestedScrollViewState
 import moe.tlaster.nestedscrollview.VerticalNestedScrollView
 import moe.tlaster.nestedscrollview.rememberNestedScrollViewState
 import moe.tlaster.precompose.molecule.producePresenter
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.material3.SecondaryTabRow
+import androidx.compose.material3.Tab
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
+import compose.icons.fontawesomeicons.solid.ArrowDownWideShort
+import compose.icons.fontawesomeicons.solid.ArrowUpWideShort
+import compose.icons.fontawesomeicons.solid.Check
+import compose.icons.fontawesomeicons.solid.ChevronDown
+import compose.icons.fontawesomeicons.solid.ChevronUp
+import compose.icons.fontawesomeicons.solid.Lock
+import dev.dimension.flare.ui.component.AvatarComponent
+import dev.dimension.flare.ui.component.DateTimeText
+import dev.dimension.flare.ui.component.NetworkImage
+import dev.dimension.flare.ui.component.RichText
+import dev.dimension.flare.ui.component.TranslationButton
+import dev.dimension.flare.ui.component.TranslationRetryButton
+import dev.dimension.flare.ui.component.manga.MangaActionsMenu
+import dev.dimension.flare.ui.component.manga.MangaTagGroupsSection
+import dev.dimension.flare.ui.component.placeholder
+import dev.dimension.flare.ui.component.resolveText
+import dev.dimension.flare.ui.component.status.AdaptiveCard
+import dev.dimension.flare.ui.model.UiMangaStatus
+import dev.dimension.flare.ui.presenter.manga.MangaTranslatePresenter
+import dev.dimension.flare.ui.presenter.manga.UiMangaChapterItem
+import dev.dimension.flare.ui.render.UiRichText
+import dev.dimension.flare.ui.render.uiRichTextOf
+import kotlinx.collections.immutable.persistentListOf
 
 private val MangaGridSpacing = 8.dp
 private val MangaMetaPaneWidth = 360.dp
@@ -573,6 +609,7 @@ internal fun MangaDetailContent(
                                     availableTabs = availableTabs,
                                     selectedTab = selectedTab,
                                     onSelectTab = { selectedTab = it },
+                                    readProgress = readProgress,
                                     contentPadding = contentPadding,
                                     navigate = navigate,
                                     onLockedChapterClick = { lockedPromptChapter = it },
@@ -584,10 +621,14 @@ internal fun MangaDetailContent(
                                     availableTabs = availableTabs,
                                     selectedTab = selectedTab,
                                     onSelectTab = { selectedTab = it },
+                                    readProgress = readProgress,
                                     nestedScrollState = nestedScrollState,
                                     contentPadding = contentPadding,
                                     navigate = navigate,
                                     onLockedChapterClick = { lockedPromptChapter = it },
+                                    onPrimaryReadCtaBoundsBottom = { bottom ->
+                                        heroCtaBottomPx = bottom
+                                    },
                                 )
                             }
                         },
