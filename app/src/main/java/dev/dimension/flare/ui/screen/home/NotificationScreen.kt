@@ -573,6 +573,87 @@ private fun NotificationExpressiveFilterBar(
     )
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun NotificationExpressiveEmptyState(
+    hasAccounts: Boolean,
+    filter: NotificationFilter?,
+    onRefresh: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val icon: ImageVector
+    val titleRes: Int
+    val subtitleRes: Int
+    if (!hasAccounts) {
+        icon = FontAwesomeIcons.Solid.Bell
+        titleRes = R.string.notification_empty_no_accounts_title
+        subtitleRes = R.string.notification_empty_no_accounts_subtitle
+    } else {
+        when (filter ?: NotificationFilter.All) {
+            NotificationFilter.All -> {
+                icon = FontAwesomeIcons.Solid.Bell
+                titleRes = R.string.notification_empty_all_title
+                subtitleRes = R.string.notification_empty_all_subtitle
+            }
+            NotificationFilter.Mention -> {
+                icon = FontAwesomeIcons.Solid.At
+                titleRes = R.string.notification_empty_mention_title
+                subtitleRes = R.string.notification_empty_mention_subtitle
+            }
+            NotificationFilter.Comment -> {
+                icon = FontAwesomeIcons.Regular.CommentDots
+                titleRes = R.string.notification_empty_comment_title
+                subtitleRes = R.string.notification_empty_comment_subtitle
+            }
+            NotificationFilter.Like -> {
+                icon = FontAwesomeIcons.Solid.Heart
+                titleRes = R.string.notification_empty_like_title
+                subtitleRes = R.string.notification_empty_like_subtitle
+            }
+        }
+    }
+    Column(
+        modifier = modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 64.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Box(
+            modifier = Modifier.size(72.dp).clip(RoundedCornerShape(24.dp)).background(MaterialTheme.colorScheme.secondaryContainer),
+            contentAlignment = Alignment.Center,
+        ) {
+            FAIcon(
+                imageVector = icon,
+                contentDescription = null,
+                modifier = Modifier.size(30.dp),
+                tint = MaterialTheme.colorScheme.onSecondaryContainer,
+            )
+        }
+        Spacer(modifier = Modifier.height(16.dp))
+        Text(
+            text = stringResource(id = titleRes),
+            style = MaterialTheme.typography.titleMediumEmphasized,
+            textAlign = TextAlign.Center,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+        Spacer(modifier = Modifier.height(6.dp))
+        Text(
+            text = stringResource(id = subtitleRes),
+            style = MaterialTheme.typography.bodyMedium,
+            textAlign = TextAlign.Center,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        if (hasAccounts) {
+            Spacer(modifier = Modifier.height(20.dp))
+            FilledTonalButton(onClick = onRefresh) {
+                Text(
+                    text = stringResource(id = R.string.notification_empty_refresh),
+                    style = MaterialTheme.typography.labelLargeEmphasized,
+                )
+            }
+        }
+    }
+}
+
 private val NotificationFilter.title: Int
     get() =
         when (this) {

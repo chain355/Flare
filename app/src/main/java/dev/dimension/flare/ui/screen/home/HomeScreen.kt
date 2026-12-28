@@ -523,8 +523,8 @@ internal fun HomeScreen(afterInit: () -> Unit) {
                                 )
                             }
                         }
-                    },
                         addAccountItem { state.navigate(Route.ServiceSelect.Selection) }
+                    },
                     footerItems = {
                         if (layoutType == NavigationSuiteType.NavigationBar) {
                             item(

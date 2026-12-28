@@ -144,8 +144,6 @@ import com.itos.coui.shape.CouiCapsuleShape
 import dev.dimension.flare.common.ImmutableListWrapper
 import dev.dimension.flare.common.isEmpty
 import dev.dimension.flare.ui.model.UiSearchHistory
-import dev.dimension.flare.ui.presenter.home.SearchHistoryPresenter
-import dev.dimension.flare.ui.presenter.home.SearchHistoryState
 import kotlinx.coroutines.delay
 
 internal val DockedSearchBarMaxWidth: Dp = 720.dp
@@ -253,10 +251,10 @@ internal fun SearchBar(
             state.setQuery(normalized)
             keyboardController?.hide()
         },
-        historyState = state.searchHistories,
+        historyState = UiState.Success(ImmutableListWrapper(state.recentKeywords)),
         modifier = modifier,
-        onDelete = {
-            state.deleteSearchHistory(it)
+        onDelete = { history ->
+            state.deleteKeyword(history.keyword)
         },
         queryTextState = state.queryTextState,
         trailingIcon = trailingIcon,
