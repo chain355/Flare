@@ -21,6 +21,7 @@ internal actual fun PlatformDropdownMenu(
     expanded: Boolean,
     onDismissRequest: () -> Unit,
     modifier: Modifier,
+    focusable: Boolean,
     content: @Composable PlatformDropdownMenuScope.() -> Unit,
 ) {
     // Android 实现统一走 COUI 凝光弹出菜单（有采样源时为毛玻璃表面）。

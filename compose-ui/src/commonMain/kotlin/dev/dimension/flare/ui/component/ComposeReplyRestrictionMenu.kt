@@ -1,5 +1,9 @@
 package dev.dimension.flare.ui.component
 
+import dev.dimension.flare.ui.strings.composeString
+
+import dev.dimension.flare.ui.strings.ComposeUiString
+
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
@@ -20,12 +24,6 @@ import compose.icons.fontawesomeicons.solid.Check
 import compose.icons.fontawesomeicons.solid.CircleCheck
 import compose.icons.fontawesomeicons.solid.Globe
 import compose.icons.fontawesomeicons.solid.Users
-import dev.dimension.flare.compose.ui.Res
-import dev.dimension.flare.compose.ui.compose_x_reply_everyone
-import dev.dimension.flare.compose.ui.compose_x_reply_following
-import dev.dimension.flare.compose.ui.compose_x_reply_mentioned
-import dev.dimension.flare.compose.ui.compose_x_reply_restriction
-import dev.dimension.flare.compose.ui.compose_x_reply_verified
 import dev.dimension.flare.data.datasource.microblog.ComposeReplyRestriction
 import dev.dimension.flare.ui.component.platform.CouiChoiceMenu
 import dev.dimension.flare.ui.component.platform.couiMenuTouchAnchor
@@ -34,8 +32,6 @@ import dev.dimension.flare.ui.component.platform.CouiMenuEntry
 import dev.dimension.flare.ui.component.platform.PlatformIconButton
 import dev.dimension.flare.ui.component.platform.PlatformText
 import dev.dimension.flare.ui.theme.PlatformTheme
-import org.jetbrains.compose.resources.StringResource
-import org.jetbrains.compose.resources.stringResource
 
 @Composable
 public fun ComposeReplyRestrictionMenu(
@@ -45,8 +41,8 @@ public fun ComposeReplyRestrictionMenu(
 ) {
     var expanded by remember { mutableStateOf(false) }
     val menuAnchor = rememberCouiMenuTouchAnchor()
-    val title = stringResource(Res.string.compose_x_reply_restriction)
-    val current = stringResource(restriction.labelRes)
+    val title = composeString(ComposeUiString.compose_x_reply_restriction)
+    val current = composeString(restriction.labelRes)
 
     Box(modifier = modifier.couiMenuTouchAnchor(menuAnchor)) {
         PlatformIconButton(
@@ -63,7 +59,7 @@ public fun ComposeReplyRestrictionMenu(
                 ComposeReplyRestriction.entries.map { option ->
                     CouiMenuEntry(
                         value = option,
-                        text = stringResource(option.labelRes),
+                        text = composeString(option.labelRes),
                         icon = option.icon,
                         selected = option == restriction,
                     )
@@ -77,13 +73,13 @@ public fun ComposeReplyRestrictionMenu(
     }
 }
 
-private val ComposeReplyRestriction.labelRes: StringResource
+private val ComposeReplyRestriction.labelRes: ComposeUiString
     get() =
         when (this) {
-            ComposeReplyRestriction.Everyone -> Res.string.compose_x_reply_everyone
-            ComposeReplyRestriction.Following -> Res.string.compose_x_reply_following
-            ComposeReplyRestriction.Mentioned -> Res.string.compose_x_reply_mentioned
-            ComposeReplyRestriction.Verified -> Res.string.compose_x_reply_verified
+            ComposeReplyRestriction.Everyone -> ComposeUiString.compose_x_reply_everyone
+            ComposeReplyRestriction.Following -> ComposeUiString.compose_x_reply_following
+            ComposeReplyRestriction.Mentioned -> ComposeUiString.compose_x_reply_mentioned
+            ComposeReplyRestriction.Verified -> ComposeUiString.compose_x_reply_verified
         }
 
 private val ComposeReplyRestriction.icon: ImageVector

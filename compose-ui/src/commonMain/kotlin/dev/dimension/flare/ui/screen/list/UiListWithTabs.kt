@@ -1,5 +1,9 @@
 package dev.dimension.flare.ui.screen.list
 
+import dev.dimension.flare.ui.strings.composeString
+
+import dev.dimension.flare.ui.strings.ComposeUiString
+
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.lazy.LazyListScope
@@ -15,7 +19,6 @@ import compose.icons.fontawesomeicons.solid.Pen
 import compose.icons.fontawesomeicons.solid.Thumbtack
 import compose.icons.fontawesomeicons.solid.ThumbtackSlash
 import compose.icons.fontawesomeicons.solid.Trash
-import dev.dimension.flare.compose.ui.Res
 import dev.dimension.flare.compose.ui.list_delete
 import dev.dimension.flare.compose.ui.list_edit
 import dev.dimension.flare.compose.ui.more
@@ -32,7 +35,6 @@ import dev.dimension.flare.ui.component.uiListItemComponent
 import dev.dimension.flare.ui.model.UiList
 import dev.dimension.flare.ui.model.onSuccess
 import dev.dimension.flare.ui.theme.PlatformTheme
-import org.jetbrains.compose.resources.stringResource
 
 public fun LazyListScope.uiListWithTabs(
     state: AllListWithTabsPresenter.State,
@@ -65,12 +67,12 @@ public fun LazyListScope.uiListWithTabs(
                         if (it) {
                             FAIcon(
                                 imageVector = FontAwesomeIcons.Solid.ThumbtackSlash,
-                                contentDescription = stringResource(Res.string.tab_settings_add),
+                                contentDescription = composeString(ComposeUiString.tab_settings_add),
                             )
                         } else {
                             FAIcon(
                                 imageVector = FontAwesomeIcons.Solid.Thumbtack,
-                                contentDescription = stringResource(Res.string.tab_settings_remove),
+                                contentDescription = composeString(ComposeUiString.tab_settings_remove),
                             )
                         }
                     }
@@ -85,7 +87,7 @@ public fun LazyListScope.uiListWithTabs(
                     Box(Modifier.couiMenuTouchAnchor(menuAnchor)) {
                         FAIcon(
                             imageVector = FontAwesomeIcons.Solid.EllipsisVertical,
-                            contentDescription = stringResource(Res.string.more),
+                            contentDescription = composeString(ComposeUiString.more),
                         )
                         CouiChoiceMenu(
                             expanded = showDropdown,
@@ -94,12 +96,12 @@ public fun LazyListScope.uiListWithTabs(
                                 listOf(
                                     CouiMenuEntry(
                                         value = 0,
-                                        text = stringResource(Res.string.list_edit),
+                                        text = composeString(ComposeUiString.list_edit),
                                         icon = FontAwesomeIcons.Solid.Pen,
                                     ),
                                     CouiMenuEntry(
                                         value = 1,
-                                        text = stringResource(Res.string.list_delete),
+                                        text = composeString(ComposeUiString.list_delete),
                                         icon = FontAwesomeIcons.Solid.Trash,
                                         iconTint = PlatformTheme.colorScheme.error,
                                     ),

@@ -13,6 +13,7 @@ internal actual fun PlatformDropdownMenu(
     onDismissRequest: () -> Unit,
     modifier: Modifier,
     focusable: Boolean,
+    focusable: Boolean,
     content: @Composable PlatformDropdownMenuScope.() -> Unit,
 ) {
     MenuFlyout(

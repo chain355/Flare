@@ -30,7 +30,6 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import dev.dimension.flare.compose.ui.Res
 import dev.dimension.flare.compose.ui.mastodon_item_show_less
 import dev.dimension.flare.compose.ui.mastodon_item_show_more
 import dev.dimension.flare.compose.ui.reply_preview_show_more

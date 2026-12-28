@@ -58,6 +58,7 @@ kotlin {
                 implementation(compose("org.jetbrains.compose.foundation:foundation"))
                 implementation(compose("org.jetbrains.compose.ui:ui-util"))
                 implementation(compose("org.jetbrains.compose.ui:ui-graphics"))
+                implementation(compose("org.jetbrains.compose.components:components-resources"))
                 implementation(libs.composeIcons.fontAwesome)
                 implementation(libs.coil3.compose)
                 implementation(libs.coil3.ktor3)
@@ -254,17 +255,6 @@ kotlin.sourceSets.named("androidMain") {
 }
 kotlin.sourceSets.named("jvmMain") {
     kotlin.srcDir(generateComposeUiStrings.flatMap { it.jvmOutputDir })
-}
-
-tasks.matching {
-    it.name in setOf(
-        "generateComposeResClass",
-        "generateExpectResourceCollectorsForCommonMain",
-        "generateActualResourceCollectorsForAndroidMain",
-        "generateActualResourceCollectorsForJvmMain",
-    )
-}.configureEach {
-    enabled = false
 }
 
 tasks.matching { it.name.startsWith("runKtlint") || it.name.startsWith("compileKotlin") }.configureEach {

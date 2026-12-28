@@ -1,5 +1,9 @@
 package dev.dimension.flare.ui.component.status
 
+import dev.dimension.flare.ui.strings.composeString
+
+import dev.dimension.flare.ui.strings.ComposeUiString
+
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -66,7 +70,6 @@ import compose.icons.fontawesomeicons.solid.Download
 import compose.icons.fontawesomeicons.solid.EyeSlash
 import compose.icons.fontawesomeicons.solid.ShareNodes
 import dev.dimension.flare.common.SystemUtils
-import dev.dimension.flare.compose.ui.Res
 import dev.dimension.flare.compose.ui.hide_sensitive_media
 import dev.dimension.flare.compose.ui.media_menu_copy_link
 import dev.dimension.flare.compose.ui.media_menu_download
@@ -116,7 +119,6 @@ import dev.dimension.flare.ui.route.toUri
 import dev.dimension.flare.ui.theme.PlatformTheme
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.coroutines.flow.distinctUntilChanged
-import org.jetbrains.compose.resources.stringResource
 import kotlin.math.abs
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -187,8 +189,8 @@ internal fun StatusMediaComponent(
                 it
             }
         }
-    val showSensitiveMediaLabel = stringResource(Res.string.show_sensitive_media)
-    val hideSensitiveMediaLabel = stringResource(Res.string.hide_sensitive_media)
+    val showSensitiveMediaLabel = composeString(ComposeUiString.show_sensitive_media)
+    val hideSensitiveMediaLabel = composeString(ComposeUiString.hide_sensitive_media)
     Box(
         modifier =
             if (usesCarousel) {
@@ -326,7 +328,7 @@ internal fun StatusMediaComponent(
                                         .mediaBadgePadding(horizontal = 16.dp, vertical = 16.dp),
                             ) {
                                 PlatformText(
-                                    text = stringResource(Res.string.status_sensitive_media),
+                                    text = composeString(ComposeUiString.status_sensitive_media),
                                 )
                             }
                         } else {
@@ -554,7 +556,7 @@ private fun StatusMediaItem(
     contentScale: ContentScale = ContentScale.Crop,
 ) {
     val uriHandler = LocalUriHandler.current
-    val viewAltTextLabel = stringResource(Res.string.media_view_alt_text)
+    val viewAltTextLabel = composeString(ComposeUiString.media_view_alt_text)
     val appearanceSettings = LocalTimelineAppearance.current
     val mediaActionConfig = LocalTimelineMediaActionConfig.current
     val borderColor =
@@ -644,7 +646,7 @@ private fun StatusMediaItem(
             MediaVideoBadge(modifier = Modifier.align(Alignment.BottomStart)) {
                 FAIcon(
                     FontAwesomeIcons.Solid.CirclePlay,
-                    contentDescription = stringResource(Res.string.media_play_video),
+                    contentDescription = composeString(ComposeUiString.media_play_video),
                     modifier =
                         Modifier
                             .size(16.dp),
@@ -707,10 +709,10 @@ public fun TimelineMediaDropdownMenu(
     onDismissRequest: () -> Unit,
     onAction: (TimelineMediaMenuAction) -> Unit,
 ) {
-    val downloadLabel = stringResource(Res.string.media_menu_download)
-    val downloadAllLabel = stringResource(Res.string.media_menu_download_all)
-    val shareImageLabel = stringResource(Res.string.media_menu_share_image)
-    val copyLinkLabel = stringResource(Res.string.media_menu_copy_link)
+    val downloadLabel = composeString(ComposeUiString.media_menu_download)
+    val downloadAllLabel = composeString(ComposeUiString.media_menu_download_all)
+    val shareImageLabel = composeString(ComposeUiString.media_menu_share_image)
+    val copyLinkLabel = composeString(ComposeUiString.media_menu_copy_link)
     val entries =
         buildList {
             if (media !is UiMedia.Ugoira || mediaActionConfig.canSaveUgoira) {
@@ -879,7 +881,7 @@ public fun MediaItem(
                         MediaVideoBadge(modifier = Modifier.align(Alignment.BottomStart)) {
                             FAIcon(
                                 FontAwesomeIcons.Solid.CirclePlay,
-                                contentDescription = stringResource(Res.string.media_play_video),
+                                contentDescription = composeString(ComposeUiString.media_play_video),
                                 modifier =
                                     Modifier
                                         .size(16.dp),
@@ -931,7 +933,7 @@ public fun MediaItem(
                     MediaVideoBadge(modifier = Modifier.align(Alignment.BottomStart)) {
                         FAIcon(
                             FontAwesomeIcons.Solid.CirclePlay,
-                            contentDescription = stringResource(Res.string.media_play_video),
+                            contentDescription = composeString(ComposeUiString.media_play_video),
                             modifier =
                                 Modifier
                                     .size(16.dp),
