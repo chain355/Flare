@@ -651,14 +651,6 @@ internal class VVODataSource(
         )
 
     override suspend fun profileTabs(userKey: MicroBlogKey): ImmutableList<ProfileTab> {
-        val mediaCount =
-            runCatching {
-                kotlinx.coroutines.withTimeoutOrNull(MEDIA_COUNT_TIMEOUT_MILLIS) {
-                    service.userMediaCount(userKey.id)
-                }
-            }.getOrNull()
-        return persistentListOf(
-    override suspend fun profileTabs(userKey: MicroBlogKey): ImmutableList<ProfileTab> {
         val config = service.config()
         if (config.data?.login != true) {
             throw LoginExpiredException(
