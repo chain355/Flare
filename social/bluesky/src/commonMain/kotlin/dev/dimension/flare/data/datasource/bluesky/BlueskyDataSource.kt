@@ -1338,7 +1338,6 @@ internal class BlueskyDataSource(
                 null
             },
         ).toPersistentList()
-    }
 
     fun bookmarkTimeline(): RemoteLoader<UiTimelineV2> =
         BookmarkTimelineRemoteMediator(
