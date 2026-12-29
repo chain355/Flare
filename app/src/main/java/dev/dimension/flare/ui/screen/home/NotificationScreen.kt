@@ -60,6 +60,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.itos.coui.menu.couiMenuAnchor
 import compose.icons.FontAwesomeIcons
 import compose.icons.fontawesomeicons.Regular
 import compose.icons.fontawesomeicons.Solid
@@ -429,15 +430,36 @@ private fun NotificationAccountDropdown(
             selectedAccount.profile.handle.display,
         )
 
+    val accountMenuAnchor = com.itos.coui.menu.rememberCouiMenuAnchor()
+    val accountMenuItems =
+        mutableListOf<dev.dimension.flare.ui.component.CouiDropdownItem<NotificationAccountItem>>()
+    for (item in accounts) {
+        val unreadSuffix =
+            if (item.badge > 0) {
+                " · " + stringResource(R.string.notification_unread_count, item.badge)
+            } else {
+                ""
+            }
+        accountMenuItems.add(
+            dev.dimension.flare.ui.component.CouiDropdownItem(
+                value = item,
+                label = item.profile.handle.display + unreadSuffix,
+                selected = item.profile.key == selectedAccountKey,
+            ),
+        )
+    }
     Box(modifier = modifier) {
         Surface(
-            onClick = { expanded = true },
+            onClick = {
+                accountMenuAnchor.open { expanded = true }
+            },
             shape = CircleShape,
             color = MaterialTheme.colorScheme.secondaryContainer,
             contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
             modifier =
                 Modifier
                     .heightIn(min = 40.dp)
+                    .couiMenuAnchor(accountMenuAnchor)
                     .semantics {
                         role = Role.Button
                         contentDescription = description
@@ -490,62 +512,16 @@ private fun NotificationAccountDropdown(
             }
         }
 
-        FlareDropdownMenu(
+        dev.dimension.flare.ui.component.CouiDropdownMenu(
             expanded = expanded,
             onDismissRequest = { expanded = false },
-            modifier = Modifier.widthIn(min = 220.dp, max = 320.dp),
-        ) {
-            accounts.forEach { item ->
-                val isSelected = item.profile.key == selectedAccountKey
-                DropdownMenuItem(
-                    text = {
-                        Column {
-                            Text(
-                                text = item.profile.handle.display,
-                                style =
-                                    if (isSelected) {
-                                        MaterialTheme.typography.labelLargeEmphasized
-                                    } else {
-                                        MaterialTheme.typography.bodyMedium
-                                    },
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            if (item.badge > 0) {
-                                Text(
-                                    text = stringResource(R.string.notification_unread_count, item.badge),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                )
-                            }
-                        }
-                    },
-                    leadingIcon = {
-                        AvatarComponent(
-                            data = item.profile.avatar,
-                            size = 24.dp,
-                        )
-                    },
-                    trailingIcon =
-                        if (isSelected) {
-                            {
-                                FAIcon(
-                                    imageVector = FontAwesomeIcons.Solid.Check,
-                                    contentDescription = stringResource(R.string.selected),
-                                    modifier = Modifier.size(16.dp),
-                                )
-                            }
-                        } else {
-                            null
-                        },
-                    onClick = {
-                        expanded = false
-                        onSelectAccount(item)
-                    },
-                )
-            }
-        }
+            items = accountMenuItems,
+            onItemClick = { item ->
+                expanded = false
+                onSelectAccount(item)
+            },
+            anchor = accountMenuAnchor,
+        )
     }
 }
 

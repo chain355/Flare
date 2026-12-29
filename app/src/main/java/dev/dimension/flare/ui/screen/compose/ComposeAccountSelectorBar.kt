@@ -36,6 +36,7 @@ import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.itos.coui.menu.couiMenuAnchor
 import androidx.compose.ui.window.PopupProperties
 import compose.icons.FontAwesomeIcons
 import compose.icons.fontawesomeicons.Solid
@@ -162,16 +163,18 @@ internal fun ComposeAccountSelectorBar(
             )
         }
 
+    val accountMenuAnchor = com.itos.coui.menu.rememberCouiMenuAnchor()
     val triggerModifier =
         Modifier
             .testTag(ComposeAccountPickerTags.SELECTOR_BAR)
             .let { base ->
                 if (canSwitchAccounts) {
                     base
+                        .couiMenuAnchor(accountMenuAnchor)
                         .clip(RoundedCornerShape(12.dp))
                         .clickable(
                             role = Role.Button,
-                            onClick = { onExpandedChange(true) },
+                            onClick = { accountMenuAnchor.open { onExpandedChange(true) } },
                         ).semantics {
                             contentDescription = selectorDescription
                         }.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -252,58 +255,23 @@ internal fun ComposeAccountSelectorBar(
         }
 
         if (canSwitchAccounts) {
-            FlareDropdownMenu(
+            dev.dimension.flare.ui.component.CouiDropdownMenu(
                 expanded = expanded,
                 onDismissRequest = { onExpandedChange(false) },
+                items =
+                    accounts.map { user ->
+                        dev.dimension.flare.ui.component.CouiDropdownItem(
+                            value = user.key,
+                            label = "${user.handle.display} · ${user.key.host}",
+                            selected = selectedProfiles.any { it.key == user.key },
+                        )
+                    },
+                onItemClick = { key ->
+                    onToggleAccount(key)
+                },
+                anchor = accountMenuAnchor,
                 properties = PopupProperties(focusable = false),
-            ) {
-                accounts.forEach { user ->
-                    val isSelected = selectedProfiles.any { it.key == user.key }
-                    DropdownMenuItem(
-                        modifier =
-                            Modifier
-                                .testTag(ComposeAccountPickerTags.rowTag(user.key))
-                                .semantics {
-                                    role = Role.Checkbox
-                                    toggleableState = ToggleableState(isSelected)
-                                },
-                        text = {
-                            Column {
-                                Text(
-                                    text = user.handle.display,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                Text(
-                                    text = user.key.host,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                        },
-                        onClick = { onToggleAccount(user.key) },
-                        leadingIcon = {
-                            ComposeAccountBadgeAvatar(
-                                user = user,
-                                size = 28.dp,
-                                badgeBackgroundColor = MaterialTheme.colorScheme.surfaceContainer,
-                            )
-                        },
-                        trailingIcon = {
-                            Checkbox(
-                                checked = isSelected,
-                                onCheckedChange = null,
-                                modifier =
-                                    Modifier
-                                        .testTag(ComposeAccountPickerTags.checkboxTag(user.key))
-                                        .clearAndSetSemantics {},
-                            )
-                        },
-                    )
-                }
-            }
+            )
         }
     }
 }

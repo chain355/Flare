@@ -65,6 +65,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.itos.coui.menu.couiMenuAnchor
 import compose.icons.FontAwesomeIcons
 import compose.icons.fontawesomeicons.Brands
 import compose.icons.fontawesomeicons.Solid
@@ -462,6 +463,7 @@ private fun MangaExpressiveChaptersHeader(
             null
         }
     var groupMenuExpanded by remember { mutableStateOf(false) }
+    val groupMenuAnchor = com.itos.coui.menu.rememberCouiMenuAnchor()
 
     FlowRow(
         modifier = Modifier.fillMaxWidth(),
@@ -492,7 +494,7 @@ private fun MangaExpressiveChaptersHeader(
             if (groupOptions.size > 1 && selectedOption != null) {
                 Box {
                     FilledTonalButton(
-                        onClick = { groupMenuExpanded = true },
+                        onClick = { groupMenuAnchor.open { groupMenuExpanded = true } },
                         shapes = ButtonDefaults.shapes(),
                         colors =
                             ButtonDefaults.filledTonalButtonColors(
@@ -509,7 +511,8 @@ private fun MangaExpressiveChaptersHeader(
                         modifier =
                             Modifier
                                 .heightIn(min = 34.dp)
-                                .testTag("manga_chapter_group_menu"),
+                                .testTag("manga_chapter_group_menu")
+                                .couiMenuAnchor(groupMenuAnchor),
                     ) {
                         Text(
                             text = selectedOption.label,
@@ -524,39 +527,23 @@ private fun MangaExpressiveChaptersHeader(
                             modifier = Modifier.size(11.dp),
                         )
                     }
-                    FlareDropdownMenu(
+                    dev.dimension.flare.ui.component.CouiDropdownMenu(
                         expanded = groupMenuExpanded,
                         onDismissRequest = { groupMenuExpanded = false },
-                    ) {
-                        groupOptions.forEach { option ->
-                            DropdownMenuItem(
-                                text = {
-                                    Text(
-                                        text = option.label,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                },
-                                leadingIcon =
-                                    if (option.isSelected) {
-                                        {
-                                            FAIcon(
-                                                imageVector = FontAwesomeIcons.Solid.Check,
-                                                contentDescription = null,
-                                                modifier = Modifier.size(14.dp),
-                                            )
-                                        }
-                                    } else {
-                                        null
-                                    },
-                                onClick = {
-                                    groupMenuExpanded = false
-                                    onSelectGroup(option.id)
-                                },
-                                modifier = Modifier.testTag("manga_chapter_group_${option.id}"),
-                            )
-                        }
-                    }
+                        items =
+                            groupOptions.map { option ->
+                                dev.dimension.flare.ui.component.CouiDropdownItem(
+                                    value = option.id,
+                                    label = option.label,
+                                    selected = option.isSelected,
+                                )
+                            },
+                        onItemClick = { id ->
+                            groupMenuExpanded = false
+                            onSelectGroup(id)
+                        },
+                        anchor = groupMenuAnchor,
+                    )
                 }
             } else if (singleGroupTitle != null) {
                 Surface(
@@ -969,63 +956,64 @@ private fun MangaChapterOverflowMenu(
     val uriHandler = LocalUriHandler.current
     val openUrl = remember(chapter, detailUrl) { chapter.openUrl(detailUrl) }
     var menuExpanded by remember { mutableStateOf(false) }
+    val menuAnchor = com.itos.coui.menu.rememberCouiMenuAnchor()
+    val markReadLabel =
+        stringResource(
+            if (item.isRead) {
+                R.string.manga_detail_mark_unread
+            } else {
+                R.string.manga_detail_mark_read
+            },
+        )
+    val openInBrowserLabel = stringResource(R.string.manga_open_in_browser)
 
     Box {
         IconButton(
-            onClick = { menuExpanded = true },
+            onClick = { menuAnchor.open { menuExpanded = true } },
             shapes = IconButtonDefaults.shapes(),
-            modifier = Modifier.testTag("manga_chapter_menu_${chapter.id}"),
+            modifier =
+                Modifier
+                    .testTag("manga_chapter_menu_${chapter.id}")
+                    .couiMenuAnchor(menuAnchor),
         ) {
             FAIcon(
                 imageVector = FontAwesomeIcons.Solid.EllipsisVertical,
                 contentDescription = stringResource(R.string.more),
             )
         }
-        FlareDropdownMenu(
+        dev.dimension.flare.ui.component.CouiDropdownMenu(
             expanded = menuExpanded,
             onDismissRequest = { menuExpanded = false },
-        ) {
-            DropdownMenuItem(
-                text = {
-                    Text(
-                        stringResource(
-                            if (item.isRead) {
-                                R.string.manga_detail_mark_unread
-                            } else {
-                                R.string.manga_detail_mark_read
-                            },
+            items =
+                buildList {
+                    add(
+                        dev.dimension.flare.ui.component.CouiDropdownItem(
+                            value = "read",
+                            label = markReadLabel,
+                            icon = FontAwesomeIcons.Solid.Check,
                         ),
                     )
-                },
-                leadingIcon = {
-                    FAIcon(
-                        imageVector = FontAwesomeIcons.Solid.Check,
-                        contentDescription = null,
-                        modifier = Modifier.size(14.dp),
-                    )
-                },
-                onClick = {
-                    menuExpanded = false
-                    onSetRead(!item.isRead)
-                },
-            )
-            if (openUrl != null) {
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.manga_open_in_browser)) },
-                    leadingIcon = {
-                        FAIcon(
-                            imageVector = FontAwesomeIcons.Brands.Chrome,
-                            contentDescription = null,
-                            modifier = Modifier.size(14.dp),
+                    if (openUrl != null) {
+                        add(
+                            dev.dimension.flare.ui.component.CouiDropdownItem(
+                                value = "browser",
+                                label = openInBrowserLabel,
+                                icon = FontAwesomeIcons.Brands.Chrome,
+                            ),
                         )
-                    },
-                    onClick = {
-                        menuExpanded = false
-                        uriHandler.openUri(DeeplinkRoute.OpenLinkDirectly(openUrl).toUri())
-                    },
-                )
-            }
-        }
+                    }
+                },
+            onItemClick = { action ->
+                menuExpanded = false
+                when (action) {
+                    "read" -> onSetRead(!item.isRead)
+                    "browser" -> openUrl?.let {
+                        uriHandler.openUri(DeeplinkRoute.OpenLinkDirectly(it).toUri())
+                    }
+                }
+            },
+            anchor = menuAnchor,
+        )
     }
 }
 

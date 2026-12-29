@@ -459,6 +459,32 @@ public fun CommonStatusComponent(
                                 }
                             }
                         }
+                        // 微博「已编辑」标签：与 IP 属地/来源同一行（副标题行尾），点击进入编辑历史页。
+                        val editHistoryLabel: @Composable () -> Unit = {
+                            if (item.edited || item.editHistory.isNotEmpty()) {
+                                PlatformText(
+                                    text = "已编辑",
+                                    style = PlatformTheme.typography.postBody,
+                                    color = StatusComponentDefaults.secondaryColor,
+                                    modifier =
+                                        Modifier
+                                            .padding(start = 4.dp)
+                                            .clickable(
+                                                interactionSource = remember { MutableInteractionSource() },
+                                                indication = null,
+                                            ) {
+                                                uriHandler.openUri(
+                                                    DeeplinkRoute
+                                                        .Status
+                                                        .EditHistory(
+                                                            statusKey = item.statusKey,
+                                                            accountType = item.accountType,
+                                                        ).toUri(),
+                                                )
+                                            },
+                                )
+                            }
+                        }
                         if (usesSideAvatar) {
                             UserCompat(
                                 user = user,
@@ -502,6 +528,7 @@ public fun CommonStatusComponent(
                                 nameModifier = nameModifier,
                                 handleModifier = handleModifier,
                                 avatarModifier = avatarModifier,
+                                trailingSubtitle = editHistoryLabel,
                                 onUserClick = {
                                     user.onClicked.invoke(
                                         ClickContext(
@@ -854,6 +881,13 @@ private fun StatusQuoteComponent(
     Box(
         modifier =
             modifier
+                // 引用态容器：加深底色与主帖区分（不透明底，嵌套引用块边界最清晰）。
+                .background(
+                    androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainerHighest.copy(
+                        alpha = 1.0f,
+                    ),
+                    shape = StatusComponentDefaults.quoteShape,
+                )
                 .border(
                     FlareDividerDefaults.thickness,
                     color = FlareDividerDefaults.color,

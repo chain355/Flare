@@ -72,6 +72,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.itos.coui.menu.couiMenuAnchor
 import androidx.compose.ui.window.PopupProperties
 import compose.icons.FontAwesomeIcons
 import compose.icons.fontawesomeicons.Regular
@@ -815,15 +816,28 @@ internal fun ComposePollCard(
                         Spacer(modifier = Modifier.width(1.dp))
                     }
 
+                    val expirationMenuAnchor = com.itos.coui.menu.rememberCouiMenuAnchor()
+                    val expirationMenuItems =
+                        mutableListOf<dev.dimension.flare.ui.component.CouiDropdownItem<PollExpiration>>()
+                    for (expiration in PollExpiration.entries) {
+                        expirationMenuItems.add(
+                            dev.dimension.flare.ui.component.CouiDropdownItem(
+                                value = expiration,
+                                label = stringResource(id = expiration.textId),
+                                selected = expiration == expiredAt,
+                            ),
+                        )
+                    }
                     Box {
                         Surface(
-                            onClick = { onShowExpirationMenu(true) },
+                            onClick = { expirationMenuAnchor.open { onShowExpirationMenu(true) } },
                             shape = CircleShape,
                             color = fieldColor,
                             contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier =
                                 Modifier
                                     .minimumInteractiveComponentSize()
+                                    .couiMenuAnchor(expirationMenuAnchor)
                                     .semantics { contentDescription = expirationAccessibilityLabel },
                         ) {
                             Row(
@@ -848,36 +862,17 @@ internal fun ComposePollCard(
                                 )
                             }
                         }
-                        FlareDropdownMenu(
+                        dev.dimension.flare.ui.component.CouiDropdownMenu(
                             expanded = showExpirationMenu,
                             onDismissRequest = { onShowExpirationMenu(false) },
+                            items = expirationMenuItems,
+                            onItemClick = { expiration ->
+                                onSelectExpiration(expiration)
+                                onShowExpirationMenu(false)
+                            },
+                            anchor = expirationMenuAnchor,
                             properties = PopupProperties(focusable = false),
-                        ) {
-                            PollExpiration.entries.forEach { expiration ->
-                                val isSelected = expiration == expiredAt
-                                DropdownMenuItem(
-                                    onClick = {
-                                        onSelectExpiration(expiration)
-                                        onShowExpirationMenu(false)
-                                    },
-                                    text = {
-                                        Text(text = stringResource(id = expiration.textId))
-                                    },
-                                    trailingIcon =
-                                        if (isSelected) {
-                                            {
-                                                FAIcon(
-                                                    imageVector = FontAwesomeIcons.Solid.Check,
-                                                    contentDescription = null,
-                                                    height = 14.dp,
-                                                )
-                                            }
-                                        } else {
-                                            null
-                                        },
-                                )
-                            }
-                        }
+                        )
                     }
                 }
             }

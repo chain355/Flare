@@ -81,6 +81,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.itos.coui.menu.couiMenuAnchor
 import compose.icons.FontAwesomeIcons
 import compose.icons.fontawesomeicons.Brands
 import compose.icons.fontawesomeicons.Solid
@@ -515,61 +516,63 @@ internal fun MangaDetailContent(
                                             )
                                         }
 
+                                        val moreMenuAnchor = com.itos.coui.menu.rememberCouiMenuAnchor()
+                                        val browserLabel = stringResource(R.string.manga_open_in_browser)
+                                        val refreshLabel = stringResource(R.string.manga_detail_refresh)
                                         Box {
                                             FilledTonalIconButton(
-                                                onClick = { moreMenuExpanded = true },
+                                                onClick = { moreMenuAnchor.open { moreMenuExpanded = true } },
                                                 colors =
                                                     IconButtonDefaults.filledTonalIconButtonColors(
                                                         containerColor = actionContainerColor,
                                                     ),
-                                                modifier = Modifier.testTag("manga_more_menu"),
+                                                modifier =
+                                                    Modifier
+                                                        .testTag("manga_more_menu")
+                                                        .couiMenuAnchor(moreMenuAnchor),
                                             ) {
                                                 FAIcon(
                                                     imageVector = FontAwesomeIcons.Solid.EllipsisVertical,
                                                     contentDescription = stringResource(R.string.more),
                                                 )
                                             }
-                                            FlareDropdownMenu(
+                                            dev.dimension.flare.ui.component.CouiDropdownMenu(
                                                 expanded = moreMenuExpanded,
                                                 onDismissRequest = { moreMenuExpanded = false },
-                                            ) {
-                                                if (shareUrl != null) {
-                                                    DropdownMenuItem(
-                                                        text = {
-                                                            Text(stringResource(R.string.manga_open_in_browser))
-                                                        },
-                                                        leadingIcon = {
-                                                            FAIcon(
-                                                                imageVector = FontAwesomeIcons.Brands.Chrome,
-                                                                contentDescription = null,
-                                                                modifier = Modifier.size(16.dp),
+                                                items =
+                                                    buildList {
+                                                        if (shareUrl != null) {
+                                                            add(
+                                                                dev.dimension.flare.ui.component.CouiDropdownItem(
+                                                                    value = "browser",
+                                                                    label = browserLabel,
+                                                                    icon = FontAwesomeIcons.Brands.Chrome,
+                                                                ),
                                                             )
-                                                        },
-                                                        onClick = {
-                                                            moreMenuExpanded = false
-                                                            uriHandler.openUri(
-                                                                DeeplinkRoute.OpenLinkDirectly(shareUrl).toUri(),
-                                                            )
-                                                        },
-                                                    )
-                                                }
-                                                DropdownMenuItem(
-                                                    text = {
-                                                        Text(stringResource(R.string.manga_detail_refresh))
-                                                    },
-                                                    leadingIcon = {
-                                                        FAIcon(
-                                                            imageVector = FontAwesomeIcons.Solid.ArrowsRotate,
-                                                            contentDescription = null,
-                                                            modifier = Modifier.size(16.dp),
+                                                        }
+                                                        add(
+                                                            dev.dimension.flare.ui.component.CouiDropdownItem(
+                                                                value = "refresh",
+                                                                label = refreshLabel,
+                                                                icon = FontAwesomeIcons.Solid.ArrowsRotate,
+                                                            ),
                                                         )
                                                     },
-                                                    onClick = {
-                                                        moreMenuExpanded = false
-                                                        state.refresh()
-                                                    },
-                                                )
-                                            }
+                                                onItemClick = { action ->
+                                                    moreMenuExpanded = false
+                                                    when (action) {
+                                                        "browser" -> {
+                                                            shareUrl?.let {
+                                                                uriHandler.openUri(
+                                                                    DeeplinkRoute.OpenLinkDirectly(it).toUri(),
+                                                                )
+                                                            }
+                                                        }
+                                                        "refresh" -> state.refresh()
+                                                    }
+                                                },
+                                                anchor = moreMenuAnchor,
+                                            )
                                         }
                                     }
                                 },

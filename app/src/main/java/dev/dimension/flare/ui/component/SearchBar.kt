@@ -70,6 +70,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.itos.coui.menu.couiMenuAnchor
 import compose.icons.FontAwesomeIcons
 import compose.icons.fontawesomeicons.Solid
 import compose.icons.fontawesomeicons.solid.Check
@@ -113,6 +114,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import androidx.compose.material3.SearchBarState as MaterialSearchBarState
 import dev.dimension.flare.ui.component.Text as FlareText
+import dev.dimension.flare.ui.component.resolveText
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
@@ -900,8 +902,12 @@ internal fun SearchTabBar(
             }
             if (showsFilter && selectedFilter != null) {
                 var expanded by remember(state.selectedTabId) { mutableStateOf(false) }
+                val filterMenuAnchor = com.itos.coui.menu.rememberCouiMenuAnchor()
                 Box(modifier = Modifier.padding(horizontal = 8.dp)) {
-                    TextButton(onClick = { expanded = true }) {
+                    TextButton(
+                        onClick = { filterMenuAnchor.open { expanded = true } },
+                        modifier = Modifier.couiMenuAnchor(filterMenuAnchor),
+                    ) {
                         FlareText(
                             text = selectedFilter.title,
                             modifier = Modifier.widthIn(max = 112.dp),
@@ -912,32 +918,23 @@ internal fun SearchTabBar(
                             modifier = Modifier.padding(start = 6.dp).size(10.dp),
                         )
                     }
-                    FlareDropdownMenu(
+                    dev.dimension.flare.ui.component.CouiDropdownMenu(
                         expanded = expanded,
                         onDismissRequest = { expanded = false },
-                    ) {
-                        state.selectedTabFilters.forEach { option ->
-                            DropdownMenuItem(
-                                text = { FlareText(text = option.title) },
-                                trailingIcon =
-                                    if (option.id == selectedFilter.id) {
-                                        {
-                                            FAIcon(
-                                                imageVector = FontAwesomeIcons.Solid.Check,
-                                                contentDescription = null,
-                                                modifier = Modifier.size(12.dp),
-                                            )
-                                        }
-                                    } else {
-                                        null
-                                    },
-                                onClick = {
-                                    state.selectFilter(option.id)
-                                    expanded = false
-                                },
-                            )
-                        }
-                    }
+                        items =
+                            state.selectedTabFilters.map { option ->
+                                dev.dimension.flare.ui.component.CouiDropdownItem(
+                                    value = option.id,
+                                    label = option.title.resolveText(),
+                                    selected = option.id == selectedFilter.id,
+                                )
+                            },
+                        onItemClick = { optionId ->
+                            expanded = false
+                            state.selectFilter(optionId)
+                        },
+                        anchor = filterMenuAnchor,
+                    )
                 }
             }
         }

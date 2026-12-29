@@ -22,6 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.window.PopupProperties
+import com.itos.coui.menu.couiMenuAnchor
 import compose.icons.FontAwesomeIcons
 import compose.icons.fontawesomeicons.Solid
 import compose.icons.fontawesomeicons.solid.FolderOpen
@@ -194,16 +195,18 @@ internal fun ComposeMediaPickerButton(
     BackHandler(enabled = showMediaMenu && canPickMedia) {
         showMediaMenu = false
     }
+    val mediaMenuAnchor = com.itos.coui.menu.rememberCouiMenuAnchor()
     Box(modifier = modifier) {
         IconButton(
             onClick = {
                 controller.handleButtonClick(
                     canMedia = canPickMedia,
                     remainingCount = remainingCount,
-                    onOpenMenu = { showMediaMenu = true },
+                    onOpenMenu = { mediaMenuAnchor.open { showMediaMenu = true } },
                 )
             },
             enabled = canPickMedia,
+            modifier = Modifier.couiMenuAnchor(mediaMenuAnchor),
         ) {
             FAIcon(
                 imageVector = FontAwesomeIcons.Solid.Image,
@@ -211,44 +214,32 @@ internal fun ComposeMediaPickerButton(
             )
         }
         if (controller.isPhotoPickerAvailable) {
-            FlareDropdownMenu(
+            dev.dimension.flare.ui.component.CouiDropdownMenu(
                 expanded = showMediaMenu && canPickMedia,
-                onDismissRequest = {
+                onDismissRequest = { showMediaMenu = false },
+                items =
+                    listOf(
+                        dev.dimension.flare.ui.component.CouiDropdownItem(
+                            value = "photos",
+                            label = stringResource(id = R.string.compose_media_picker_photos_and_videos),
+                            icon = FontAwesomeIcons.Solid.Images,
+                        ),
+                        dev.dimension.flare.ui.component.CouiDropdownItem(
+                            value = "files",
+                            label = stringResource(id = R.string.compose_media_picker_files),
+                            icon = FontAwesomeIcons.Solid.FolderOpen,
+                        ),
+                    ),
+                onItemClick = { action ->
                     showMediaMenu = false
+                    when (action) {
+                        "photos" -> controller.launchPhotoPicker(remainingCount)
+                        "files" -> controller.launchFilePicker(remainingCount)
+                    }
                 },
+                anchor = mediaMenuAnchor,
                 properties = PopupProperties(focusable = false),
-            ) {
-                DropdownMenuItem(
-                    onClick = {
-                        showMediaMenu = false
-                        controller.launchPhotoPicker(remainingCount)
-                    },
-                    text = {
-                        Text(text = stringResource(id = R.string.compose_media_picker_photos_and_videos))
-                    },
-                    leadingIcon = {
-                        FAIcon(
-                            imageVector = FontAwesomeIcons.Solid.Images,
-                            contentDescription = null,
-                        )
-                    },
-                )
-                DropdownMenuItem(
-                    onClick = {
-                        showMediaMenu = false
-                        controller.launchFilePicker(remainingCount)
-                    },
-                    text = {
-                        Text(text = stringResource(id = R.string.compose_media_picker_files))
-                    },
-                    leadingIcon = {
-                        FAIcon(
-                            imageVector = FontAwesomeIcons.Solid.FolderOpen,
-                            contentDescription = null,
-                        )
-                    },
-                )
-            }
+            )
         }
     }
 }

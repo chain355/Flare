@@ -96,6 +96,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.itos.coui.menu.couiMenuAnchor
 import coil3.compose.AsyncImage
 import compose.icons.FontAwesomeIcons
 import compose.icons.fontawesomeicons.Solid
@@ -2026,6 +2027,7 @@ private fun EditableSingleSelectField(
             }
         }
     var expanded by remember { mutableStateOf(false) }
+    val choiceMenuAnchor = com.itos.coui.menu.rememberCouiMenuAnchor()
     val chevronRotation by animateFloatAsState(
         targetValue = if (expanded) 180f else 0f,
         animationSpec = motionScheme.fastSpatialSpec(),
@@ -2057,13 +2059,13 @@ private fun EditableSingleSelectField(
                     FilledTonalButton(
                         onClick = {
                             if (enabled) {
-                                expanded = true
+                                choiceMenuAnchor.open { expanded = true }
                             }
                         },
                         shapes = ButtonDefaults.shapes(),
                         enabled = enabled,
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                        modifier = Modifier.height(34.dp),
+                        modifier = Modifier.height(34.dp).couiMenuAnchor(choiceMenuAnchor),
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -2085,50 +2087,23 @@ private fun EditableSingleSelectField(
                             )
                         }
                     }
-                    FlareDropdownMenu(
+                    dev.dimension.flare.ui.component.CouiDropdownMenu(
                         expanded = expanded,
                         onDismissRequest = { expanded = false },
-                    ) {
-                        choices.forEach { choice ->
-                            val isSelected = field.selectedId == choice.id
-                            DropdownMenuItem(
-                                text = {
-                                    Text(
-                                        text = choice.label,
-                                        style =
-                                            if (isSelected) {
-                                                MaterialTheme.typography.labelLargeEmphasized
-                                            } else {
-                                                MaterialTheme.typography.bodyLarge
-                                            },
-                                        color =
-                                            if (isSelected) {
-                                                MaterialTheme.colorScheme.primary
-                                            } else {
-                                                MaterialTheme.colorScheme.onSurface
-                                            },
-                                    )
-                                },
-                                trailingIcon =
-                                    if (isSelected) {
-                                        {
-                                            FAIcon(
-                                                imageVector = FontAwesomeIcons.Solid.Check,
-                                                contentDescription = null,
-                                                modifier = Modifier.size(12.dp),
-                                                tint = MaterialTheme.colorScheme.primary,
-                                            )
-                                        }
-                                    } else {
-                                        null
-                                    },
-                                onClick = {
-                                    expanded = false
-                                    onSelect(choice.id)
-                                },
-                            )
-                        }
-                    }
+                        items =
+                            choices.map { choice ->
+                                dev.dimension.flare.ui.component.CouiDropdownItem(
+                                    value = choice.id,
+                                    label = choice.label,
+                                    selected = field.selectedId == choice.id,
+                                )
+                            },
+                        onItemClick = { id ->
+                            expanded = false
+                            onSelect(id)
+                        },
+                        anchor = choiceMenuAnchor,
+                    )
                 }
             },
         )
