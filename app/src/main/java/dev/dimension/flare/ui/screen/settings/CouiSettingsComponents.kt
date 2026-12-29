@@ -88,11 +88,12 @@ internal fun CouiSettingsItem(
             }
         }
     val click = onClick ?: {}
+    val summaryContent: @Composable () -> Unit = summarySlot ?: {}
     if (icon != null) {
         Item(
             modifier = modifier,
             icon = icon,
-            summary = summarySlot,
+            summary = summaryContent,
             trailing = trailing,
             onClick = click,
             enabled = enabled,
@@ -102,7 +103,7 @@ internal fun CouiSettingsItem(
     } else {
         Item(
             modifier = modifier,
-            summary = summarySlot,
+            summary = summaryContent,
             trailing = trailing,
             onClick = click,
             enabled = enabled,
@@ -125,11 +126,12 @@ internal fun CouiSettingsRawItem(
     contentPadding: PaddingValues = PaddingValues(),
 ) {
     val click = onClick ?: {}
+    val summaryContent: @Composable () -> Unit = summary ?: {}
     if (icon != null) {
         Item(
             modifier = modifier,
             icon = icon,
-            summary = summary,
+            summary = summaryContent,
             trailing = trailing,
             onClick = click,
             enabled = enabled,
@@ -139,7 +141,7 @@ internal fun CouiSettingsRawItem(
     } else {
         Item(
             modifier = modifier,
-            summary = summary,
+            summary = summaryContent,
             trailing = trailing,
             onClick = click,
             enabled = enabled,
