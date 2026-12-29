@@ -44,7 +44,7 @@ import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridS
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
+import dev.dimension.flare.ui.component.CouiPrimaryButton as Button
 import dev.dimension.flare.ui.component.FlareMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import dev.dimension.flare.ui.component.CouiIconButton as IconButton

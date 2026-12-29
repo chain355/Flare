@@ -387,43 +387,43 @@ internal fun ComposeMediaStrip(
                         }
 
                         if (showEditDialog) {
-                            AlertDialog(
+                            dev.dimension.flare.ui.component.CouiContentDialog(
                                 onDismissRequest = { showEditDialog = false },
-                                confirmButton = {
-                                    TextButton(onClick = { showEditDialog = false }) {
-                                        Text(stringResource(android.R.string.ok))
+                                title = stringResource(id = R.string.media_alt_text),
+                                confirmText = stringResource(android.R.string.ok),
+                                onConfirm = { showEditDialog = false },
+                                dismissText = stringResource(android.R.string.cancel),
+                                onDismiss = { showEditDialog = false },
+                                content = {
+                                    androidx.compose.foundation.layout.Column(
+                                        verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp),
+                                    ) {
+                                        NetworkImage(
+                                            model = media.url.toUiImage(),
+                                            contentDescription = mediaDescription,
+                                            modifier =
+                                                Modifier
+                                                    .align(androidx.compose.ui.Alignment.CenterHorizontally)
+                                                    .size(128.dp)
+                                                    .clip(RoundedCornerShape(16.dp)),
+                                        )
+                                        dev.dimension.flare.ui.component.CouiInputField(
+                                            state = media.textState,
+                                            keyboardOptions = keyboardOptions,
+                                            trailingIcon = {
+                                                val remainingLength = altTextMaxLength - media.textState.text.length
+                                                Text(
+                                                    text = remainingLength.toString(),
+                                                    color =
+                                                        if (remainingLength > 10) {
+                                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                                        } else {
+                                                            MaterialTheme.colorScheme.error
+                                                        },
+                                                )
+                                            },
+                                        )
                                     }
-                                },
-                                icon = {
-                                    NetworkImage(
-                                        model = media.url.toUiImage(),
-                                        contentDescription = mediaDescription,
-                                        modifier =
-                                            Modifier
-                                                .size(128.dp)
-                                                .clip(RoundedCornerShape(16.dp)),
-                                    )
-                                },
-                                title = {
-                                    Text(text = stringResource(id = R.string.media_alt_text))
-                                },
-                                text = {
-                                    OutlinedTextField(
-                                        state = media.textState,
-                                        keyboardOptions = keyboardOptions,
-                                        trailingIcon = {
-                                            val remainingLength = altTextMaxLength - media.textState.text.length
-                                            Text(
-                                                text = remainingLength.toString(),
-                                                color =
-                                                    if (remainingLength > 10) {
-                                                        MaterialTheme.colorScheme.onSurfaceVariant
-                                                    } else {
-                                                        MaterialTheme.colorScheme.error
-                                                    },
-                                            )
-                                        },
-                                    )
                                 },
                             )
                         }

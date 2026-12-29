@@ -44,25 +44,24 @@ import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
+import dev.dimension.flare.ui.component.CouiPrimaryButton as Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.FilledTonalButton
+import dev.dimension.flare.ui.component.CouiFilledTonalButton as FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.ListItemShapes
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
+import dev.dimension.flare.ui.component.CouiBottomSheet as ModalBottomSheet
+import dev.dimension.flare.ui.component.CouiOutlinedButton as OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
+import com.itos.coui.switch.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
@@ -398,28 +397,17 @@ internal fun AccountEditScreenContent(
     }
 
     if (showDiscardDialog) {
-        AlertDialog(
+        dev.dimension.flare.ui.component.CouiConfirmDialog(
             onDismissRequest = { showDiscardDialog = false },
-            title = { Text(text = UiText.Localized(UiStrings.AccountEditDiscardTitle).resolveText()) },
-            text = { Text(text = UiText.Localized(UiStrings.AccountEditDiscardMessage).resolveText()) },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        showDiscardDialog = false
-                        onBack()
-                    },
-                ) {
-                    Text(
-                        text = UiText.Localized(UiStrings.AccountEditDiscardConfirm).resolveText(),
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                }
+            title = UiText.Localized(UiStrings.AccountEditDiscardTitle).resolveText(),
+            message = UiText.Localized(UiStrings.AccountEditDiscardMessage).resolveText(),
+            confirmText = UiText.Localized(UiStrings.AccountEditDiscardConfirm).resolveText(),
+            onConfirm = {
+                showDiscardDialog = false
+                onBack()
             },
-            dismissButton = {
-                TextButton(onClick = { showDiscardDialog = false }) {
-                    Text(text = UiText.Localized(UiStrings.Cancel).resolveText())
-                }
-            },
+            dismissText = UiText.Localized(UiStrings.Cancel).resolveText(),
+            onDismiss = { showDiscardDialog = false },
         )
     }
 
@@ -1288,29 +1276,16 @@ private fun ImageUrlInputDialog(
     onConfirm: (String) -> Unit,
 ) {
     var value by remember(initialUrl) { mutableStateOf(initialUrl) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(text = title) },
-        text = {
-            OutlinedTextField(
-                value = value,
-                onValueChange = { value = it },
-                label = { Text(text = UiText.Localized(UiStrings.AccountEditEnterImageUrl).resolveText()) },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-                modifier = Modifier.fillMaxWidth(),
-            )
-        },
-        confirmButton = {
-            TextButton(onClick = { onConfirm(value) }) {
-                Text(text = stringResource(id = android.R.string.ok))
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(text = UiText.Localized(UiStrings.Cancel).resolveText())
-            }
-        },
+    dev.dimension.flare.ui.component.CouiInputDialog(
+        title = title,
+        value = value,
+        onValueChange = { value = it },
+        onDismiss = onDismiss,
+        onConfirm = { onConfirm(value) },
+        placeholder = UiText.Localized(UiStrings.AccountEditEnterImageUrl).resolveText(),
+        confirmText = stringResource(id = android.R.string.ok),
+        cancelText = UiText.Localized(UiStrings.Cancel).resolveText(),
+        confirmEnabled = true,
     )
 }
 
@@ -1622,18 +1597,6 @@ private fun EditableToggleItem(
                     checked = field.value,
                     onCheckedChange = onToggle,
                     enabled = enabled,
-                    thumbContent =
-                        if (field.value) {
-                            {
-                                FAIcon(
-                                    imageVector = FontAwesomeIcons.Solid.Check,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(SwitchDefaults.IconSize - 4.dp),
-                                )
-                            }
-                        } else {
-                            null
-                        },
                 )
             },
         )

@@ -52,7 +52,7 @@ import dev.dimension.flare.ui.component.CouiIconButton as IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
+import dev.dimension.flare.ui.component.CouiBottomSheet as ModalBottomSheet
 import com.itos.coui.slider.Slider
 import androidx.compose.material3.SliderState
 import androidx.compose.material3.Surface

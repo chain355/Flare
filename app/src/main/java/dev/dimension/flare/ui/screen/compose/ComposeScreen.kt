@@ -41,7 +41,7 @@ import androidx.compose.material3.CardDefaults
 import dev.dimension.flare.ui.component.FlareCheckbox as Checkbox
 import dev.dimension.flare.ui.component.FlareMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
+import dev.dimension.flare.ui.component.CouiFilledTonalButton as FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -724,9 +724,12 @@ internal fun ComposeScreen(
                             } else {
                                 CardDefaults.cardColors().containerColor
                             }
-                        Card(
-                            modifier = Modifier.padding(horizontal = screenHorizontalPadding),
-                            colors = CardDefaults.cardColors(containerColor = quoteCardColor),
+                        androidx.compose.foundation.layout.Box(
+                            modifier =
+                                Modifier
+                                    .padding(horizontal = screenHorizontalPadding)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(quoteCardColor),
                         ) {
                             CompositionLocalProvider(
                                 LocalStatusBackgroundColor provides quoteCardColor,
@@ -919,17 +922,15 @@ internal fun ComposeScreen(
                                             focusable = true,
                                         ),
                                 ) {
-                                    Card(
+                                    androidx.compose.foundation.layout.Box(
                                         modifier =
                                             Modifier
                                                 .sizeIn(
                                                     maxHeight = 256.dp,
                                                     maxWidth = 384.dp,
-                                                ),
-                                        elevation =
-                                            CardDefaults.elevatedCardElevation(
-                                                defaultElevation = 3.dp,
-                                            ),
+                                                )
+                                                .clip(RoundedCornerShape(12.dp))
+                                                .background(MaterialTheme.colorScheme.surfaceContainerHigh),
                                     ) {
                                         EmojiPicker(
                                             data = emojis.data,
