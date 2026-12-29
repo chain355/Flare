@@ -7,17 +7,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import dev.dimension.flare.ui.component.FlareMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.ListItemDefaults
-import androidx.compose.material3.ListItemShapes
-import androidx.compose.material3.SegmentedListItem
-import com.itos.coui.switch.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -35,7 +28,6 @@ import dev.dimension.flare.data.datastore.model.TimelineAutoRefreshInterval
 import dev.dimension.flare.data.model.appearance.AppearanceKeys
 import dev.dimension.flare.ui.component.AvatarComponent
 import dev.dimension.flare.ui.component.BackButton
-import dev.dimension.flare.ui.component.FlareDropdownMenu
 import dev.dimension.flare.ui.component.FlareLargeFlexibleTopAppBar
 import dev.dimension.flare.ui.component.FlareScaffold
 import dev.dimension.flare.ui.component.LocalGlobalAppearance
@@ -49,16 +41,11 @@ import dev.dimension.flare.ui.model.takeSuccessOr
 import dev.dimension.flare.ui.presenter.SettingsPresenter
 import dev.dimension.flare.ui.presenter.invoke
 import dev.dimension.flare.ui.presenter.settings.LinkOpenDefaultsPresenter
-import dev.dimension.flare.ui.theme.first
-import dev.dimension.flare.ui.theme.item
-import dev.dimension.flare.ui.theme.last
-import dev.dimension.flare.ui.theme.screenHorizontalPadding
-import dev.dimension.flare.ui.theme.single
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.persistentMapOf
 import moe.tlaster.precompose.molecule.producePresenter
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun BehaviorScreen(
     toLinkOpenDefaults: () -> Unit,
@@ -91,105 +78,70 @@ internal fun BehaviorScreen(
                 Modifier
                     .verticalScroll(rememberScrollState())
                     .padding(it)
-                    .padding(horizontal = screenHorizontalPadding)
                     .padding(bottom = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            SegmentedListItem(
-                colors = settingsRowColors(),
-                onClick = {
-                    state.updateRefreshHomeTimelineOnLaunch(!appSettings.refreshHomeTimelineOnLaunch)
-                },
-                shapes = ListItemDefaults.first(),
-                content = {
-                    Text(text = stringResource(id = R.string.settings_refresh_home_timeline_on_launch))
-                },
-                supportingContent = {
-                    Text(text = stringResource(id = R.string.settings_refresh_home_timeline_on_launch_description))
-                },
-                trailingContent = {
-                    Switch(
-                        checked = appSettings.refreshHomeTimelineOnLaunch,
-                        onCheckedChange = state::updateRefreshHomeTimelineOnLaunch,
-                    )
-                },
-            )
-            SegmentedListItem(
-                colors = settingsRowColors(),
-                onClick = { state.updateRememberHomeTimelinePosition(!appSettings.rememberHomeTimelinePosition) },
-                shapes = ListItemDefaults.item(),
-                content = { Text(stringResource(R.string.settings_remember_home_timeline_position)) },
-                supportingContent = { Text(stringResource(R.string.settings_remember_home_timeline_position_description)) },
-                trailingContent = {
-                    Switch(
-                        checked = appSettings.rememberHomeTimelinePosition,
-                        onCheckedChange = state::updateRememberHomeTimelinePosition,
-                    )
-                },
-            )
-            SingleChoiceSettingsItem(
-                headline = {
-                    Text(text = stringResource(id = R.string.settings_home_timeline_auto_refresh_interval))
-                },
-                supporting = {
-                    Text(text = stringResource(id = R.string.settings_home_timeline_auto_refresh_interval_description))
-                },
-                items =
-                    persistentMapOf(
-                        TimelineAutoRefreshInterval.DISABLED to
-                            stringResource(id = R.string.settings_auto_refresh_disabled),
-                        TimelineAutoRefreshInterval.ONE_MINUTE to
-                            stringResource(id = R.string.settings_auto_refresh_one_minute),
-                        TimelineAutoRefreshInterval.FIVE_MINUTES to
-                            stringResource(id = R.string.settings_auto_refresh_five_minutes),
-                        TimelineAutoRefreshInterval.FIFTEEN_MINUTES to
-                            stringResource(id = R.string.settings_auto_refresh_fifteen_minutes),
-                        TimelineAutoRefreshInterval.THIRTY_MINUTES to
-                            stringResource(id = R.string.settings_auto_refresh_thirty_minutes),
-                        TimelineAutoRefreshInterval.ONE_HOUR to
-                            stringResource(id = R.string.settings_auto_refresh_one_hour),
-                    ),
-                selected = appSettings.homeTimelineAutoRefreshInterval,
-                onSelected = state::updateHomeTimelineAutoRefreshInterval,
-                shapes = ListItemDefaults.item(),
-            )
-            SegmentedListItem(
-                colors = settingsRowColors(),
-                onClick = {
-                    state.update(AppearanceKeys.InAppBrowser, !globalAppearance.inAppBrowser)
-                },
-                shapes = ListItemDefaults.item(),
-                content = {
-                    Text(text = stringResource(id = R.string.settings_appearance_in_app_browser))
-                },
-                supportingContent = {
-                    Text(text = stringResource(id = R.string.settings_appearance_in_app_browser_description))
-                },
-                trailingContent = {
-                    Switch(
-                        checked = globalAppearance.inAppBrowser,
-                        onCheckedChange = {
-                            state.update(AppearanceKeys.InAppBrowser, it)
-                        },
-                    )
-                },
-            )
-            SegmentedListItem(
-                colors = settingsRowColors(),
-                onClick = toLinkOpenDefaults,
-                shapes = ListItemDefaults.last(),
-                content = {
-                    Text(text = stringResource(id = R.string.settings_link_open_defaults_title))
-                },
-                supportingContent = {
-                    Text(text = stringResource(id = R.string.settings_link_open_defaults_description))
-                },
-            )
+            CouiSettingsGroup {
+                CouiSettingsSwitchItem(
+                    title = stringResource(id = R.string.settings_refresh_home_timeline_on_launch),
+                    summary = stringResource(id = R.string.settings_refresh_home_timeline_on_launch_description),
+                    checked = appSettings.refreshHomeTimelineOnLaunch,
+                    onCheckedChange = state::updateRefreshHomeTimelineOnLaunch,
+                )
+                CouiSettingsDivider()
+                CouiSettingsSwitchItem(
+                    title = stringResource(id = R.string.settings_remember_home_timeline_position),
+                    summary = stringResource(id = R.string.settings_remember_home_timeline_position_description),
+                    checked = appSettings.rememberHomeTimelinePosition,
+                    onCheckedChange = state::updateRememberHomeTimelinePosition,
+                )
+                CouiSettingsDivider()
+                SingleChoiceSettingsItem(
+                    headline = {
+                        Text(text = stringResource(id = R.string.settings_home_timeline_auto_refresh_interval))
+                    },
+                    supporting = {
+                        Text(text = stringResource(id = R.string.settings_home_timeline_auto_refresh_interval_description))
+                    },
+                    items =
+                        persistentMapOf(
+                            TimelineAutoRefreshInterval.DISABLED to
+                                stringResource(id = R.string.settings_auto_refresh_disabled),
+                            TimelineAutoRefreshInterval.ONE_MINUTE to
+                                stringResource(id = R.string.settings_auto_refresh_one_minute),
+                            TimelineAutoRefreshInterval.FIVE_MINUTES to
+                                stringResource(id = R.string.settings_auto_refresh_five_minutes),
+                            TimelineAutoRefreshInterval.FIFTEEN_MINUTES to
+                                stringResource(id = R.string.settings_auto_refresh_fifteen_minutes),
+                            TimelineAutoRefreshInterval.THIRTY_MINUTES to
+                                stringResource(id = R.string.settings_auto_refresh_thirty_minutes),
+                            TimelineAutoRefreshInterval.ONE_HOUR to
+                                stringResource(id = R.string.settings_auto_refresh_one_hour),
+                        ),
+                    selected = appSettings.homeTimelineAutoRefreshInterval,
+                    onSelected = state::updateHomeTimelineAutoRefreshInterval,
+                )
+                CouiSettingsDivider()
+                CouiSettingsSwitchItem(
+                    title = stringResource(id = R.string.settings_appearance_in_app_browser),
+                    summary = stringResource(id = R.string.settings_appearance_in_app_browser_description),
+                    checked = globalAppearance.inAppBrowser,
+                    onCheckedChange = {
+                        state.update(AppearanceKeys.InAppBrowser, it)
+                    },
+                )
+                CouiSettingsDivider()
+                CouiSettingsItem(
+                    title = stringResource(id = R.string.settings_link_open_defaults_title),
+                    summary = stringResource(id = R.string.settings_link_open_defaults_description),
+                    onClick = toLinkOpenDefaults,
+                )
+            }
         }
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun LinkOpenDefaultsScreen(onBack: () -> Unit) {
     val topAppBarScrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
@@ -218,9 +170,8 @@ internal fun LinkOpenDefaultsScreen(onBack: () -> Unit) {
                 Modifier
                     .verticalScroll(rememberScrollState())
                     .padding(it)
-                    .padding(horizontal = screenHorizontalPadding)
                     .padding(bottom = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             if (linkOpenDefaultsState.targets.takeSuccess()?.isEmpty() == true) {
                 ListEmptyView(
@@ -229,17 +180,16 @@ internal fun LinkOpenDefaultsScreen(onBack: () -> Unit) {
                     icon = FontAwesomeIcons.Solid.Link,
                 )
             }
-            linkOpenTargets.forEachIndexed { index, target ->
-                LinkOpenDefaultSettingsItem(
-                    target = target,
-                    state = linkOpenDefaultsState,
-                    shapes =
-                        when (index) {
-                            0 -> if (linkOpenTargets.size == 1) ListItemDefaults.single() else ListItemDefaults.first()
-                            linkOpenTargets.lastIndex -> ListItemDefaults.last()
-                            else -> ListItemDefaults.item()
-                        },
-                )
+            if (linkOpenTargets.isNotEmpty()) {
+                CouiSettingsGroup {
+                    linkOpenTargets.forEachIndexed { index, target ->
+                        if (index > 0) CouiSettingsDivider()
+                        LinkOpenDefaultSettingsItem(
+                            target = target,
+                            state = linkOpenDefaultsState,
+                        )
+                    }
+                }
             }
         }
     }
@@ -249,7 +199,6 @@ internal fun LinkOpenDefaultsScreen(onBack: () -> Unit) {
 private fun LinkOpenDefaultSettingsItem(
     target: LinkOpenDefaultsPresenter.Target,
     state: LinkOpenDefaultsPresenter.State,
-    shapes: ListItemShapes,
 ) {
     val askLabel = stringResource(id = R.string.settings_link_open_default_ask_every_time)
     val browserLabel = stringResource(id = R.string.deeplink_account_selection_browser)
@@ -262,21 +211,16 @@ private fun LinkOpenDefaultSettingsItem(
                 else -> option.account?.accountKey?.toString() ?: askLabel
             }
         }
-    SegmentedListItem(
-        colors = settingsRowColors(),
-        checked = showDialog,
-        onCheckedChange = { showDialog = it },
-        shapes = shapes,
-        content = {
-            Text(text = target.title)
-        },
-        supportingContent = {
+    CouiSettingsRawItem(
+        title = { Text(text = target.title) },
+        summary = {
             LinkOpenDefaultOptionContent(
                 option = target.selectedOption,
                 askLabel = askLabel,
                 browserLabel = browserLabel,
             )
         },
+        onClick = { showDialog = true },
     )
     if (showDialog) {
         dev.dimension.flare.ui.component.CouiSingleChoiceDialog(
@@ -291,6 +235,7 @@ private fun LinkOpenDefaultSettingsItem(
         )
     }
 }
+
 @Composable
 private fun LinkOpenDefaultOptionContent(
     option: LinkOpenDefaultsPresenter.Option,

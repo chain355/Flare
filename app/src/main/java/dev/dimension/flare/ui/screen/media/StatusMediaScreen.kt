@@ -980,6 +980,8 @@ internal fun MediaViewerScreen(
                     pendingDetailUri = null
                 },
                 adaptiveContentHeight = true,
+                // 详情面板内容是一整段长帖，没有内部滚动容器，交给面板自身滚动。
+                scrollableContent = true,
                 containerColor = Color.Transparent,
                 dismissSignal = collapsingDetails,
             ) {

@@ -108,52 +108,52 @@ internal fun ProxySettingsContent(
         },
     ) { padding ->
         Column(
-            Modifier.verticalScroll(rememberScrollState()).padding(padding).padding(horizontal = screenHorizontalPadding).padding(bottom = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            Modifier
+                .verticalScroll(rememberScrollState())
+                .padding(padding)
+                .padding(bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             if (settings != null) {
                 val globalTitle = stringResource(R.string.proxy_global)
-                SegmentedListItem(
-                    colors = settingsRowColors(),
-                    checked = choosingGlobal,
-                    onCheckedChange = { choosingGlobal = it },
-                    enabled = state.operation?.isLoading != true,
-                    shapes = ListItemDefaults.single(),
-                    content = { Text(globalTitle) },
-                    trailingContent = {
-                        ProxyPolicyDropdown(state, null, globalTitle, choosingGlobal, { choosingGlobal = it }, beforeConnect)
-                    },
+                CouiSettingsGroup {
+                    CouiSettingsRawItem(
+                        title = { Text(globalTitle) },
+                        enabled = state.operation?.isLoading != true,
+                        onClick = { choosingGlobal = true },
+                        trailing = {
+                            ProxyPolicyDropdown(state, null, globalTitle, choosingGlobal, { choosingGlobal = it }, beforeConnect)
+                        },
+                    )
+                }
+                Text(
+                    stringResource(R.string.proxy_profiles),
+                    style = MaterialTheme.typography.titleSmall,
+                    modifier = Modifier.padding(horizontal = 16.dp),
                 )
-                Text(stringResource(R.string.proxy_profiles), style = MaterialTheme.typography.titleSmall)
-                Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
+                CouiSettingsGroup {
                     settings.profiles.forEachIndexed { index, profile ->
                         var showMenu by remember(profile.id) { mutableStateOf(false) }
                         val menuAnchor = com.itos.coui.menu.rememberCouiMenuAnchor()
                         val inUse = settings.global.proxyId == profile.id || settings.accounts.values.any { it.proxyId == profile.id }
-                        SegmentedListItem(
-                            colors = settingsRowColors(),
-                            // 第 8 项：整行记录触点，点行内任意位置都从手指位置弹菜单。
+                        if (index > 0) CouiSettingsDivider()
+                        CouiSettingsRawItem(
                             modifier = Modifier.couiMenuAnchor(menuAnchor),
-                            onClick = { menuAnchor.open { showMenu = true } },
+                            title = { Text(profile.name) },
+                            summary = { Text("${profile.protocol.name} · ${profile.host}:${profile.port}") },
                             enabled = state.operation?.isLoading != true,
-                            shapes = ListItemDefaults.segmentedShapes2(index, settings.profiles.size + 1),
-                            content = { Text(profile.name) },
-                            supportingContent = {
-                                Text("${profile.protocol.name} · ${profile.host}:${profile.port}")
-                            },
-                            trailingContent = {
+                            onClick = { menuAnchor.open { showMenu = true } },
+                            trailing = {
                                 Box {
                                     IconButton(
                                         onClick = { menuAnchor.open { showMenu = true } },
                                         enabled = state.operation?.isLoading != true,
-                                        modifier = Modifier.couiMenuAnchor(menuAnchor),
                                     ) {
                                         FAIcon(
                                             FontAwesomeIcons.Solid.EllipsisVertical,
                                             contentDescription = "${stringResource(R.string.more)}: ${profile.name}",
                                         )
                                     }
-                                    // COUI 原厂菜单（图三样式）：凝光玻璃浮层 + 原厂动效。
                                     dev.dimension.flare.ui.component.CouiDropdownMenu(
                                         expanded = showMenu,
                                         onDismissRequest = { showMenu = false },
@@ -185,41 +185,42 @@ internal fun ProxySettingsContent(
                             },
                         )
                     }
-                    SegmentedListItem(
-                        colors = settingsRowColors(),
-                        onClick = { editingId = Uuid.random().toString() },
+                    if (settings.profiles.isNotEmpty()) CouiSettingsDivider()
+                    CouiSettingsRawItem(
+                        title = { Text(stringResource(R.string.proxy_add)) },
                         enabled = state.operation?.isLoading != true,
-                        shapes = ListItemDefaults.segmentedShapes2(settings.profiles.size, settings.profiles.size + 1),
-                        content = { Text(stringResource(R.string.proxy_add)) },
-                        leadingContent = { FAIcon(FontAwesomeIcons.Solid.Plus, contentDescription = null) },
+                        onClick = { editingId = Uuid.random().toString() },
+                        icon = { FAIcon(FontAwesomeIcons.Solid.Plus, contentDescription = null) },
                     )
                 }
                 val accounts = state.accounts.filter { it.accountKey.host != "nostr" }
                 if (accounts.isNotEmpty()) {
-                    Text(stringResource(R.string.proxy_accounts), style = MaterialTheme.typography.titleSmall)
-                    Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
+                    Text(
+                        stringResource(R.string.proxy_accounts),
+                        style = MaterialTheme.typography.titleSmall,
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                    )
+                    CouiSettingsGroup {
                         accounts.forEachIndexed { index, account ->
                             val profile = state.accountProfiles[account.accountKey]
                             var expanded by remember(account.accountKey) { mutableStateOf(false) }
                             val label = "${stringResource(R.string.proxy_title)}: ${state.accountLabel(account)}"
-                            SegmentedListItem(
-                                colors = settingsRowColors(),
-                                checked = expanded,
-                                onCheckedChange = { expanded = it },
-                                enabled = state.operation?.isLoading != true,
-                                shapes = ListItemDefaults.segmentedShapes2(index, accounts.size),
-                                leadingContent = { AvatarComponent(data = profile?.avatar) },
-                                content = {
+                            if (index > 0) CouiSettingsDivider()
+                            CouiSettingsRawItem(
+                                title = {
                                     if (profile != null) RichText(profile.name, maxLines = 1) else Text(account.platformDisplayName)
                                 },
-                                supportingContent = {
+                                summary = {
                                     Text(
                                         profile?.handle?.display ?: account.accountKey.toString(),
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                     )
                                 },
-                                trailingContent = {
+                                icon = { AvatarComponent(data = profile?.avatar) },
+                                enabled = state.operation?.isLoading != true,
+                                onClick = { expanded = true },
+                                trailing = {
                                     ProxyPolicyDropdown(state, account.accountKey, label, expanded, { expanded = it }, beforeConnect)
                                 },
                             )

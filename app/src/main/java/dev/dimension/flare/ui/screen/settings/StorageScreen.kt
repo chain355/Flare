@@ -127,86 +127,58 @@ internal fun StorageScreen(
                     Modifier
                         .verticalScroll(rememberScrollState())
                         .padding(it)
-                        .padding(horizontal = screenHorizontalPadding)
                         .padding(bottom = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                SegmentedListItem(
-                    colors = settingsRowColors(),
-                    onClick = {
-                        state.clearImageCache()
-                    },
-                    shapes = ListItemDefaults.first(),
-                    content = {
-                        Text(text = stringResource(id = R.string.settings_storage_clear_image_cache))
-                    },
-                    supportingContent = {
-                        Text(
-                            text =
-                                stringResource(
-                                    id = R.string.settings_storage_clear_image_cache_description,
-                                    state.imageCacheSize,
-                                ),
-                        )
-                    },
-                    leadingContent = {
-                        ThemedIcon(
-                            FontAwesomeIcons.Solid.Images,
-                            contentDescription = stringResource(id = R.string.settings_storage_clear_image_cache),
-                            color = ThemeIconData.Color.ForestGreen,
-                        )
-                    },
-                )
-                SegmentedListItem(
-                    colors = settingsRowColors(),
-                    onClick = {
-                        state.clearCacheDatabase()
-                    },
-                    shapes = ListItemDefaults.item(),
-                    content = {
-                        Text(text = stringResource(id = R.string.settings_storage_clear_database))
-                    },
-                    supportingContent = {
-                        Text(
-                            text =
-                                stringResource(
-                                    id = R.string.settings_storage_clear_database_description,
-                                    state.userCount,
-                                    state.statusCount,
-                                ),
-                        )
-                    },
-                    leadingContent = {
-                        ThemedIcon(
-                            FontAwesomeIcons.Solid.Database,
-                            contentDescription = stringResource(id = R.string.settings_storage_clear_database),
-                            color = ThemeIconData.Color.ImperialMagenta,
-                        )
-                    },
-                )
-                SegmentedListItem(
-                    colors = settingsRowColors(),
-                    onClick = {
-                        toAppLog.invoke()
-                    },
-                    shapes = ListItemDefaults.item(),
-                    content = {
-                        Text(text = stringResource(id = R.string.settings_storage_app_log))
-                    },
-                    supportingContent = {
-                        Text(
-                            text =
-                                stringResource(id = R.string.settings_storage_app_log_description),
-                        )
-                    },
-                    leadingContent = {
-                        ThemedIcon(
-                            FontAwesomeIcons.Solid.Envelope,
-                            contentDescription = stringResource(id = R.string.settings_storage_app_log),
-                            color = ThemeIconData.Color.DeepTeal,
-                        )
-                    },
-                )
+                CouiSettingsGroup {
+                    CouiSettingsItem(
+                        title = stringResource(id = R.string.settings_storage_clear_image_cache),
+                        summary =
+                            stringResource(
+                                id = R.string.settings_storage_clear_image_cache_description,
+                                state.imageCacheSize,
+                            ),
+                        onClick = { state.clearImageCache() },
+                        icon = {
+                            ThemedIcon(
+                                FontAwesomeIcons.Solid.Images,
+                                contentDescription = stringResource(id = R.string.settings_storage_clear_image_cache),
+                                color = ThemeIconData.Color.ForestGreen,
+                            )
+                        },
+                    )
+                    CouiSettingsDivider()
+                    CouiSettingsItem(
+                        title = stringResource(id = R.string.settings_storage_clear_database),
+                        summary =
+                            stringResource(
+                                id = R.string.settings_storage_clear_database_description,
+                                state.userCount,
+                                state.statusCount,
+                            ),
+                        onClick = { state.clearCacheDatabase() },
+                        icon = {
+                            ThemedIcon(
+                                FontAwesomeIcons.Solid.Database,
+                                contentDescription = stringResource(id = R.string.settings_storage_clear_database),
+                                color = ThemeIconData.Color.ImperialMagenta,
+                            )
+                        },
+                    )
+                    CouiSettingsDivider()
+                    CouiSettingsItem(
+                        title = stringResource(id = R.string.settings_storage_app_log),
+                        summary = stringResource(id = R.string.settings_storage_app_log_description),
+                        onClick = toAppLog,
+                        icon = {
+                            ThemedIcon(
+                                FontAwesomeIcons.Solid.Envelope,
+                                contentDescription = stringResource(id = R.string.settings_storage_app_log),
+                                color = ThemeIconData.Color.DeepTeal,
+                            )
+                        },
+                    )
+                }
 
                 val exportLauncher =
                     rememberLauncherForActivityResult(
@@ -215,31 +187,6 @@ internal fun StorageScreen(
                             uri?.let { state.export(it) }
                         },
                     )
-
-                SegmentedListItem(
-                    colors = settingsRowColors(),
-                    onClick = {
-                        exportLauncher.launch("flare_data_export.json")
-                    },
-                    shapes = ListItemDefaults.item(),
-                    content = {
-                        Text(text = stringResource(id = R.string.settings_storage_export_data))
-                    },
-                    supportingContent = {
-                        Text(
-                            text =
-                                stringResource(id = R.string.settings_storage_export_data_description),
-                        )
-                    },
-                    leadingContent = {
-                        ThemedIcon(
-                            FontAwesomeIcons.Solid.FileExport,
-                            contentDescription = stringResource(id = R.string.settings_storage_export_data),
-                            color = ThemeIconData.Color.DarkAmber,
-                        )
-                    },
-                )
-
                 val importLauncher =
                     rememberLauncherForActivityResult(
                         contract = ActivityResultContracts.OpenDocument(),
@@ -251,29 +198,33 @@ internal fun StorageScreen(
                         },
                     )
 
-                SegmentedListItem(
-                    colors = settingsRowColors(),
-                    onClick = {
-                        importLauncher.launch(arrayOf("*/*"))
-                    },
-                    shapes = ListItemDefaults.last(),
-                    content = {
-                        Text(text = stringResource(id = R.string.settings_storage_import_data))
-                    },
-                    supportingContent = {
-                        Text(
-                            text =
-                                stringResource(id = R.string.settings_storage_import_data_description),
-                        )
-                    },
-                    leadingContent = {
-                        ThemedIcon(
-                            FontAwesomeIcons.Solid.FileImport,
-                            contentDescription = stringResource(id = R.string.settings_storage_import_data),
-                            color = ThemeIconData.Color.SapphireBlue,
-                        )
-                    },
-                )
+                CouiSettingsGroup {
+                    CouiSettingsItem(
+                        title = stringResource(id = R.string.settings_storage_export_data),
+                        summary = stringResource(id = R.string.settings_storage_export_data_description),
+                        onClick = { exportLauncher.launch("flare_data_export.json") },
+                        icon = {
+                            ThemedIcon(
+                                FontAwesomeIcons.Solid.FileExport,
+                                contentDescription = stringResource(id = R.string.settings_storage_export_data),
+                                color = ThemeIconData.Color.DarkAmber,
+                            )
+                        },
+                    )
+                    CouiSettingsDivider()
+                    CouiSettingsItem(
+                        title = stringResource(id = R.string.settings_storage_import_data),
+                        summary = stringResource(id = R.string.settings_storage_import_data_description),
+                        onClick = { importLauncher.launch(arrayOf("*/*")) },
+                        icon = {
+                            ThemedIcon(
+                                FontAwesomeIcons.Solid.FileImport,
+                                contentDescription = stringResource(id = R.string.settings_storage_import_data),
+                                color = ThemeIconData.Color.SapphireBlue,
+                            )
+                        },
+                    )
+                }
             }
         }
         if (state.isClearingStorage) {

@@ -6,7 +6,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -14,14 +13,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import dev.dimension.flare.ui.component.CouiIconButton as IconButton
-import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SegmentedListItem
-import com.itos.coui.slider.Slider
 import androidx.compose.material3.SliderState
-import com.itos.coui.switch.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberSliderState
@@ -37,31 +30,29 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
-import compose.icons.FontAwesomeIcons
-import compose.icons.fontawesomeicons.Solid
-import compose.icons.fontawesomeicons.solid.Minus
-import compose.icons.fontawesomeicons.solid.Plus
+import com.itos.coui.slider.Slider
 import dev.dimension.flare.R
 import dev.dimension.flare.data.model.AvatarShape
 import dev.dimension.flare.data.model.Theme
 import dev.dimension.flare.data.model.appearance.AppearanceKeys
 import dev.dimension.flare.data.model.appearance.PostLineSpacing
 import dev.dimension.flare.ui.component.BackButton
+import dev.dimension.flare.ui.component.CouiIconButton as IconButton
 import dev.dimension.flare.ui.component.FAIcon
 import dev.dimension.flare.ui.component.FlareLargeFlexibleTopAppBar
 import dev.dimension.flare.ui.component.FlareScaffold
 import dev.dimension.flare.ui.component.LocalGlobalAppearance
 import dev.dimension.flare.ui.component.LocalTimelineAppearance
 import dev.dimension.flare.ui.model.takeSuccess
-import dev.dimension.flare.ui.theme.first
-import dev.dimension.flare.ui.theme.item
-import dev.dimension.flare.ui.theme.last
-import dev.dimension.flare.ui.theme.screenHorizontalPadding
 import kotlinx.collections.immutable.persistentMapOf
 import moe.tlaster.precompose.molecule.producePresenter
 import kotlin.math.roundToInt
+import compose.icons.FontAwesomeIcons
+import compose.icons.fontawesomeicons.Solid
+import compose.icons.fontawesomeicons.solid.Minus
+import compose.icons.fontawesomeicons.solid.Plus
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun AppearanceThemeScreen(
     onBack: () -> Unit,
@@ -92,152 +83,118 @@ internal fun AppearanceThemeScreen(
                 Modifier
                     .verticalScroll(rememberScrollState())
                     .padding(it)
-                    .padding(horizontal = screenHorizontalPadding)
                     .padding(bottom = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            SingleChoiceSettingsItem(
-                headline = { Text(text = stringResource(id = R.string.settings_appearance_theme)) },
-                supporting = { Text(text = stringResource(id = R.string.settings_appearance_theme_description)) },
-                items =
-                    persistentMapOf(
-                        Theme.LIGHT to stringResource(id = R.string.settings_appearance_theme_light),
-                        Theme.SYSTEM to stringResource(id = R.string.settings_appearance_theme_auto),
-                        Theme.DARK to stringResource(id = R.string.settings_appearance_theme_dark),
-                    ),
-                selected = globalAppearance.theme,
-                onSelected = {
-                    state.update(AppearanceKeys.Theme, it)
-                },
-                shapes = ListItemDefaults.first(),
-            )
-            SegmentedListItem(
-                colors = settingsRowColors(),
-                onClick = {
-                    state.update(AppearanceKeys.PureColorMode, !globalAppearance.pureColorMode)
-                },
-                shapes = ListItemDefaults.item(),
-                content = {
-                    Text(text = stringResource(id = R.string.settings_appearance_theme_pure_color))
-                },
-                supportingContent = {
-                    Text(text = stringResource(id = R.string.settings_appearance_theme_pure_color_description))
-                },
-                trailingContent = {
-                    Switch(
-                        checked = globalAppearance.pureColorMode,
+            CouiSettingsGroup {
+                SingleChoiceSettingsItem(
+                    headline = { Text(text = stringResource(id = R.string.settings_appearance_theme)) },
+                    supporting = { Text(text = stringResource(id = R.string.settings_appearance_theme_description)) },
+                    items =
+                        persistentMapOf(
+                            Theme.LIGHT to stringResource(id = R.string.settings_appearance_theme_light),
+                            Theme.SYSTEM to stringResource(id = R.string.settings_appearance_theme_auto),
+                            Theme.DARK to stringResource(id = R.string.settings_appearance_theme_dark),
+                        ),
+                    selected = globalAppearance.theme,
+                    onSelected = {
+                        state.update(AppearanceKeys.Theme, it)
+                    },
+                )
+                CouiSettingsDivider()
+                CouiSettingsSwitchItem(
+                    title = stringResource(id = R.string.settings_appearance_theme_pure_color),
+                    summary = stringResource(id = R.string.settings_appearance_theme_pure_color_description),
+                    checked = globalAppearance.pureColorMode,
+                    onCheckedChange = {
+                        state.update(AppearanceKeys.PureColorMode, it)
+                    },
+                )
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    CouiSettingsDivider()
+                    CouiSettingsSwitchItem(
+                        title = stringResource(id = R.string.settings_appearance_dynamic_theme),
+                        summary = stringResource(id = R.string.settings_appearance_dynamic_theme_description),
+                        checked = globalAppearance.dynamicTheme,
                         onCheckedChange = {
-                            state.update(AppearanceKeys.PureColorMode, it)
+                            state.update(AppearanceKeys.DynamicTheme, it)
                         },
                     )
-                },
-            )
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                SegmentedListItem(
-                    colors = settingsRowColors(),
-                    onClick = {
-                        state.update(AppearanceKeys.DynamicTheme, !globalAppearance.dynamicTheme)
-                    },
-                    shapes = ListItemDefaults.item(),
-                    content = {
-                        Text(text = stringResource(id = R.string.settings_appearance_dynamic_theme))
-                    },
-                    supportingContent = {
-                        Text(text = stringResource(id = R.string.settings_appearance_dynamic_theme_description))
-                    },
-                    trailingContent = {
-                        Switch(
-                            checked = globalAppearance.dynamicTheme,
-                            onCheckedChange = {
-                                state.update(AppearanceKeys.DynamicTheme, it)
+                }
+                AnimatedVisibility(visible = !globalAppearance.dynamicTheme || Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+                    Column {
+                        CouiSettingsDivider()
+                        CouiSettingsRawItem(
+                            title = { Text(text = stringResource(id = R.string.settings_appearance_theme_color)) },
+                            summary = { Text(text = stringResource(id = R.string.settings_appearance_theme_color_description)) },
+                            onClick = toColorPicker,
+                            trailing = {
+                                Box(
+                                    modifier =
+                                        Modifier
+                                            .background(
+                                                color = MaterialTheme.colorScheme.primary,
+                                                shape = CircleShape,
+                                            ).size(36.dp),
+                                )
                             },
                         )
+                    }
+                }
+                CouiSettingsDivider()
+                SingleChoiceSettingsItem(
+                    headline = { Text(text = stringResource(id = R.string.settings_appearance_avatar_shape)) },
+                    supporting = { Text(text = stringResource(id = R.string.settings_appearance_avatar_shape_description)) },
+                    items =
+                        persistentMapOf(
+                            AvatarShape.CIRCLE to stringResource(id = R.string.settings_appearance_avatar_shape_round),
+                            AvatarShape.SQUARE to stringResource(id = R.string.settings_appearance_avatar_shape_square),
+                        ),
+                    selected = timelineAppearance.avatarShape,
+                    onSelected = {
+                        state.update(AppearanceKeys.AvatarShape, it)
                     },
                 )
-            }
-            AnimatedVisibility(visible = !globalAppearance.dynamicTheme || Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
-                SegmentedListItem(
-                    colors = settingsRowColors(),
-                    onClick = {
-                        toColorPicker.invoke()
-                    },
-                    shapes = ListItemDefaults.item(),
-                    content = {
-                        Text(text = stringResource(id = R.string.settings_appearance_theme_color))
-                    },
-                    supportingContent = {
-                        Text(text = stringResource(id = R.string.settings_appearance_theme_color_description))
-                    },
-                    trailingContent = {
-                        Box(
-                            modifier =
-                                Modifier
-                                    .background(
-                                        color = MaterialTheme.colorScheme.primary,
-                                        shape = CircleShape,
-                                    ).size(36.dp),
-                        )
-                    },
-                )
-            }
-            SingleChoiceSettingsItem(
-                headline = { Text(text = stringResource(id = R.string.settings_appearance_avatar_shape)) },
-                supporting = { Text(text = stringResource(id = R.string.settings_appearance_avatar_shape_description)) },
-                items =
-                    persistentMapOf(
-                        AvatarShape.CIRCLE to stringResource(id = R.string.settings_appearance_avatar_shape_round),
-                        AvatarShape.SQUARE to stringResource(id = R.string.settings_appearance_avatar_shape_square),
-                    ),
-                selected = timelineAppearance.avatarShape,
-                onSelected = {
-                    state.update(AppearanceKeys.AvatarShape, it)
-                },
-                shapes = ListItemDefaults.item(),
-            )
-
-            val fontSizeState =
-                rememberSliderState(
-                    value = globalAppearance.fontSizeDiff,
-                    steps = 7,
-                    trackRange = -4f..4f,
-                )
-            SegmentedListItem(
-                colors = settingsRowColors(),
-                onClick = {},
-                shapes = ListItemDefaults.item(),
-                content = {
-                    Column {
+                CouiSettingsDivider()
+                val fontSizeState =
+                    rememberSliderState(
+                        value = globalAppearance.fontSizeDiff,
+                        steps = 7,
+                        trackRange = -4f..4f,
+                    )
+                CouiSettingsRawItem(
+                    title = {
                         Text(
                             text = stringResource(id = R.string.settings_appearance_font_size_diff),
                             style = MaterialTheme.typography.bodyLarge,
                             color = MaterialTheme.colorScheme.onSurface,
                         )
-                    }
-                },
-                supportingContent = {
-                    Column {
-                        Text(
-                            text = stringResource(id = R.string.settings_appearance_font_size_diff_description),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        AppearanceAdjustmentSlider(
-                            state = fontSizeState,
-                            decreaseDescription = stringResource(R.string.settings_appearance_font_size_diff_decrease),
-                            increaseDescription = stringResource(R.string.settings_appearance_font_size_diff_increase),
-                            onValueChangeFinished = { state.updateFontScale(fontSizeState.value) },
-                        )
-                    }
-                },
-            )
-            state.appearance.takeSuccess()?.let { appearance ->
-                PostLineSpacingItem(appearance[AppearanceKeys.PostLineSpacing], state::updatePostLineSpacing)
+                    },
+                    summary = {
+                        Column {
+                            Text(
+                                text = stringResource(id = R.string.settings_appearance_font_size_diff_description),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            AppearanceAdjustmentSlider(
+                                state = fontSizeState,
+                                decreaseDescription = stringResource(R.string.settings_appearance_font_size_diff_decrease),
+                                increaseDescription = stringResource(R.string.settings_appearance_font_size_diff_increase),
+                                onValueChangeFinished = { state.updateFontScale(fontSizeState.value) },
+                            )
+                        }
+                    },
+                )
+                state.appearance.takeSuccess()?.let { appearance ->
+                    CouiSettingsDivider()
+                    PostLineSpacingItem(appearance[AppearanceKeys.PostLineSpacing], state::updatePostLineSpacing)
+                }
             }
         }
     }
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun PostLineSpacingItem(
     initialSpacing: PostLineSpacing,
@@ -261,10 +218,8 @@ internal fun PostLineSpacingItem(
                 PostLineSpacing.ExtraWide -> R.string.settings_post_line_spacing_extra_wide
             },
         )
-    SegmentedListItem(
-        colors = settingsRowColors(),
-        shapes = ListItemDefaults.last(),
-        content = {
+    CouiSettingsRawItem(
+        title = {
             Row(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -273,7 +228,7 @@ internal fun PostLineSpacingItem(
                 Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
             }
         },
-        supportingContent = {
+        summary = {
             AppearanceAdjustmentSlider(
                 state = sliderState,
                 decreaseDescription = stringResource(R.string.settings_post_line_spacing_decrease),

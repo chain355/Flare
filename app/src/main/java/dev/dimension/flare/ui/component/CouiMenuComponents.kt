@@ -390,6 +390,13 @@ fun CouiBottomSheet(
     containerColor: Color? = null,
     /** 自适应内容高度：先测量 [content] 的固有高度再交给 COUI BottomSheet（不再铺满全屏）。 */
     adaptiveContentHeight: Boolean = false,
+    /**
+     * 是否让 COUI BottomSheet 自己包一层纵向滚动。
+     * Flare 的面板内容基本都自带 LazyColumn / verticalScroll，必须为 false，
+     * 否则会形成嵌套可滚动组件，运行时抛
+     * “Vertically scrollable component was measured with an infinity maximum height constraints”。
+     */
+    scrollableContent: Boolean = false,
     /** 宿主驱动的收起信号：置 true 时先播退场动画，动画结束再回调 [onDismissRequest]。 */
     dismissSignal: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
@@ -459,6 +466,7 @@ fun CouiBottomSheet(
                             pendingDismiss = true
                         },
                         nestedScrollEnabled = true,
+                        scrollableContent = scrollableContent,
                         sheetHeight = sheetHeightDp,
                         backdrop = sheetBackdrop,
                         material = sheetMaterial,
@@ -482,6 +490,7 @@ fun CouiBottomSheet(
                 pendingDismiss = true
             },
             nestedScrollEnabled = true,
+            scrollableContent = scrollableContent,
             backdrop = sheetBackdrop,
             material = sheetMaterial,
             content = content,

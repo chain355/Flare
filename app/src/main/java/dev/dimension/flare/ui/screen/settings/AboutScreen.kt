@@ -114,7 +114,6 @@ internal fun AboutScreen(onBack: () -> Unit) {
         Column(
             modifier =
                 Modifier
-                    .padding(horizontal = 16.dp)
                     .verticalScroll(rememberScrollState())
                     .padding(it)
                     .padding(bottom = 16.dp),
@@ -151,24 +150,12 @@ internal fun AboutScreen(onBack: () -> Unit) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Spacer(Modifier.height(16.dp))
-            Column(
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                SegmentedListItem(
-                    colors = settingsRowColors(),
-                    content = {
-                        Text(text = stringResource(id = R.string.settings_about_source_code))
-                    },
-                    supportingContent = {
-                        Text(
-                            text = "https://github.com/flaresocialapp/Flare",
-                        )
-                    },
-                    onClick = {
-                        uriHandler.openUri("https://github.com/flaresocialapp/Flare")
-                    },
-                    shapes = ListItemDefaults.segmentedShapes2(0, 5),
-                    leadingContent = {
+            CouiSettingsGroup {
+                CouiSettingsRawItem(
+                    title = { Text(text = stringResource(id = R.string.settings_about_source_code)) },
+                    summary = { Text(text = "https://github.com/flaresocialapp/Flare") },
+                    onClick = { uriHandler.openUri("https://github.com/flaresocialapp/Flare") },
+                    icon = {
                         Icon(
                             imageVector = FontAwesomeIcons.Brands.Github,
                             contentDescription = "GitHub",
@@ -176,21 +163,12 @@ internal fun AboutScreen(onBack: () -> Unit) {
                         )
                     },
                 )
-                SegmentedListItem(
-                    colors = settingsRowColors(),
-                    content = {
-                        Text(text = stringResource(id = R.string.settings_about_telegram))
-                    },
-                    supportingContent = {
-                        Text(
-                            text = stringResource(id = R.string.settings_about_telegram_description),
-                        )
-                    },
-                    onClick = {
-                        uriHandler.openUri(ilink)
-                    },
-                    shapes = ListItemDefaults.segmentedShapes2(1, 5),
-                    leadingContent = {
+                CouiSettingsDivider()
+                CouiSettingsRawItem(
+                    title = { Text(text = stringResource(id = R.string.settings_about_telegram)) },
+                    summary = { Text(text = stringResource(id = R.string.settings_about_telegram_description)) },
+                    onClick = { uriHandler.openUri(ilink) },
+                    icon = {
                         Icon(
                             imageVector = FontAwesomeIcons.Brands.Telegram,
                             contentDescription = stringResource(id = R.string.settings_about_telegram),
@@ -198,21 +176,12 @@ internal fun AboutScreen(onBack: () -> Unit) {
                         )
                     },
                 )
-                SegmentedListItem(
-                    colors = settingsRowColors(),
-                    content = {
-                        Text(text = stringResource(id = R.string.settings_about_discord))
-                    },
-                    supportingContent = {
-                        Text(
-                            text = stringResource(id = R.string.settings_about_discord_description),
-                        )
-                    },
-                    onClick = {
-                        uriHandler.openUri("https://discord.gg/De9NhXBryT")
-                    },
-                    shapes = ListItemDefaults.segmentedShapes2(2, 5),
-                    leadingContent = {
+                CouiSettingsDivider()
+                CouiSettingsRawItem(
+                    title = { Text(text = stringResource(id = R.string.settings_about_discord)) },
+                    summary = { Text(text = stringResource(id = R.string.settings_about_discord_description)) },
+                    onClick = { uriHandler.openUri("https://discord.gg/De9NhXBryT") },
+                    icon = {
                         Icon(
                             imageVector = FontAwesomeIcons.Brands.Discord,
                             contentDescription = stringResource(id = R.string.settings_about_discord),
@@ -220,21 +189,12 @@ internal fun AboutScreen(onBack: () -> Unit) {
                         )
                     },
                 )
-                SegmentedListItem(
-                    colors = settingsRowColors(),
-                    content = {
-                        Text(text = stringResource(id = R.string.settings_privacy_policy))
-                    },
-                    supportingContent = {
-                        Text(
-                            text = "https://legal.mask.io/maskbook",
-                        )
-                    },
-                    onClick = {
-                        uriHandler.openUri("https://legal.mask.io/maskbook/")
-                    },
-                    shapes = ListItemDefaults.segmentedShapes2(3, 5),
-                    leadingContent = {
+                CouiSettingsDivider()
+                CouiSettingsRawItem(
+                    title = { Text(text = stringResource(id = R.string.settings_privacy_policy)) },
+                    summary = { Text(text = "https://legal.mask.io/maskbook") },
+                    onClick = { uriHandler.openUri("https://legal.mask.io/maskbook/") },
+                    icon = {
                         Icon(
                             imageVector = FontAwesomeIcons.Solid.Lock,
                             contentDescription = stringResource(id = R.string.settings_privacy_policy),
@@ -242,17 +202,12 @@ internal fun AboutScreen(onBack: () -> Unit) {
                         )
                     },
                 )
-                SegmentedListItem(
-                    colors = settingsRowColors(),
-                    content = {
-                        Text(text = "导出日志")
-                    },
-                    supportingContent = {
-                        Text(text = "保存到 /sdcard/000/Cache/Flare 日志/")
-                    },
+                CouiSettingsDivider()
+                CouiSettingsRawItem(
+                    title = { Text(text = "导出日志") },
+                    summary = { Text(text = "保存到 /sdcard/000/Cache/Flare 日志/") },
                     onClick = { exportLogs() },
-                    shapes = ListItemDefaults.segmentedShapes2(4, 5),
-                    leadingContent = {
+                    icon = {
                         Icon(
                             imageVector = FontAwesomeIcons.Solid.FileExport,
                             contentDescription = "导出日志",

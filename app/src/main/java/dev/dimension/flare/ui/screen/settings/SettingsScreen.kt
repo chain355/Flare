@@ -2,20 +2,14 @@ package dev.dimension.flare.ui.screen.settings
 
 import android.content.Intent
 import android.provider.Settings
-import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.ListItemDefaults
-import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -50,11 +44,6 @@ import dev.dimension.flare.ui.component.FlareLargeFlexibleTopAppBar
 import dev.dimension.flare.ui.component.FlareScaffold
 import dev.dimension.flare.ui.component.ThemeIconData
 import dev.dimension.flare.ui.component.ThemedIcon
-import dev.dimension.flare.ui.theme.first
-import dev.dimension.flare.ui.theme.item
-import dev.dimension.flare.ui.theme.last
-import dev.dimension.flare.ui.theme.screenHorizontalPadding
-import dev.dimension.flare.ui.theme.single
 
 @Composable
 internal fun SettingsDetailPlaceholder(modifier: Modifier = Modifier) {
@@ -82,11 +71,7 @@ internal fun SettingsDetailPlaceholder(modifier: Modifier = Modifier) {
     }
 }
 
-@OptIn(
-    ExperimentalMaterial3Api::class,
-    ExperimentalMaterial3ExpressiveApi::class,
-    ExperimentalFoundationApi::class,
-)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun SettingsScreen(
     toAccounts: () -> Unit,
@@ -129,113 +114,81 @@ internal fun SettingsScreen(
                 Modifier
                     .verticalScroll(rememberScrollState())
                     .padding(it)
-                    .padding(horizontal = screenHorizontalPadding)
                     .padding(bottom = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            SegmentedListItem(
-                colors = settingsRowColors(),
-                onClick = {
-                    toAccounts.invoke()
-                },
-                shapes = ListItemDefaults.single(),
-                content = {
-                    Text(text = stringResource(id = R.string.settings_accounts_title))
-                },
-                leadingContent = {
-                    ThemedIcon(
-                        imageVector = FontAwesomeIcons.Solid.CircleUser,
-                        contentDescription = null,
-                        color = ThemeIconData.Color.ImperialMagenta,
-                    )
-                },
-                supportingContent = {
-                    Text(text = stringResource(id = R.string.settings_accounts_subtitle))
-                },
-            )
-            Column(
-                verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
-            ) {
-                SegmentedListItem(
-                    colors = settingsRowColors(),
-                    onClick = { toAppearanceTheme.invoke() },
-                    shapes = ListItemDefaults.first(),
-                    content = {
-                        Text(text = stringResource(id = R.string.settings_appearance_theme_group_title))
+            CouiSettingsGroup {
+                CouiSettingsItem(
+                    title = stringResource(id = R.string.settings_accounts_title),
+                    summary = stringResource(id = R.string.settings_accounts_subtitle),
+                    onClick = toAccounts,
+                    icon = {
+                        ThemedIcon(
+                            imageVector = FontAwesomeIcons.Solid.CircleUser,
+                            contentDescription = null,
+                            color = ThemeIconData.Color.ImperialMagenta,
+                        )
                     },
-                    leadingContent = {
+                )
+            }
+
+            CouiSettingsGroup {
+                CouiSettingsItem(
+                    title = stringResource(id = R.string.settings_appearance_theme_group_title),
+                    summary = stringResource(id = R.string.settings_appearance_theme_group_subtitle),
+                    onClick = toAppearanceTheme,
+                    icon = {
                         ThemedIcon(
                             imageVector = FontAwesomeIcons.Solid.Palette,
                             contentDescription = stringResource(id = R.string.settings_appearance_theme_group_title),
                             color = ThemeIconData.Color.RoyalPurple,
                         )
                     },
-                    supportingContent = {
-                        Text(text = stringResource(id = R.string.settings_appearance_theme_group_subtitle))
-                    },
                 )
-                SegmentedListItem(
-                    colors = settingsRowColors(),
-                    onClick = { toAppearanceLayout.invoke() },
-                    shapes = ListItemDefaults.item(),
-                    content = {
-                        Text(text = stringResource(id = R.string.settings_appearance_layout_group_title))
-                    },
-                    leadingContent = {
+                CouiSettingsDivider()
+                CouiSettingsItem(
+                    title = stringResource(id = R.string.settings_appearance_layout_group_title),
+                    summary = stringResource(id = R.string.settings_appearance_layout_group_subtitle),
+                    onClick = toAppearanceLayout,
+                    icon = {
                         ThemedIcon(
                             imageVector = FontAwesomeIcons.Solid.TableList,
                             contentDescription = stringResource(id = R.string.settings_appearance_layout_group_title),
                             color = ThemeIconData.Color.SapphireBlue,
                         )
                     },
-                    supportingContent = {
-                        Text(text = stringResource(id = R.string.settings_appearance_layout_group_subtitle))
-                    },
                 )
-                SegmentedListItem(
-                    colors = settingsRowColors(),
-                    onClick = { toAppearanceDisplay.invoke() },
-                    shapes = ListItemDefaults.item(),
-                    content = {
-                        Text(text = stringResource(id = R.string.settings_appearance_display_group_title))
-                    },
-                    leadingContent = {
+                CouiSettingsDivider()
+                CouiSettingsItem(
+                    title = stringResource(id = R.string.settings_appearance_display_group_title),
+                    summary = stringResource(id = R.string.settings_appearance_display_group_subtitle),
+                    onClick = toAppearanceDisplay,
+                    icon = {
                         ThemedIcon(
                             imageVector = FontAwesomeIcons.Solid.Newspaper,
                             contentDescription = stringResource(id = R.string.settings_appearance_display_group_title),
                             color = ThemeIconData.Color.ForestGreen,
                         )
                     },
-                    supportingContent = {
-                        Text(text = stringResource(id = R.string.settings_appearance_display_group_subtitle))
-                    },
                 )
-                SegmentedListItem(
-                    colors = settingsRowColors(),
-                    onClick = { toAppearanceMedia.invoke() },
-                    shapes =
-                        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.TIRAMISU) {
-                            ListItemDefaults.last()
-                        } else {
-                            ListItemDefaults.item()
-                        },
-                    content = {
-                        Text(text = stringResource(id = R.string.settings_appearance_media_group_title))
-                    },
-                    leadingContent = {
+                CouiSettingsDivider()
+                CouiSettingsItem(
+                    title = stringResource(id = R.string.settings_appearance_media_group_title),
+                    summary = stringResource(id = R.string.settings_appearance_media_group_subtitle),
+                    onClick = toAppearanceMedia,
+                    icon = {
                         ThemedIcon(
                             imageVector = FontAwesomeIcons.Solid.PhotoFilm,
                             contentDescription = stringResource(id = R.string.settings_appearance_media_group_title),
                             color = ThemeIconData.Color.BurntUmber,
                         )
                     },
-                    supportingContent = {
-                        Text(text = stringResource(id = R.string.settings_appearance_media_group_subtitle))
-                    },
                 )
                 if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
-                    SegmentedListItem(
-                        colors = settingsRowColors(),
+                    CouiSettingsDivider()
+                    CouiSettingsItem(
+                        title = stringResource(id = R.string.settings_language_title),
+                        summary = stringResource(id = R.string.settings_language_description),
                         onClick = {
                             try {
                                 val intent =
@@ -247,157 +200,92 @@ internal fun SettingsScreen(
                                 e.printStackTrace()
                             }
                         },
-                        shapes = ListItemDefaults.last(),
-                        content = {
-                            Text(text = stringResource(id = R.string.settings_language_title))
-                        },
-                        leadingContent = {
+                        icon = {
                             ThemedIcon(
                                 imageVector = FontAwesomeIcons.Solid.Language,
                                 contentDescription = stringResource(id = R.string.settings_language_title),
                                 color = ThemeIconData.Color.SapphireBlue,
                             )
                         },
-                        supportingContent = {
-                            Text(text = stringResource(id = R.string.settings_language_description))
-                        },
                     )
                 }
             }
 
-            SegmentedListItem(
-                colors = settingsRowColors(),
-                onClick = {
-                    toBehavior.invoke()
-                },
-                shapes = ListItemDefaults.single(),
-                content = {
-                    Text(text = stringResource(id = R.string.settings_behavior_title))
-                },
-                leadingContent = {
-                    ThemedIcon(
-                        imageVector = FontAwesomeIcons.Solid.Sliders,
-                        contentDescription = stringResource(id = R.string.settings_behavior_title),
-                        color = ThemeIconData.Color.SapphireBlue,
-                    )
-                },
-                supportingContent = {
-                    Text(text = stringResource(id = R.string.settings_behavior_description))
-                },
-            )
+            CouiSettingsGroup {
+                CouiSettingsItem(
+                    title = stringResource(id = R.string.settings_behavior_title),
+                    summary = stringResource(id = R.string.settings_behavior_description),
+                    onClick = toBehavior,
+                    icon = {
+                        ThemedIcon(
+                            imageVector = FontAwesomeIcons.Solid.Sliders,
+                            contentDescription = stringResource(id = R.string.settings_behavior_title),
+                            color = ThemeIconData.Color.SapphireBlue,
+                        )
+                    },
+                )
+            }
 
-            Column(
-                verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
-            ) {
-                SegmentedListItem(
-                    colors = settingsRowColors(),
-                    onClick = {
-                        toLocalFilter.invoke()
-                    },
-                    shapes = ListItemDefaults.first(),
-                    content = {
-                        Text(text = stringResource(id = R.string.settings_local_filter_title))
-                    },
-                    leadingContent = {
+            CouiSettingsGroup {
+                CouiSettingsItem(
+                    title = stringResource(id = R.string.settings_local_filter_title),
+                    summary = stringResource(id = R.string.settings_local_filter_description),
+                    onClick = toLocalFilter,
+                    icon = {
                         ThemedIcon(
                             imageVector = FontAwesomeIcons.Solid.Filter,
                             contentDescription = stringResource(id = R.string.settings_local_filter_title),
                             color = ThemeIconData.Color.BurntUmber,
                         )
                     },
-                    supportingContent = {
-                        Text(text = stringResource(id = R.string.settings_local_filter_description))
-                    },
                 )
-                SegmentedListItem(
-                    colors = settingsRowColors(),
-                    onClick = {
-                        toStorage.invoke()
-                    },
-                    shapes = ListItemDefaults.last(),
-                    content = {
-                        Text(text = stringResource(id = R.string.settings_storage_title))
-                    },
-                    leadingContent = {
+                CouiSettingsDivider()
+                CouiSettingsItem(
+                    title = stringResource(id = R.string.settings_storage_title),
+                    summary = stringResource(id = R.string.settings_storage_subtitle),
+                    onClick = toStorage,
+                    icon = {
                         ThemedIcon(
                             imageVector = FontAwesomeIcons.Solid.Database,
                             contentDescription = stringResource(id = R.string.settings_storage_title),
                             color = ThemeIconData.Color.DarkAmber,
                         )
                     },
-                    supportingContent = {
-                        Text(text = stringResource(id = R.string.settings_storage_subtitle))
-                    },
                 )
             }
-//            ListItem(
-//                headlineContent = {
-//                    Text(text = stringResource(id = R.string.settings_notifications_title))
-//                },
-//                leadingContent = {
-//                    ThemedIcon(
-//                        imageVector = Icons.Default.Notifications,
-//                        contentDescription = null,
-//                    )
-//                },
-//                supportingContent = {
-//                    Text(text = stringResource(id = R.string.settings_notifications_subtitle))
-//                },
-//                modifier =
-//                    Modifier.clickable {
-//                        toNotifications.invoke()
-//                    },
-//            )
-            Column(
-                verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
-            ) {
-                SegmentedListItem(
-                    colors = settingsRowColors(),
-                    onClick = {
-                        toAiConfig.invoke()
-                    },
-                    shapes = ListItemDefaults.first(),
-                    content = {
-                        Text(text = stringResource(id = R.string.settings_ai_config_title))
-                    },
-                    leadingContent = {
+
+            CouiSettingsGroup {
+                CouiSettingsItem(
+                    title = stringResource(id = R.string.settings_ai_config_title),
+                    summary = stringResource(id = R.string.settings_ai_config_description),
+                    onClick = toAiConfig,
+                    icon = {
                         ThemedIcon(
                             imageVector = FontAwesomeIcons.Solid.Robot,
                             contentDescription = stringResource(id = R.string.settings_ai_config_title),
                             color = ThemeIconData.Color.ForestGreen,
                         )
                     },
-                    supportingContent = {
-                        Text(text = stringResource(id = R.string.settings_ai_config_description))
-                    },
                 )
-                SegmentedListItem(
-                    colors = settingsRowColors(),
-                    onClick = {
-                        toTranslationConfig.invoke()
-                    },
-                    shapes = ListItemDefaults.item(),
-                    content = {
-                        Text(text = stringResource(id = R.string.settings_translation_title))
-                    },
-                    leadingContent = {
+                CouiSettingsDivider()
+                CouiSettingsItem(
+                    title = stringResource(id = R.string.settings_translation_title),
+                    summary = stringResource(id = R.string.settings_translation_description),
+                    onClick = toTranslationConfig,
+                    icon = {
                         ThemedIcon(
                             imageVector = FontAwesomeIcons.Solid.Language,
                             contentDescription = stringResource(id = R.string.settings_translation_title),
                             color = ThemeIconData.Color.SapphireBlue,
                         )
                     },
-                    supportingContent = {
-                        Text(text = stringResource(id = R.string.settings_translation_description))
-                    },
                 )
-                SegmentedListItem(
-                    colors = settingsRowColors(),
+                CouiSettingsDivider()
+                CouiSettingsItem(
+                    title = stringResource(R.string.proxy_title),
+                    summary = stringResource(R.string.proxy_settings_subtitle),
                     onClick = toProxy,
-                    shapes = ListItemDefaults.item(),
-                    content = { Text(stringResource(R.string.proxy_title)) },
-                    supportingContent = { Text(stringResource(R.string.proxy_settings_subtitle)) },
-                    leadingContent = {
+                    icon = {
                         ThemedIcon(
                             imageVector = FontAwesomeIcons.Solid.Globe,
                             contentDescription = null,
@@ -405,42 +293,32 @@ internal fun SettingsScreen(
                         )
                     },
                 )
-                SegmentedListItem(
-                    colors = settingsRowColors(),
+                CouiSettingsDivider()
+                CouiSettingsItem(
+                    title = stringResource(id = R.string.settings_plugins_title),
+                    summary = stringResource(id = R.string.settings_plugins_subtitle),
                     onClick = toPlugins,
-                    shapes = ListItemDefaults.last(),
-                    content = { Text(text = stringResource(id = R.string.settings_plugins_title)) },
-                    leadingContent = {
+                    icon = {
                         ThemedIcon(
                             imageVector = FontAwesomeIcons.Solid.PuzzlePiece,
                             contentDescription = null,
                             color = ThemeIconData.Color.ForestGreen,
                         )
                     },
-                    supportingContent = { Text(text = stringResource(id = R.string.settings_plugins_subtitle)) },
                 )
             }
-            Column(
-                verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
-            ) {
-                SegmentedListItem(
-                    colors = settingsRowColors(),
-                    onClick = {
-                        toAbout.invoke()
-                    },
-                    shapes = ListItemDefaults.single(),
-                    content = {
-                        Text(text = stringResource(id = R.string.settings_about_title))
-                    },
-                    leadingContent = {
+
+            CouiSettingsGroup {
+                CouiSettingsItem(
+                    title = stringResource(id = R.string.settings_about_title),
+                    summary = stringResource(id = R.string.settings_about_subtitle),
+                    onClick = toAbout,
+                    icon = {
                         ThemedIcon(
                             imageVector = FontAwesomeIcons.Solid.CircleInfo,
                             contentDescription = stringResource(id = R.string.settings_about_title),
                             color = ThemeIconData.Color.CharcoalGrey,
                         )
-                    },
-                    supportingContent = {
-                        Text(text = stringResource(id = R.string.settings_about_subtitle))
                     },
                 )
             }
