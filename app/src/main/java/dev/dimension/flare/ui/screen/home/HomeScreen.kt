@@ -106,7 +106,6 @@ import dev.dimension.flare.ui.presenter.settings.AiAgentEnabledPresenter
 import dev.dimension.flare.ui.route.Route
 import dev.dimension.flare.ui.route.Router
 import dev.dimension.flare.ui.screen.manga.computePodcastBottomClearanceForRoute
-import dev.dimension.flare.ui.screen.manga.shouldHideGlobalBottomBarForRoute
 import dev.dimension.flare.ui.screen.serviceselect.LocalAndroidChallengeReloginHandler
 import dev.dimension.flare.ui.screen.splash.SplashScreen
 import kotlinx.coroutines.launch
@@ -191,7 +190,10 @@ internal fun HomeScreen(afterInit: () -> Unit) {
                 fullScreenDialogOverlayHost.isSharedBoundsActive(COMPOSE_FAB_SHARED_KEY)
             val isOpeningComposeFromHome =
                 currentBackStackKey == Route.Compose.New && underlyingBackStackKey is Route.Home
-            val hideGlobalBottomBar = shouldHideGlobalBottomBarForRoute(currentBackStackKey)
+            val isSecondaryPage =
+                topLevelBackStack != null && currentBackStackKey != topLevelBackStack.topLevelKey
+            // 任意二级页面都隐藏底部导航胶囊，只在各一级 Tab 根页面显示。
+            val hideGlobalBottomBar = isSecondaryPage
             val podcastBottomClearance =
                 computePodcastBottomClearanceForRoute(
                     route = currentBackStackKey,

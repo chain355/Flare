@@ -201,7 +201,7 @@ internal fun LocalFilterQuickSheet(
                             isDark = isDark,
                             shape = shape,
                             blur = 30.dp,
-                            tintColor = if (isDark) Color(0xE0141418) else Color(0xEFFFFFFF),
+                            tintColor = if (isDark) Color(0xB31E1E1E) else Color(0x99FFFFFF),
                         ),
                 shape = shape,
                 color = Color.Transparent,
@@ -284,7 +284,7 @@ internal fun LocalFilterQuickSheet(
                                     .heightIn(max = 232.dp)
                                     .verticalScroll(rememberScrollState())
                                     .clip(RoundedCornerShape(20.dp))
-                                    .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.86f)),
+                                    .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.42f)),
                         ) {
                             ScopeRow("仅时间线", forTimeline) { forTimeline = it }
                             ScopeRow("仅通知", forNotification) { forNotification = it }
@@ -455,7 +455,7 @@ private fun SwipeTextPicker(
         modifier =
             modifier
                 .clip(RoundedCornerShape(20.dp))
-                .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.86f)),
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.42f)),
     ) {
         Column(
             modifier =

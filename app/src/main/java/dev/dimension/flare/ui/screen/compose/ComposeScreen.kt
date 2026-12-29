@@ -715,11 +715,21 @@ internal fun ComposeScreen(
                 replyState.onSuccess { state ->
                     val content = state.contentPostOrNull()
                     if (content != null) {
+                        val quoteCardColor =
+                            if (dev.dimension.flare.ui.component.CouiRuntime.enabled &&
+                                android.os.Build.VERSION.SDK_INT >= 34
+                            ) {
+                                // COUI 半透明模糊面板内使用半透明卡片，避免实色卡片遮住面板材质。
+                                MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.45f)
+                            } else {
+                                CardDefaults.cardColors().containerColor
+                            }
                         Card(
                             modifier = Modifier.padding(horizontal = screenHorizontalPadding),
+                            colors = CardDefaults.cardColors(containerColor = quoteCardColor),
                         ) {
                             CompositionLocalProvider(
-                                LocalStatusBackgroundColor provides CardDefaults.cardColors().containerColor,
+                                LocalStatusBackgroundColor provides quoteCardColor,
                                 LocalTimelineAppearance provides
                                     LocalTimelineAppearance.current.copy(
                                         showMedia = false,
@@ -916,6 +926,18 @@ internal fun ComposeScreen(
                                                     maxHeight = 256.dp,
                                                     maxWidth = 384.dp,
                                                 ),
+                                        colors =
+                                            CardDefaults.cardColors(
+                                                containerColor =
+                                                    if (dev.dimension.flare.ui.component.CouiRuntime.enabled &&
+                                                        android.os.Build.VERSION.SDK_INT >= 34
+                                                    ) {
+                                                        // 悬浮在 COUI 半透明撰写面板上时同样使用半透明底色。
+                                                        MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.55f)
+                                                    } else {
+                                                        CardDefaults.cardColors().containerColor
+                                                    },
+                                            ),
                                         elevation =
                                             CardDefaults.elevatedCardElevation(
                                                 defaultElevation = 3.dp,
