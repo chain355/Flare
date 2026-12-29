@@ -107,6 +107,12 @@ public sealed class DeeplinkRoute {
         ) : Status()
 
         @Serializable
+        public data class VvoReport(
+            val statusKey: MicroBlogKey,
+            val accountType: AccountType,
+        ) : Status()
+
+        @Serializable
         public data class ShareSheet(
             val statusKey: MicroBlogKey,
             val accountType: AccountType,

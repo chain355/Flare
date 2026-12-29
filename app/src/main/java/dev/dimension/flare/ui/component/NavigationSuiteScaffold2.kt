@@ -367,7 +367,8 @@ fun NavigationSuiteScaffold2(
                                 ).getBottom(this)
                                 .toDp()
                         },
-                    LocalBottomBarShowing provides (layoutType == NavigationSuiteType.NavigationBar && !hideBottomBar),
+                    // 顶栏头像等手机布局元素不跟随底栏一起隐藏（如首页上方打开撰写浮层时）。
+                    LocalBottomBarShowing provides (layoutType == NavigationSuiteType.NavigationBar),
                 ) {
                     // COUI 底栏凝光材质的内容采样源（仅正文参与取景，底栏自身在采样层之外）。
                     // 同时为路由级弹层（分享面板、账号选择等）提供菜单/面板模糊采样源。

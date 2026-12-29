@@ -185,8 +185,16 @@ class VVOProfileTabsTest {
                     )
                 val tabs = source.profileTabs(otherKey)
                 assertEquals(
-                    listOf(UiStrings.Posts, UiStrings.Videos).map { it.asText() },
+                    listOf(UiStrings.Posts, UiStrings.Media, UiStrings.Videos).map { it.asText() },
                     tabs.map { it.name },
+                )
+                assertEquals(
+                    listOf(
+                        ProfileTab.DisplayType.Timeline,
+                        ProfileTab.DisplayType.Gallery,
+                        ProfileTab.DisplayType.Timeline,
+                    ),
+                    tabs.map { it.displayType },
                 )
             } finally {
                 clients.forEach(HttpClient::close)

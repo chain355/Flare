@@ -577,6 +577,10 @@ internal sealed interface Route : NavKey {
                     )
                 }
 
+                is DeeplinkRoute.Status.VvoReport -> {
+                    return null
+                }
+
                 is DeeplinkRoute.Status.ShareSheet -> {
                     StatusShareSheet(
                         accountType = deeplinkRoute.accountType,

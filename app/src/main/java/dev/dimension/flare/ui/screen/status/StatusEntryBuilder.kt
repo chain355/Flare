@@ -14,6 +14,7 @@ import dev.dimension.flare.ui.screen.status.action.MastodonReportDialog
 import dev.dimension.flare.ui.screen.status.action.MisskeyReportDialog
 import dev.dimension.flare.ui.screen.status.action.StatusInsightSheet
 import dev.dimension.flare.ui.screen.status.action.StatusShareSheet
+import dev.dimension.flare.ui.screen.status.action.VVOReportDialog
 
 @OptIn(ExperimentalMaterial3Api::class)
 internal fun EntryProviderScope<NavKey>.statusEntryBuilder(
@@ -95,6 +96,14 @@ internal fun EntryProviderScope<NavKey>.statusEntryBuilder(
             statusKey = args.statusKey,
             accountType = args.accountType,
             onBack = onBack
+        )
+    }
+
+    entry<Route.Status.VvoReport>(
+        metadata = DialogSceneStrategy.dialog()
+    ) { args ->
+        VVOReportDialog(
+            onBack = onBack,
         )
     }
 

@@ -70,6 +70,12 @@ internal sealed interface Route : NavKey {
         ) : Status
 
         @Serializable
+        data class VvoReport(
+            val statusKey: MicroBlogKey,
+            val accountType: AccountType,
+        ) : Status
+
+        @Serializable
         data class ShareSheet(
             val statusKey: MicroBlogKey,
             val accountType: AccountType,
@@ -823,6 +829,13 @@ internal sealed interface Route : NavKey {
                 is DeeplinkRoute.Status.MisskeyReport -> {
                     Status.MisskeyReport(
                         userKey = deeplinkRoute.userKey,
+                        statusKey = deeplinkRoute.statusKey,
+                        accountType = deeplinkRoute.accountType,
+                    )
+                }
+
+                is DeeplinkRoute.Status.VvoReport -> {
+                    Status.VvoReport(
                         statusKey = deeplinkRoute.statusKey,
                         accountType = deeplinkRoute.accountType,
                     )

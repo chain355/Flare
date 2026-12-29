@@ -429,7 +429,13 @@ private fun Status.renderStatusV2(accountKey: MicroBlogKey): UiTimelineV2 {
                                         icon = UiIcon.Report,
                                         text = ActionMenu.Item.Text.Localized(ActionMenu.Item.Text.Localized.Type.Report),
                                         color = ActionMenu.Item.Color.Red,
-                                        clickEvent = ClickEvent.Noop,
+                                        clickEvent =
+                                            ClickEvent.Deeplink(
+                                                DeeplinkRoute.Status.VvoReport(
+                                                    statusKey = statusKey,
+                                                    accountType = AccountType.Specific(accountKey),
+                                                ),
+                                            ),
                                         actionFamily = PostActionFamily.Report,
                                     )
                                 },

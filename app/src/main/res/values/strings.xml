@@ -314,6 +314,8 @@
     <string name="bluesky_login_oauth_hint">Bluesky OAuth may still be unstable. If you run into issues, use password login instead.</string>
 
     <string name="report_title">Report</string>
+    <string name="vvo_report_description">Weibo does not support in-app reports yet. Open the official Weibo report page in a browser?</string>
+    <string name="vvo_report_open">Open report page</string>
     <string name="report_description">What\'s wrong with this post?</string>
 
     <string name="report_reason_spam_title">Spam</string>

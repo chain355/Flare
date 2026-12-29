@@ -701,9 +701,22 @@ internal class VVODataSource(
         cached: List<CachedProfileTab>,
     ): Boolean {
         val cachedIds = cached.mapTo(mutableSetOf()) { it.id }
+        fun containerOf(kind: VvoProfileContainerKind): String? =
+            cached
+                .firstOrNull { it.id.startsWith("vvo_profile_${kind.key}_") }
+                ?.parameters
+                ?.get(VVO_PROFILE_CONTAINER_ID_PARAM)
+                ?.trim()
+                ?.takeIf { it.isNotEmpty() }
         return buildProfileTabs(
             userKey = userKey,
-            containers = VvoProfileContainers(),
+            containers =
+                VvoProfileContainers(
+                    originalContainerId = containerOf(VvoProfileContainerKind.Original),
+                    mediaContainerId = containerOf(VvoProfileContainerKind.Media),
+                    videosContainerId = containerOf(VvoProfileContainerKind.Videos),
+                    articlesContainerId = containerOf(VvoProfileContainerKind.Articles),
+                ),
         ).all { it.id in cachedIds }
     }
 
@@ -739,22 +752,28 @@ internal class VVODataSource(
                     parameters = mapOf(VVO_PROFILE_CONTAINER_ID_PARAM to containerId),
                 )
             },
-            containers.mediaContainerId?.let { containerId ->
-                ProfileTab(
-                    name = mediaTitle?.let { UiText.Raw(it) } ?: UiStrings.Media.asText(),
-                    displayType = ProfileTab.DisplayType.Gallery,
-                    loader =
-                        UserTimelineRemoteMediator(
-                            userKey = userKey,
-                            service = service,
-                            accountKey = accountKey,
-                            mediaOnly = true,
-                            initialContainerId = containerId,
-                            customPagingKey = VvoProfileContainerKind.Media.pagingKey(accountKey, userKey, containerId),
-                        ),
-                    parameters = mapOf(VVO_PROFILE_CONTAINER_ID_PARAM to containerId),
-                )
-            },
+            // 用户相册始终展示：动态 tabs 没有图片分组时，由 UserTimelineRemoteMediator 回退到
+            // 主时间线容器并在客户端过滤图片（对应合并上游前的「媒体」相册页）。
+            ProfileTab(
+                name = mediaTitle?.let { UiText.Raw(it) } ?: UiStrings.Media.asText(),
+                displayType = ProfileTab.DisplayType.Gallery,
+                loader =
+                    UserTimelineRemoteMediator(
+                        userKey = userKey,
+                        service = service,
+                        accountKey = accountKey,
+                        mediaOnly = true,
+                        initialContainerId = containers.mediaContainerId,
+                        customPagingKey =
+                            containers.mediaContainerId?.let { containerId ->
+                                VvoProfileContainerKind.Media.pagingKey(accountKey, userKey, containerId)
+                            },
+                    ),
+                parameters =
+                    containers.mediaContainerId?.let {
+                        mapOf(VVO_PROFILE_CONTAINER_ID_PARAM to it)
+                    } ?: emptyMap(),
+            ),
             containers.videosContainerId?.let { containerId ->
                 ProfileTab(
                     name = UiStrings.Videos,

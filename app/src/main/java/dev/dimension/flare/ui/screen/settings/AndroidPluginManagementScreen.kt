@@ -15,6 +15,7 @@ import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
@@ -533,20 +534,37 @@ internal fun PluginMarketplaceList(
                         description = localizedDescription,
                         shapes = ListItemDefaults.segmentedShapes2(index, itemCount),
                         actions = {
-                            // 与个人主页「关注」键同款 COUI 胶囊按钮（平台强调色 + 轮廓光）。
-                            if (managed) {
-                                dev.dimension.flare.ui.component.CouiPrimaryCapsuleButton(
-                                    onClick = onManage,
-                                    modifier = Modifier.weight(1f, fill = false),
-                                    enabled = true,
-                                    content = { Text(stringResource(R.string.plugin_marketplace_manage)) },
+                            // 原生 COUI 一级胶囊按钮；按钮统一 backdrop = null 走纯色材质，
+                            // 避免独立采样层在按压拖动后原位残留深色底，并保证文字清晰可见。
+                            val buttonTint = MaterialTheme.colorScheme.primary
+                            val buttonBackdrop: com.itos.coui.backdrop.CouiBackdrop? = null
+                            val buttonText =
+                                stringResource(
+                                    if (managed) R.string.plugin_marketplace_manage else R.string.plugin_marketplace_install,
                                 )
-                            } else {
-                                dev.dimension.flare.ui.component.CouiPrimaryCapsuleButton(
-                                    onClick = { onInstall(entry) },
-                                    modifier = Modifier.weight(1f, fill = false),
-                                    enabled = state.canInstall,
-                                    content = { Text(stringResource(R.string.plugin_marketplace_install)) },
+                            com.itos.coui.button.Button(
+                                onClick = { if (managed) onManage() else onInstall(entry) },
+                                enabled = if (managed) true else state.canInstall,
+                                dark = com.itos.coui.theme.LocalCouiDarkTheme.current == true,
+                                style = com.itos.coui.button.CouiButtonStyle.Primary,
+                                colors = com.itos.coui.button.CouiButtonDefaults.primaryColors(buttonTint),
+                                themeTint = buttonTint,
+                                backdrop = buttonBackdrop,
+                                contentPadding =
+                                    androidx.compose.foundation.layout.PaddingValues(
+                                        horizontal = 14.dp,
+                                        vertical = 0.dp,
+                                    ),
+                                modifier =
+                                    Modifier
+                                        .weight(1f, fill = false)
+                                        .height(40.dp),
+                            ) {
+                                Text(
+                                    text = buttonText,
+                                    color = com.itos.coui.theme.LocalCouiContentColor.current,
+                                    maxLines = 1,
+                                    softWrap = false,
                                 )
                             }
                             if (repositoryUrl != null) {

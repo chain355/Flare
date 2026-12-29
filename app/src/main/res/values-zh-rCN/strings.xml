@@ -238,6 +238,8 @@
     <string name="bluesky_login_use_password_button">使用密码</string>
     <string name="bluesky_login_oauth_hint">Bluesky OAuth 可能仍不稳定。如果您遇到问题，请使用密码登录。</string>
     <string name="report_title">举报</string>
+    <string name="vvo_report_description">微博暂不支持应用内直接举报，是否在浏览器中打开微博官方举报页面？</string>
+    <string name="vvo_report_open">打开举报页面</string>
     <string name="report_description">此动态有什么问题？</string>
     <string name="report_reason_spam_title">垃圾信息</string>
     <string name="report_reason_violation_title">违法或紧急情况</string>

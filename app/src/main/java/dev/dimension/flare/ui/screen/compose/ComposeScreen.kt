@@ -926,18 +926,6 @@ internal fun ComposeScreen(
                                                     maxHeight = 256.dp,
                                                     maxWidth = 384.dp,
                                                 ),
-                                        colors =
-                                            CardDefaults.cardColors(
-                                                containerColor =
-                                                    if (dev.dimension.flare.ui.component.CouiRuntime.enabled &&
-                                                        android.os.Build.VERSION.SDK_INT >= 34
-                                                    ) {
-                                                        // 悬浮在 COUI 半透明撰写面板上时同样使用半透明底色。
-                                                        MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.55f)
-                                                    } else {
-                                                        CardDefaults.cardColors().containerColor
-                                                    },
-                                            ),
                                         elevation =
                                             CardDefaults.elevatedCardElevation(
                                                 defaultElevation = 3.dp,
