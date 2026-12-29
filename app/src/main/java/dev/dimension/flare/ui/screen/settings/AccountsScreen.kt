@@ -360,44 +360,27 @@ internal fun AccountsScreen(
         }
     }
     pendingDeleteAccountKey?.let { accountKey ->
-        AlertDialog(
+        dev.dimension.flare.ui.component.CouiConfirmDialog(
             onDismissRequest = {
                 pendingDeleteAccountKey = null
                 pendingDeleteAccountLabel = null
             },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        state.deleteItem(accountKey)
-                        pendingDeleteAccountKey = null
-                        pendingDeleteAccountLabel = null
-                    },
-                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                ) {
-                    Text(text = stringResource(id = R.string.delete))
-                }
+            title = stringResource(id = R.string.settings_accounts_remove),
+            message =
+                stringResource(
+                    id = R.string.settings_accounts_remove_confirm,
+                    pendingDeleteAccountLabel ?: accountKey.toString(),
+                ),
+            confirmText = stringResource(id = R.string.delete),
+            onConfirm = {
+                state.deleteItem(accountKey)
+                pendingDeleteAccountKey = null
+                pendingDeleteAccountLabel = null
             },
-            dismissButton = {
-                TextButton(
-                    onClick = {
-                        pendingDeleteAccountKey = null
-                        pendingDeleteAccountLabel = null
-                    },
-                ) {
-                    Text(text = stringResource(id = android.R.string.cancel))
-                }
-            },
-            title = {
-                Text(text = stringResource(id = R.string.settings_accounts_remove))
-            },
-            text = {
-                Text(
-                    text =
-                        stringResource(
-                            id = R.string.settings_accounts_remove_confirm,
-                            pendingDeleteAccountLabel ?: accountKey.toString(),
-                        ),
-                )
+            dismissText = stringResource(id = android.R.string.cancel),
+            onDismiss = {
+                pendingDeleteAccountKey = null
+                pendingDeleteAccountLabel = null
             },
         )
     }

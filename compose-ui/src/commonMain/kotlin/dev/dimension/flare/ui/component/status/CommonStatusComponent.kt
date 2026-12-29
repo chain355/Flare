@@ -19,7 +19,9 @@ import dev.dimension.flare.ui.model.UiIcon
 import dev.dimension.flare.data.model.IconType
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -119,6 +121,9 @@ import dev.dimension.flare.ui.component.allowLinkAnnotation
 import dev.dimension.flare.ui.component.asBilingualOriginal
 import dev.dimension.flare.ui.component.opticalMetrics
 import dev.dimension.flare.ui.component.placeholder
+import dev.dimension.flare.ui.component.platform.CouiChoiceMenu
+import dev.dimension.flare.ui.component.platform.CouiMenuEntry
+import dev.dimension.flare.ui.component.platform.CouiMenuTouchAnchor
 import dev.dimension.flare.ui.component.platform.PlatformCard
 import dev.dimension.flare.ui.component.platform.PlatformCheckbox
 import dev.dimension.flare.ui.component.platform.PlatformDropdownMenu
@@ -135,6 +140,7 @@ import dev.dimension.flare.ui.component.postLineHeight
 import dev.dimension.flare.ui.component.scaledAvatarSize
 import dev.dimension.flare.ui.component.toImageVector
 import dev.dimension.flare.ui.model.ClickContext
+import dev.dimension.flare.ui.model.ClickEvent
 import dev.dimension.flare.ui.model.TranslationDisplayState
 import dev.dimension.flare.ui.model.UiCard
 import dev.dimension.flare.ui.model.UiCommunityNote
@@ -155,11 +161,13 @@ import dev.dimension.flare.ui.theme.PlatformContentColor
 import dev.dimension.flare.ui.theme.PlatformTheme
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.toPersistentList
 import kotlinx.collections.immutable.toImmutableList
 import moe.tlaster.precompose.molecule.producePresenter
 import kotlin.math.ceil
 import kotlin.time.Clock
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 public fun CommonStatusComponent(
     item: UiTimelineV2.Post,
@@ -267,14 +275,27 @@ public fun CommonStatusComponent(
                 allowMediaCarousel &&
                 appearanceSettings.mediaLayout.resolve(item.preferredMediaLayout) == PostMediaLayout.Carousel &&
                 item.images.size > 1
+        // 长按帖子呼出 COUI 原生操作菜单：时间线卡片不再常驻底部操作栏，详情页保留底部操作栏。
+        val supportsFloatingActions = showsActions && !isDetail && !isQuote && isClickable && item.actions.isNotEmpty()
+        val statusMenuToken = rememberStatusMenuAnchorToken()
+        var floatingAnchor by remember(item.statusKey) { mutableStateOf(false) }
         Row(
             modifier =
                 Modifier
+                    .statusMenuAnchorToken(statusMenuToken)
                     .let {
                         if (isDetail || !isClickable) {
                             it
                         } else {
-                            it.clickable(onClickLabel = openPostLabel) {
+                            it.combinedClickable(
+                                onClickLabel = openPostLabel,
+                                onLongClick =
+                                    if (supportsFloatingActions) {
+                                        { openStatusMenuToken(statusMenuToken) { floatingAnchor = true } }
+                                    } else {
+                                        null
+                                    },
+                            ) {
                                 item.onClicked.invoke(
                                     ClickContext(
                                         launcher = { url ->
@@ -286,6 +307,35 @@ public fun CommonStatusComponent(
                         }
                     }.then(modifier),
         ) {
+            if (floatingAnchor) {
+                val filterAvailable = LocalFilterRequests.available
+                val filterText = remember(item) { item.localFilterPlainText() }
+                val showLocalFilter = filterAvailable && filterText.isNotBlank()
+                StatusFloatingActionBar(
+                    items =
+                        if (showLocalFilter) {
+                            (item.actions +
+                                ActionMenu.Item(
+                                    updateKey = LocalFilterActionKey,
+                                    icon = UiIcon.Mute,
+                                    text = ActionMenu.Item.Text.Raw("添加本地过滤词"),
+                                    clickEvent = ClickEvent.Noop,
+                                )).toPersistentList()
+                        } else {
+                            item.actions
+                        },
+                    anchorToken = statusMenuToken,
+                    onDismiss = { floatingAnchor = false },
+                    onItemClickOverride = { target ->
+                        if (target.updateKey == LocalFilterActionKey && showLocalFilter) {
+                            LocalFilterRequests.request(filterText)
+                            true
+                        } else {
+                            false
+                        }
+                    },
+                )
+            }
             if (usesSideAvatar) {
                 item.user?.let {
                     Box(Modifier.padding(top = sideAvatarTopInset)) {
@@ -629,7 +679,7 @@ public fun CommonStatusComponent(
                         fullTime = true,
                     )
                 }
-                if (showsActions) {
+                if (showsActions && isDetail) {
                     val actionsTopSpacing =
                         if (replyBeforeTimestampOrActions && !isDetail) {
                             (StatusComponentDefaults.actionsSpacing - 4.dp).coerceAtLeast(0.dp)
@@ -1128,27 +1178,33 @@ internal fun StatusActions(
                         contentDescription =
                             action.displayItem.text?.asString()
                                 ?: composeString(ComposeUiString.more),
+                        enabled = action.displayItem.enabled,
+                        useToolbarGlow = !isPost,
                         withTextMinWidth =
                             !isStretched && appearanceSettings.postActionFixedWidth &&
                                 action.displayItem.count != null &&
                                 index != displayItems.lastIndex,
                         isStretched = isStretched,
-                    ) { closeMenu, isMenuShown ->
-                        action.actions.fastForEach { subActions ->
-                            when (subActions) {
-                                is ActionMenu.Item -> {
-                                    StatusActionItemMenu(subActions, closeMenu, launcher)
+                        subMenuEntries =
+                            buildList {
+                                action.actions.fastForEach { subActions ->
+                                    if (subActions is ActionMenu.Item) {
+                                        add(subActions.toCouiMenuEntry())
+                                    }
                                 }
-
-                                // nested group is not supported
-                                is ActionMenu.Group -> {}
-
-                                ActionMenu.Divider -> {
-                                    PlatformDropdownMenuDivider()
-                                }
+                            },
+                        onSubMenuSelect = { subAction ->
+                            if (subAction.enabled) {
+                                subAction.onClicked.invoke(
+                                    ClickContext(
+                                        launcher = {
+                                            launcher.openUri(it)
+                                        },
+                                    ),
+                                )
                             }
-                        }
-                    }
+                        },
+                    )
                 }
 
                 is ActionMenu.Item -> {
@@ -1163,6 +1219,7 @@ internal fun StatusActions(
                         enabled = action.enabled,
                         iconSize = iconSize,
                         iconWidth = iconWidth,
+                        useToolbarGlow = !isPost,
                         withTextMinWidth =
                             !isStretched && appearanceSettings.postActionFixedWidth &&
                                 action.count != null &&
@@ -1195,7 +1252,7 @@ internal fun StatusActionsDropdownMenu(
     items: ImmutableList<ActionMenu>,
     expanded: Boolean,
     onDismissRequest: () -> Unit,
-    @Suppress("UNUSED_PARAMETER") anchor: Any? = null,
+    anchor: CouiMenuTouchAnchor? = null,
 ) {
     val appearanceSettings = LocalTimelineAppearance.current
     val postActionLayout = appearanceSettings.postActionLayout
@@ -1208,18 +1265,53 @@ internal fun StatusActionsDropdownMenu(
             }
         }
     val launcher = LocalUriHandler.current
-    PlatformDropdownMenu(
+    val entries =
+        buildList {
+            var dividerPending = false
+            displayItems.value.fastForEach { action ->
+                when (action) {
+                    is ActionMenu.Item ->
+                        add(action.toCouiMenuEntry(dividerBefore = dividerPending)).also { dividerPending = false }
+                    is ActionMenu.Group -> {
+                        action.actions.fastForEach { nested ->
+                            if (nested is ActionMenu.Item) {
+                                add(nested.toCouiMenuEntry(dividerBefore = dividerPending))
+                                dividerPending = false
+                            }
+                        }
+                    }
+                    ActionMenu.Divider -> dividerPending = true
+                }
+            }
+        }
+    CouiChoiceMenu(
         expanded = expanded,
         onDismissRequest = onDismissRequest,
-    ) {
-        CompositionLocalProvider(
-            PlatformContentColor provides PlatformTheme.colorScheme.text,
-            PlatformTextStyle provides PlatformTheme.typography.body,
-        ) {
-            StatusActionMenuItems(displayItems.value, onDismissRequest, launcher)
-        }
-    }
+        items = entries,
+        anchor = anchor,
+        onSelect = { action ->
+            onDismissRequest()
+            if (action.enabled) {
+                action.onClicked.invoke(
+                    ClickContext(
+                        launcher = { launcher.openUri(it) },
+                    ),
+                )
+            }
+        },
+    )
 }
+
+@Composable
+private fun ActionMenu.Item.toCouiMenuEntry(dividerBefore: Boolean = false): CouiMenuEntry<ActionMenu.Item> =
+    CouiMenuEntry(
+        value = this,
+        text = text?.asString().orEmpty(),
+        icon = icon?.toImageVector(),
+        enabled = enabled,
+        dividerBefore = dividerBefore,
+        iconTint = color?.toComposeColor(),
+    )
 
 @Composable
 private fun PlatformDropdownMenuScope.StatusActionMenuItems(
@@ -1922,6 +2014,14 @@ private fun CompatCard(
  * 插件账号的 [UiTimelineV2.Post.platformIcon] 有时还是选项卡自定义图标（例如游戏手柄），
  * 这里按平台 id 回退到品牌矢量；没有对应品牌时才保留原图标。
  */
+/** 抽出版本无关的纯文本，供本地过滤器拆词使用。 */
+private fun UiTimelineV2.localFilterPlainText(): String =
+    when (this) {
+        is UiTimelineV2.Post -> content.original.toTranslatableText()
+        is UiTimelineV2.TimelinePostItem -> post.content.original.toTranslatableText()
+        else -> ""
+    }
+
 private fun UiTimelineV2.Post.statusPlatformIcon(): IconType =
     when {
         platformId.contains("coolapk", ignoreCase = true) -> UiIcon.Coolapk.asType()

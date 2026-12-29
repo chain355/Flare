@@ -1,6 +1,6 @@
 # Flare（COUI 定制版）
 
-基于 [flaresocialapp/Flare](https://github.com/flaresocialapp/Flare) 的个人定制分支，当前版本 **1.13.0（versionCode 1913）**，包名 `dev.dimension.flare.coui2`。
+基于 [flaresocialapp/Flare](https://github.com/flaresocialapp/Flare) 的个人定制分支，当前版本 **1.14.0（versionCode 1914）**，包名 `dev.dimension.flare.coui2`。
 
 以下仅列出当前版本相对上游官方版仍然有效的功能新增、增强与移除项。
 
@@ -39,6 +39,8 @@
 - 开关、滑块、进度指示、返回按钮、顶栏按钮、输入框、搜索栏、分段选择器、胶囊 tab 全部替换为 COUI 样式。
 - 顶栏渐变模糊、凝光与轮廓光按钮、实时背景模糊、按压与聚焦高光。
 - 全站菜单迁移到 COUI 原生 `Menu` / `CouiChoiceMenu`，支持手指触点锚定展开、入场/退场动画、深色图标跟随主题。
+- 时间线帖子长按呼出 COUI 原生操作菜单并支持本地过滤选词，卡片底部不再常驻操作按钮；详情页保留底部操作栏。
+- 画廊布局长按帖子操作菜单、查看器多图下载菜单、分享面板「更多方式」等统一使用 COUI 原生菜单。
 - 确认弹窗、输入弹窗、单选弹窗统一为 COUI 样式：自适应高度、滚动区留白、入退场动画、输入框自动聚焦。
 - 长按帖子过滤词、查看器详情、分享面板等半屏面板统一为 COUI Sheet：实时模糊、入退场动画、下拉关闭。
 - 顶栏、发现页、本地历史、插件仓库搜索栏统一尺寸与边距。

@@ -250,11 +250,13 @@ internal fun StatusActionGroup(
     withTextMinWidth: Boolean = false,
     isStretched: Boolean = false,
     useToolbarGlow: Boolean = false,
-    subMenus: @Composable dev.dimension.flare.ui.component.platform.PlatformDropdownMenuScope.(closeMenu: () -> Unit, isMenuShown: Boolean) -> Unit,
+    subMenuEntries: List<dev.dimension.flare.ui.component.platform.CouiMenuEntry<ActionMenu.Item>>,
+    onSubMenuSelect: (ActionMenu.Item) -> Unit,
 ) {
     var showMenu by remember { mutableStateOf(false) }
+    val menuAnchor = rememberCouiMenuTouchAnchor()
     Box(
-        modifier = modifier,
+        modifier = modifier.couiMenuTouchAnchor(menuAnchor),
     ) {
         StatusActionButton(
             icon = icon,
@@ -271,20 +273,15 @@ internal fun StatusActionGroup(
             iconWidth = iconWidth,
             useToolbarGlow = useToolbarGlow,
         )
-        dev.dimension.flare.ui.component.platform.PlatformDropdownMenu(
+        dev.dimension.flare.ui.component.platform.CouiChoiceMenu(
             expanded = showMenu,
             onDismissRequest = { showMenu = false },
-        ) {
-            CompositionLocalProvider(
-                PlatformContentColor provides PlatformTheme.colorScheme.text,
-                PlatformTextStyle provides PlatformTheme.typography.body,
-            ) {
-                subMenus.invoke(
-                    this,
-                    { showMenu = false },
-                    showMenu,
-                )
-            }
-        }
+            items = subMenuEntries,
+            onSelect = { item ->
+                showMenu = false
+                onSubMenuSelect(item)
+            },
+            anchor = menuAnchor,
+        )
     }
 }

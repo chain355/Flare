@@ -262,20 +262,14 @@ internal fun AndroidPluginMarketplaceScreen(onBack: () -> Unit) {
     val state by producePresenter("plugin_marketplace") { remember { PluginMarketplacePresenter() }.invoke() }
 
     if (state.needsRepositoryDownloadConfirmation) {
-        AlertDialog(
+        dev.dimension.flare.ui.component.CouiConfirmDialog(
             onDismissRequest = { scope.launchPresenterAction { state.cancelRepositoryDownload() } },
-            title = { Text(stringResource(R.string.plugin_large_repository_title)) },
-            text = { Text(stringResource(R.string.plugin_large_repository_message)) },
-            confirmButton = {
-                TextButton(onClick = { scope.launchPresenterAction { state.confirmRepositoryDownload() } }) {
-                    Text(stringResource(R.string.plugin_continue_download))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { scope.launchPresenterAction { state.cancelRepositoryDownload() } }) {
-                    Text(stringResource(android.R.string.cancel))
-                }
-            },
+            title = stringResource(R.string.plugin_large_repository_title),
+            message = stringResource(R.string.plugin_large_repository_message),
+            confirmText = stringResource(R.string.plugin_continue_download),
+            onConfirm = { scope.launchPresenterAction { state.confirmRepositoryDownload() } },
+            dismissText = stringResource(android.R.string.cancel),
+            onDismiss = { scope.launchPresenterAction { state.cancelRepositoryDownload() } },
         )
     }
     state.pendingInstall?.let { review ->

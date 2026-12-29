@@ -29,6 +29,8 @@ internal data class UserLegacy(
     val listedCount: kotlin.Int = 0,
     @SerialName(value = "location")
     val location: kotlin.String? = null,
+    @SerialName(value = "media_count")
+    val mediaCount: kotlin.Int = 0,
     @SerialName(value = "muting")
     val muting: kotlin.Boolean = false,
     @SerialName(value = "name")
