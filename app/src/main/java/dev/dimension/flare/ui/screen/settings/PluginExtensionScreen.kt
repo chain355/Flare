@@ -152,12 +152,12 @@ internal fun PluginExtensionContent(
         },
     ) { padding ->
         LazyColumn(
-            modifier = Modifier.fillMaxSize().padding(horizontal = screenHorizontalPadding),
+            modifier = Modifier.fillMaxSize(),
             contentPadding = padding,
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item {
-                Column(Modifier.padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(state.name.resolveText(), style = MaterialTheme.typography.titleMedium)
                     Text(
                         stringResource(R.string.plugin_extension_foreground_notice),
@@ -181,7 +181,6 @@ internal fun PluginExtensionContent(
                 val id = account.accountId
                 val busy = id in state.runningAccounts
                 val actions = state.actions.filter { it.platformIds.isEmpty() || account.platformId in it.platformIds }
-                val rowCount = 1 + actions.sumOf { if (it.dailyTimeZone == null) 1 else 2 }
                 val platform = account.account?.platformDisplayNameText?.resolveText() ?: account.platformId
                 val controls: @Composable () -> Unit = {
                     val access = "${stringResource(
@@ -193,43 +192,39 @@ internal fun PluginExtensionContent(
                         modifier = Modifier.semantics { contentDescription = access },
                     )
                 }
-                Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
+                CouiSettingsGroup {
                     val profile = account.profile
                     if (profile != null) {
-                        AccountItem(
+                        CouiAccountItem(
                             userState = UiState.Success(profile),
-                            shapes = ListItemDefaults.segmentedShapes2(0, rowCount),
                             onClick = { if (id == null) authorization = account else revocation = account },
                             toLogin = onLogin,
-                            supportingContent = { Text(platform, maxLines = 1) },
                             trailingContent = { controls() },
                         )
                     } else {
-                        SegmentedListItem(
-                            colors = settingsRowColors(),
-                            onClick = { if (id == null) authorization = account else revocation = account },
-                            shapes = ListItemDefaults.segmentedShapes2(0, rowCount),
-                            content = { Text(platform) },
-                            supportingContent = { Text(account.accountKey) },
-                            leadingContent = {
+                        CouiSettingsRawItem(
+                            title = { Text(platform) },
+                            summary = { Text(account.accountKey) },
+                            icon = {
                                 TabIcon(
                                     icon = account.account?.platformIcon ?: UiIcon.World.asType(),
                                     contentDescription = null,
                                     size = 40.dp,
                                 )
                             },
-                            trailingContent = controls,
+                            onClick = { if (id == null) authorization = account else revocation = account },
+                            trailing = controls,
                         )
                     }
-                    var row = 1
                     actions.forEach { operation ->
                         val running =
                             busy && state.runs.any { it.accountId == id && it.actionId == operation.id && it.finishedAtMillis == null }
-                        ListItem(
-                            modifier = Modifier.clip(ListItemDefaults.segmentedShapes2(row++, rowCount).shape),
-                            content = { Text(operation.title.resolveText()) },
-                            supportingContent = operation.description?.let { description -> { Text(description.resolveText()) } },
-                            trailingContent = {
+                        CouiSettingsDivider()
+                        CouiSettingsRawItem(
+                            title = { Text(operation.title.resolveText()) },
+                            summary = operation.description?.let { description -> { Text(description.resolveText()) } },
+                            onClick = {},
+                            trailing = {
                                 if (running && id != null) {
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
@@ -248,26 +243,14 @@ internal fun PluginExtensionContent(
                         )
                         operation.dailyTimeZone?.let { zone ->
                             val automatic = stringResource(R.string.plugin_extension_automatic)
-                            SegmentedListItem(
-                                colors = settingsRowColors(),
+                            CouiSettingsDivider()
+                            CouiSettingsSwitchItem(
+                                title = automatic,
+                                summary = stringResource(R.string.plugin_extension_automatic_description, zone),
+                                checked = operation.id in account.automaticActions,
                                 enabled = id != null && !busy,
-                                onClick = {
-                                    if (id != null &&
-                                        !busy
-                                    ) {
-                                        onAutomatic(id, operation.id, operation.id !in account.automaticActions)
-                                    }
-                                },
-                                shapes = ListItemDefaults.segmentedShapes2(row++, rowCount),
-                                content = { Text(automatic) },
-                                supportingContent = { Text(stringResource(R.string.plugin_extension_automatic_description, zone)) },
-                                trailingContent = {
-                                    Switch(
-                                        checked = operation.id in account.automaticActions,
-                                        enabled = id != null && !busy,
-                                        onCheckedChange = { enabled -> id?.let { onAutomatic(it, operation.id, enabled) } },
-                                        modifier = Modifier.semantics { contentDescription = automatic },
-                                    )
+                                onCheckedChange = { enabled ->
+                                    if (id != null && !busy) onAutomatic(id, operation.id, enabled)
                                 },
                             )
                         }
@@ -292,65 +275,67 @@ internal fun PluginExtensionContent(
                     }
                 }
             }
-            itemsIndexed(state.runs, key = { _, it -> it.id }) { index, run ->
+            itemsIndexed(state.runs, key = { _, it -> it.id }) { _, run ->
                 val account = state.accounts.firstOrNull { it.accountId == run.accountId }
                 val operation = state.actions.firstOrNull { it.id == run.actionId }
                 val running = run.accountId in state.runningAccounts && run.finishedAtMillis == null
                 val status = run.result.status
-                ListItem(
-                    modifier = Modifier.clip(ListItemDefaults.segmentedShapes2(index, state.runs.size).shape),
-                    content = { Text(operation?.title?.resolveText() ?: run.actionId) },
-                    supportingContent = {
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(if (running) stringResource(R.string.plugin_extension_running) else extensionResultText(status))
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Text(
-                                    account?.profile?.name?.innerText ?: account?.accountKey.orEmpty(),
-                                    modifier = Modifier.weight(1f),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                DateTimeText(data = run.startedAt, style = MaterialTheme.typography.bodySmall)
-                            }
-                            Text(
-                                stringResource(
-                                    R.string.plugin_extension_counts,
-                                    run.result.succeeded,
-                                    run.result.skipped,
-                                    run.result.failed,
-                                ),
-                                style = MaterialTheme.typography.bodySmall,
-                            )
-                        }
-                    },
-                    leadingContent = {
-                        if (running) {
-                            CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-                        } else {
-                            FAIcon(
-                                when (status) {
-                                    PluginExtensionResultStatusV1.Completed,
-                                    PluginExtensionResultStatusV1.AlreadyCompleted,
-                                    -> FontAwesomeIcons.Solid.Check
+                CouiSettingsGroup {
+                    CouiSettingsRawItem(
+                        icon = {
+                            if (running) {
+                                CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                            } else {
+                                FAIcon(
+                                    when (status) {
+                                        PluginExtensionResultStatusV1.Completed,
+                                        PluginExtensionResultStatusV1.AlreadyCompleted,
+                                        -> FontAwesomeIcons.Solid.Check
 
-                                    PluginExtensionResultStatusV1.Skipped -> FontAwesomeIcons.Solid.CircleInfo
+                                        PluginExtensionResultStatusV1.Skipped -> FontAwesomeIcons.Solid.CircleInfo
 
-                                    else -> FontAwesomeIcons.Solid.CircleExclamation
-                                },
-                                contentDescription = null,
-                                tint =
-                                    if (status ==
-                                        PluginExtensionResultStatusV1.Failed
-                                    ) {
-                                        MaterialTheme.colorScheme.error
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                        else -> FontAwesomeIcons.Solid.CircleExclamation
                                     },
-                            )
-                        }
-                    },
-                )
+                                    contentDescription = null,
+                                    tint =
+                                        if (status ==
+                                            PluginExtensionResultStatusV1.Failed
+                                        ) {
+                                            MaterialTheme.colorScheme.error
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        },
+                                )
+                            }
+                        },
+                        title = { Text(operation?.title?.resolveText() ?: run.actionId) },
+                        summary = {
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(if (running) stringResource(R.string.plugin_extension_running) else extensionResultText(status))
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Text(
+                                        account?.profile?.name?.innerText ?: account?.accountKey.orEmpty(),
+                                        modifier = Modifier.weight(1f),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    DateTimeText(data = run.startedAt, style = MaterialTheme.typography.bodySmall)
+                                }
+                                Text(
+                                    stringResource(
+                                        R.string.plugin_extension_counts,
+                                        run.result.succeeded,
+                                        run.result.skipped,
+                                        run.result.failed,
+                                    ),
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
+                            }
+                        },
+                        onClick = {},
+                    )
+                }
             }
         }
     }

@@ -81,33 +81,19 @@ internal fun AppLoggingScreen(onBack: () -> Unit) {
     ) {
         LazyColumn(
             contentPadding = it,
-            modifier =
-                Modifier
-                    .padding(horizontal = screenHorizontalPadding),
-            verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
+            modifier = Modifier.padding(bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item {
-                SegmentedListItem(
-                    colors = settingsRowColors(),
-                    onClick = {
-                        state.setEnabled(!state.enabled)
-                    },
-                    shapes = ListItemDefaults.single(),
-                    content = {
-                        Text(stringResource(R.string.settings_app_logging_enable_network_logging))
-                    },
-                    trailingContent = {
-                        Switch(
-                            checked = state.enabled,
-                            onCheckedChange = {
-                                state.setEnabled(it)
-                            },
-                        )
-                    },
-                )
-            }
-            item {
-                Spacer(modifier = Modifier.height(12.dp))
+                CouiSettingsGroup {
+                    CouiSettingsSwitchItem(
+                        title = stringResource(R.string.settings_app_logging_enable_network_logging),
+                        checked = state.enabled,
+                        onCheckedChange = {
+                            state.setEnabled(it)
+                        },
+                    )
+                }
             }
             if (state.messages.isEmpty()) {
                 item {
@@ -118,18 +104,15 @@ internal fun AppLoggingScreen(onBack: () -> Unit) {
                     )
                 }
             }
-            itemsIndexed(state.messages) { index, it ->
-                SegmentedListItem(
-                    colors = settingsRowColors(),
-                    selected = selectedMessage == it,
-                    onClick = {
-                        selectedMessage = it
-                    },
-                    shapes = ListItemDefaults.segmentedShapes2(index, state.messages.size),
-                    content = {
-                        Text(it, maxLines = 3)
-                    },
-                )
+            itemsIndexed(state.messages) { _, message ->
+                CouiSettingsGroup {
+                    CouiSettingsRawItem(
+                        title = {
+                            Text(message, maxLines = 6)
+                        },
+                        onClick = { selectedMessage = message },
+                    )
+                }
             }
         }
         if (selectedMessage != null) {

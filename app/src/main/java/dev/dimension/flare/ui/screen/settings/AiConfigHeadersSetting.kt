@@ -31,23 +31,20 @@ import dev.dimension.flare.data.datastore.model.areValidAiRequestHeaders
 @Composable
 internal fun AiConfigHeadersSetting(
     headers: List<AiRequestHeader>,
-    shapes: ListItemShapes,
+    shapes: ListItemShapes? = null,
     onSave: (List<AiRequestHeader>) -> Unit,
 ) {
     var editing by remember { mutableStateOf(false) }
     val title = stringResource(R.string.settings_ai_config_custom_headers)
-    SegmentedListItem(
-        colors = settingsRowColors(),
-        checked = editing,
-        onCheckedChange = { editing = it },
-        shapes = shapes,
-        content = { Text(title) },
-        supportingContent = {
+    CouiSettingsRawItem(
+        title = { Text(title) },
+        summary = {
             Text(
                 headers.joinToString { it.name }.ifEmpty { stringResource(R.string.settings_ai_config_value_empty_placeholder) },
                 maxLines = 2,
             )
         },
+        onClick = { editing = true },
     )
     if (editing) {
         var draft by remember { mutableStateOf(headers) }

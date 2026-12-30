@@ -170,9 +170,8 @@ internal fun AccountsScreen(
             contentPadding = it,
             modifier =
                 Modifier
-                    .padding(horizontal = screenHorizontalPadding)
                     .padding(bottom = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
             state = lazyListState,
         ) {
             if (state.removalFailed) {
@@ -296,20 +295,15 @@ internal fun AccountsScreen(
                         enableDismissFromStartToEnd = false,
                         enableDismissFromEndToStart = data.isSuccess || data.isError,
                     ) {
-                        AccountItem(
-                            selected = isSwiping || isDragging,
+                        CouiSettingsGroup {
+                        CouiAccountItem(
                             userState = data,
-                            shapes = shape,
                             onClick = {
                                 state.setActiveAccount(it)
-                            },
-                            onLongClick = {
-                                showMenu = true
                             },
                             toLogin = toLogin,
                             toRelogin = toRelogin,
                             unavailableAccount = account.takeUnless { it.platformAvailable },
-                            toPlugins = toPlugins,
                             errorTrailingContent = overflowMenu,
                             trailingContent = { user ->
                                 Row(
@@ -351,6 +345,7 @@ internal fun AccountsScreen(
                                 }
                             },
                         )
+                        }
                     }
                 }
             }
@@ -384,6 +379,109 @@ internal fun AccountsScreen(
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+internal fun CouiAccountItem(
+    userState: UiState<UiProfile>,
+    onClick: (MicroBlogKey) -> Unit,
+    toLogin: () -> Unit,
+    toRelogin: (ReloginTarget) -> Unit = { toLogin() },
+    unavailableAccount: UiAccount? = null,
+    errorTrailingContent: (@Composable () -> Unit)? = null,
+    trailingContent: @Composable (UiProfile) -> Unit = { },
+    avatarSize: Dp = AvatarComponentDefaults.size,
+) {
+    userState
+        .onSuccess { data ->
+            CouiSettingsRawItem(
+                icon = {
+                    AvatarComponent(data = data.avatar, size = avatarSize)
+                },
+                title = {
+                    RichText(text = data.name, maxLines = 1)
+                },
+                summary = {
+                    Text(text = data.handle.display, maxLines = 1)
+                },
+                onClick = { onClick.invoke(data.key) },
+                trailing = {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        trailingContent.invoke(data)
+                    }
+                },
+            )
+        }.onLoading {
+            CouiSettingsRawItem(
+                icon = {
+                    AvatarComponent(
+                        data = null,
+                        modifier = Modifier.placeholder(true, shape = CircleShape),
+                        size = avatarSize,
+                    )
+                },
+                title = {
+                    Text(text = "Loading...", modifier = Modifier.placeholder(true))
+                },
+                summary = {},
+                onClick = {},
+            )
+        }.onError { throwable ->
+            val reloginTarget =
+                when (throwable) {
+                    is LoginExpiredException -> ReloginTarget(throwable.accountKey, throwable.platformId)
+                    is RequireReLoginException -> ReloginTarget(throwable.accountKey, throwable.platformId)
+                    else -> null
+                }
+            CouiSettingsRawItem(
+                icon = {
+                    if (throwable is UnsupportedPlatformException) {
+                        TabIcon(
+                            icon = unavailableAccount?.platformIcon ?: UiIcon.World.asType(),
+                            contentDescription = unavailableAccount?.platformDisplayName ?: throwable.platformId,
+                            size = avatarSize,
+                        )
+                    } else {
+                        ThemedIcon(
+                            FontAwesomeIcons.Solid.FaceSadTear,
+                            contentDescription = stringResource(id = R.string.account_item_error_title),
+                            color = ThemeIconData.Color.ImperialMagenta,
+                            size = avatarSize,
+                        )
+                    }
+                },
+                title = {
+                    when {
+                        throwable is UnsupportedPlatformException -> {
+                            Text(text = unavailableAccount?.platformDisplayNameText?.resolveText() ?: throwable.platformId)
+                        }
+                        reloginTarget != null -> {
+                            Text(
+                                text =
+                                    stringResource(
+                                        id = R.string.login_expired,
+                                        reloginTarget.accountKey.toString(),
+                                    ),
+                            )
+                        }
+                        else -> Text(text = stringResource(id = R.string.account_item_error_title))
+                    }
+                },
+                summary = {},
+                onClick = {},
+                trailing = {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        errorTrailingContent?.invoke()
+                    }
+                },
+            )
+        }
+}
+
 @Composable
 fun AccountItem(
     userState: UiState<UiProfile>,

@@ -2,10 +2,8 @@ package dev.dimension.flare.ui.screen.settings
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.ListItemShapes
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -19,12 +17,11 @@ import androidx.compose.ui.unit.dp
 import dev.dimension.flare.R
 import kotlinx.collections.immutable.toImmutableList
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun AiConfigTextSetting(
     title: String,
     value: String,
-    shapes: ListItemShapes,
+    shapes: ListItemShapes? = null,
     onConfirm: (String) -> Unit,
     placeholder: String = "",
     suggestions: List<String> = emptyList(),
@@ -35,18 +32,12 @@ internal fun AiConfigTextSetting(
     singleLine: Boolean = true,
 ) {
     var editing by remember { mutableStateOf(false) }
-    SegmentedListItem(
-        colors = settingsRowColors(),
-        checked = editing,
-        onCheckedChange = { editing = it },
-        shapes = shapes,
-        content = { Text(title) },
-        supportingContent = {
+    CouiSettingsRawItem(
+        title = { Text(title) },
+        summary = {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
-                    if (secret &&
-                        value.isNotEmpty()
-                    ) {
+                    if (secret && value.isNotEmpty()) {
                         "••••••••"
                     } else {
                         value.ifBlank { stringResource(R.string.settings_ai_config_value_empty_placeholder) }
@@ -65,7 +56,8 @@ internal fun AiConfigTextSetting(
                 }
             }
         },
-        trailingContent =
+        onClick = { editing = true },
+        trailing =
             onRetry?.let { retry ->
                 {
                     TextButton(onClick = retry) {

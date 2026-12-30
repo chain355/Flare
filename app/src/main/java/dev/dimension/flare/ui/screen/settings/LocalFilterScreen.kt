@@ -83,10 +83,9 @@ internal fun LocalFilterScreen(
             contentPadding = contentPadding,
             modifier =
                 Modifier
-                    .padding(horizontal = screenHorizontalPadding)
                     // 列表最后一项与屏幕底缘留 16dp。
                     .padding(bottom = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             if (state.mxgaState.hasXQtAccount) {
                 item {
@@ -103,30 +102,28 @@ internal fun LocalFilterScreen(
                 } else {
                     items(list.size) { index ->
                         val item = list[index]
-                        SegmentedListItem(
-                            colors = settingsRowColors(),
-                            onClick = {},
-                            shapes = ListItemDefaults.segmentedShapes2(index, list.size),
-                            content = {
-                                Text(text = item.keyword)
-                            },
-                            supportingContent =
-                                item.isRegex.takeIf { it }?.let {
-                                    {
-                                        Text(text = stringResource(id = R.string.local_filter_regex))
+                        CouiSettingsGroup {
+                            CouiSettingsRawItem(
+                                title = { Text(text = item.keyword) },
+                                summary =
+                                    item.isRegex.takeIf { it }?.let {
+                                        {
+                                            Text(text = stringResource(id = R.string.local_filter_regex))
+                                        }
+                                    },
+                                onClick = { edit(item.keyword) },
+                                trailing = {
+                                    IconButton(onClick = {
+                                        edit(item.keyword)
+                                    }) {
+                                        FAIcon(
+                                            FontAwesomeIcons.Solid.Pen,
+                                            contentDescription = stringResource(id = R.string.local_filter_edit_title),
+                                        )
                                     }
                                 },
-                            trailingContent = {
-                                IconButton(onClick = {
-                                    edit(item.keyword)
-                                }) {
-                                    FAIcon(
-                                        FontAwesomeIcons.Solid.Pen,
-                                        contentDescription = stringResource(id = R.string.local_filter_edit_title),
-                                    )
-                                }
-                            },
-                        )
+                            )
+                        }
                     }
                 }
             }
@@ -138,42 +135,30 @@ internal fun LocalFilterScreen(
 private fun MxgaSettingsSection(state: MxgaSettingsState) {
     val uriHandler = LocalUriHandler.current
     Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
-        SegmentedListItem(
-            colors = settingsRowColors(),
-            onClick = { state.setEnabled(!state.isEnabled) },
-            shapes = ListItemDefaults.segmentedShapes2(0, 2),
-            content = {
-                Text(text = stringResource(id = R.string.settings_mxga_filter_title))
-            },
-            supportingContent = {
-                Text(text = stringResource(id = R.string.settings_mxga_filter_description))
-            },
-            trailingContent = {
-                Switch(
-                    checked = state.isEnabled,
-                    onCheckedChange = state::setEnabled,
-                )
-            },
-        )
-        SegmentedListItem(
-            colors = settingsRowColors(),
-            onClick = state::refresh,
-            shapes = ListItemDefaults.segmentedShapes2(1, 2),
-            content = {
-                Text(text = stringResource(id = R.string.settings_mxga_refresh_title))
-            },
-            supportingContent = {
-                Text(text = mxgaStatusText(state))
-            },
-            trailingContent = {
-                if (state.isRefreshing) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(24.dp),
-                        strokeWidth = 2.dp,
-                    )
-                }
-            },
-        )
+        CouiSettingsGroup {
+            CouiSettingsSwitchItem(
+                title = stringResource(id = R.string.settings_mxga_filter_title),
+                summary = stringResource(id = R.string.settings_mxga_filter_description),
+                checked = state.isEnabled,
+                onCheckedChange = state::setEnabled,
+            )
+            CouiSettingsDivider()
+            CouiSettingsRawItem(
+                title = { Text(text = stringResource(id = R.string.settings_mxga_refresh_title)) },
+                summary = {
+                    Text(text = mxgaStatusText(state))
+                },
+                onClick = state::refresh,
+                trailing = {
+                    if (state.isRefreshing) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(24.dp),
+                            strokeWidth = 2.dp,
+                        )
+                    }
+                },
+            )
+        }
         TextButton(
             onClick = {
                 uriHandler.openUri("https://github.com/foru17/make-x-great-again")

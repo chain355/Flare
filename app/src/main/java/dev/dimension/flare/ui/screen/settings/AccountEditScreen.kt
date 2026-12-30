@@ -1236,21 +1236,19 @@ private fun ImageActionBottomSheet(
                 style = MaterialTheme.typography.titleLargeEmphasized,
                 modifier = Modifier.padding(horizontal = 4.dp),
             )
-            Column(
-                verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
-            ) {
+            CouiSettingsGroup {
                 actions.forEachIndexed { index, action ->
-                    SegmentedListItem(
+                    if (index > 0) CouiSettingsDivider()
+                    CouiSettingsRawItem(
                         onClick = action.onClick,
-                        shapes = ListItemDefaults.segmentedShapes2(index, actions.size),
-                        leadingContent = {
+                        icon = {
                             ThemedIcon(
                                 imageVector = action.icon,
                                 contentDescription = null,
                                 color = action.color,
                             )
                         },
-                        content = {
+                        title = {
                             Text(
                                 text = action.label,
                                 color =
@@ -1582,24 +1580,15 @@ private fun EditableToggleItem(
     onToggle: (Boolean) -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        SegmentedListItem(
-            onClick = {
-                if (enabled) {
-                    onToggle(!field.value)
-                }
-            },
-            enabled = enabled,
-            shapes = shapes,
-            content = { Text(text = field.label.resolveText()) },
-            supportingContent = field.description?.let { desc -> { Text(text = desc.resolveText()) } },
-            trailingContent = {
-                Switch(
-                    checked = field.value,
-                    onCheckedChange = onToggle,
-                    enabled = enabled,
-                )
-            },
-        )
+        CouiSettingsGroup {
+            CouiSettingsSwitchItem(
+                title = field.label.resolveText(),
+                summary = field.description?.resolveText(),
+                checked = field.value,
+                enabled = enabled,
+                onCheckedChange = { if (enabled) onToggle(it) },
+            )
+        }
         field.error?.let { error ->
             Text(
                 text = error.toDisplayText(),
@@ -1921,35 +1910,36 @@ private fun EditableKeyValueListField(
                 ) {
                     val addRowIndex = field.items.size
                     val addRowCount = (addRowIndex + 1).coerceAtLeast(1)
-                    SegmentedListItem(
-                        onClick = onAddItem,
-                        enabled = enabled,
-                        shapes = ListItemDefaults.segmentedShapes2(addRowIndex, addRowCount),
-                        leadingContent = {
-                            Box(
-                                modifier =
-                                    Modifier
-                                        .size(32.dp)
-                                        .clip(CircleShape)
-                                        .background(MaterialTheme.colorScheme.primaryContainer),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                FAIcon(
-                                    imageVector = FontAwesomeIcons.Solid.Plus,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(13.dp),
-                                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                    CouiSettingsGroup {
+                        CouiSettingsRawItem(
+                            onClick = onAddItem,
+                            enabled = enabled,
+                            icon = {
+                                Box(
+                                    modifier =
+                                        Modifier
+                                            .size(32.dp)
+                                            .clip(CircleShape)
+                                            .background(MaterialTheme.colorScheme.primaryContainer),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    FAIcon(
+                                        imageVector = FontAwesomeIcons.Solid.Plus,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(13.dp),
+                                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    )
+                                }
+                            },
+                            title = {
+                                Text(
+                                    text = UiText.Localized(UiStrings.AccountEditAddField).resolveText(),
+                                    style = MaterialTheme.typography.labelLargeEmphasized,
+                                    color = MaterialTheme.colorScheme.primary,
                                 )
-                            }
-                        },
-                        content = {
-                            Text(
-                                text = UiText.Localized(UiStrings.AccountEditAddField).resolveText(),
-                                style = MaterialTheme.typography.labelLargeEmphasized,
-                                color = MaterialTheme.colorScheme.primary,
-                            )
-                        },
-                    )
+                            },
+                        )
+                    }
                 }
             }
         }
@@ -2006,18 +1996,12 @@ private fun EditableSingleSelectField(
             }
             ?: noneLabel
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        SegmentedListItem(
-            checked = expanded,
-            onCheckedChange = {
-                if (enabled) {
-                    expanded = it
-                }
-            },
+        CouiSettingsGroup {
+        CouiSettingsRawItem(
             enabled = enabled,
-            shapes = shapes,
-            content = { Text(text = field.label.resolveText()) },
-            supportingContent = field.description?.let { desc -> { Text(text = desc.resolveText()) } },
-            trailingContent = {
+            title = { Text(text = field.label.resolveText()) },
+            summary = field.description?.let { desc -> { Text(text = desc.resolveText()) } },
+            trailing = {
                 Box {
                     FilledTonalButton(
                         onClick = {
@@ -2070,6 +2054,7 @@ private fun EditableSingleSelectField(
                 }
             },
         )
+        }
         field.error?.let { error ->
             Text(
                 text = error.toDisplayText(),
@@ -2109,28 +2094,30 @@ private fun AccountSettingEntriesSection(
                 modifier = Modifier.padding(start = 12.dp, bottom = 6.dp),
             )
         }
-        entries.forEachIndexed { index, entry ->
-            SegmentedListItem(
-                onClick = { onEntryClick(entry) },
-                shapes = ListItemDefaults.segmentedShapes2(index, entries.size),
-                leadingContent = {
-                    ThemedIcon(
-                        imageVector = entry.icon.toImageVector(),
-                        contentDescription = null,
-                        color = entry.icon.toSettingBadgeColor(),
-                    )
-                },
-                content = { Text(text = entry.title.resolveText()) },
-                supportingContent = entry.subtitle?.let { subtitle -> { Text(text = subtitle.resolveText()) } },
-                trailingContent = {
-                    FAIcon(
-                        imageVector = FontAwesomeIcons.Solid.ChevronRight,
-                        contentDescription = null,
-                        modifier = Modifier.size(14.dp),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                },
-            )
+        CouiSettingsGroup {
+            entries.forEachIndexed { index, entry ->
+                if (index > 0) CouiSettingsDivider()
+                CouiSettingsRawItem(
+                    onClick = { onEntryClick(entry) },
+                    icon = {
+                        ThemedIcon(
+                            imageVector = entry.icon.toImageVector(),
+                            contentDescription = null,
+                            color = entry.icon.toSettingBadgeColor(),
+                        )
+                    },
+                    title = { Text(text = entry.title.resolveText()) },
+                    summary = entry.subtitle?.let { subtitle -> { Text(text = subtitle.resolveText()) } },
+                    trailing = {
+                        FAIcon(
+                            imageVector = FontAwesomeIcons.Solid.ChevronRight,
+                            contentDescription = null,
+                            modifier = Modifier.size(14.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    },
+                )
+            }
         }
     }
 }

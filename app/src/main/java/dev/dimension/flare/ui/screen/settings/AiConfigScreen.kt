@@ -107,9 +107,8 @@ internal fun AiConfigScreen(onBack: () -> Unit) {
                 Modifier
                     .verticalScroll(rememberScrollState())
                     .padding(it)
-                    .padding(horizontal = screenHorizontalPadding)
                     .padding(bottom = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             states.forEach { state ->
                 val serverTitle = stringResource(id = R.string.settings_ai_config_server)
@@ -141,326 +140,252 @@ internal fun AiConfigScreen(onBack: () -> Unit) {
                     stringResource(
                         if (state.isAgentConfig) R.string.settings_ai_config_agent_title else R.string.settings_ai_config_basic_title,
                     ),
-                    modifier = Modifier.padding(vertical = 12.dp),
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
                     style = MaterialTheme.typography.titleMedium,
                 )
                 if (state.isAgentConfig) {
-                    SegmentedListItem(
-                        colors = settingsRowColors(),
-                        onClick = {
-                            state.setAIAgent(!state.aiAgent)
-                        },
-                        shapes = ListItemDefaults.first(),
-                        content = {
-                            Text(
-                                text = stringResource(id = R.string.settings_ai_config_enable_agent),
-                            )
-                        },
-                        supportingContent = {
-                            Text(
-                                text = stringResource(id = R.string.settings_ai_config_agent_description),
-                            )
-                        },
-                        trailingContent = {
-                            Switch(
-                                checked = state.aiAgent,
-                                onCheckedChange = {
-                                    state.setAIAgent(it)
-                                },
-                            )
-                        },
-                    )
-                    SegmentedListItem(
-                        colors = settingsRowColors(),
-                        onClick = { state.setUseSharedConfig(!state.useSharedConfig) },
-                        shapes = ListItemDefaults.item(),
-                        content = { Text(stringResource(R.string.settings_ai_config_use_shared)) },
-                        supportingContent = { Text(stringResource(R.string.settings_ai_config_use_shared_description)) },
-                        trailingContent = {
-                            Switch(checked = state.useSharedConfig, onCheckedChange = state::setUseSharedConfig)
-                        },
-                    )
-                    // 与「设置-主题-头像形状」同款：行尾「已选值 + 箭头」，弹出 COUI 单选列表菜单。
-                    SingleChoiceSettingsItem(
-                        headline = { Text(stringResource(R.string.settings_ai_config_agent_api)) },
-                        supporting = { },
-                        items =
-                            state.supportedAgentOpenAIApis
-                                .associateWith { agentOpenAIApiLabel(it) }
-                                .toPersistentMap(),
-                        selected = state.agentOpenAIApi,
-                        onSelected = state::setAgentOpenAIApi,
-                        shapes = ListItemDefaults.last(),
-                    )
-                    Spacer(modifier = Modifier.height(12.dp))
+                    CouiSettingsGroup {
+                        CouiSettingsSwitchItem(
+                            title = stringResource(id = R.string.settings_ai_config_enable_agent),
+                            summary = stringResource(id = R.string.settings_ai_config_agent_description),
+                            checked = state.aiAgent,
+                            onCheckedChange = state::setAIAgent,
+                        )
+                        CouiSettingsDivider()
+                        CouiSettingsSwitchItem(
+                            title = stringResource(R.string.settings_ai_config_use_shared),
+                            summary = stringResource(R.string.settings_ai_config_use_shared_description),
+                            checked = state.useSharedConfig,
+                            onCheckedChange = state::setUseSharedConfig,
+                        )
+                        CouiSettingsDivider()
+                        SingleChoiceSettingsItem(
+                            headline = { Text(stringResource(R.string.settings_ai_config_agent_api)) },
+                            supporting = { },
+                            items =
+                                state.supportedAgentOpenAIApis
+                                    .associateWith { agentOpenAIApiLabel(it) }
+                                    .toPersistentMap(),
+                            selected = state.agentOpenAIApi,
+                            onSelected = state::setAgentOpenAIApi,
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(4.dp))
                 }
                 if (!state.isAgentConfig || !state.useSharedConfig) {
-                    SingleChoiceSettingsItem(
-                        headline = { Text(text = stringResource(id = R.string.settings_ai_config_type)) },
-                        supporting = {
-                            Text(
-                                text = stringResource(id = R.string.settings_ai_config_type_description),
-                                style = MaterialTheme.typography.bodySmall,
-                            )
-                        },
-                        items =
-                            state.supportedTypes
-                                .associateWith { type ->
-                                    stringResource(
-                                        id =
-                                            when (type) {
-                                                AiTypeOption.OnDevice -> R.string.settings_ai_config_type_on_device
-                                                AiTypeOption.OpenAI -> R.string.settings_ai_config_type_openai
-                                            },
-                                    )
-                                }.toPersistentMap(),
-                        selected = state.aiType,
-                        onSelected = state::selectType,
-                        shapes =
-                            if (state.aiType == AiTypeOption.OpenAI) {
-                                ListItemDefaults.first()
-                            } else {
-                                ListItemDefaults.single()
-                            },
-                    )
-                    AnimatedVisibility(visible = state.aiType == AiTypeOption.OpenAI) {
-                        AiConfigTextSetting(
-                            title = serverTitle,
-                            value = state.openAIServerUrl,
-                            shapes = ListItemDefaults.item(),
-                            placeholder = serverHint,
-                            suggestions = state.serverSuggestions,
-                            hint = serverRequirementHint,
-                            onConfirm = state::setOpenAIServerUrl,
-                        )
-                    }
-                    AnimatedVisibility(visible = state.aiType == AiTypeOption.OpenAI) {
-                        AiConfigTextSetting(
-                            title = apiKeyTitle,
-                            value = state.openAIApiKey,
-                            shapes = ListItemDefaults.item(),
-                            placeholder = apiKeyHint,
-                            onConfirm = state::setOpenAIApiKey,
-                        )
-                    }
-                    AnimatedVisibility(visible = state.aiType == AiTypeOption.OpenAI) {
-                        AiConfigHeadersSetting(state.openAIHeaders, ListItemDefaults.item()) { state.setOpenAIHeaders(it) }
-                    }
-                    AnimatedVisibility(visible = state.aiType == AiTypeOption.OpenAI) {
+                    CouiSettingsGroup {
                         SingleChoiceSettingsItem(
-                            headline = { Text(text = stringResource(id = R.string.settings_ai_config_reasoning_effort)) },
+                            headline = { Text(text = stringResource(id = R.string.settings_ai_config_type)) },
                             supporting = {
                                 Text(
-                                    text = stringResource(id = R.string.settings_ai_config_reasoning_effort_description),
-                                    style = MaterialTheme.typography.bodySmall,
+                                    text = stringResource(id = R.string.settings_ai_config_type_description),
                                 )
                             },
                             items =
-                                state.supportedOpenAIReasoningEfforts
-                                    .associateWith { openAIReasoningEffortLabel(it) }
-                                    .toPersistentMap(),
-                            selected = state.openAIReasoningEffort,
-                            onSelected = { state.setOpenAIReasoningEffort(value = it) },
-                            shapes = ListItemDefaults.item(),
-                        )
-                    }
-                    AnimatedVisibility(visible = state.aiType == AiTypeOption.OpenAI) {
-                        SegmentedListItem(
-                            colors = settingsRowColors(),
-                            checked = state.textEditDialog?.field == AiConfigEditField.ContextWindow,
-                            onCheckedChange = { checked ->
-                                if (checked) {
-                                    state.setTextEditDialog(
-                                        TextEditDialogState(
-                                            field = AiConfigEditField.ContextWindow,
-                                            title = contextWindowTitle,
-                                            placeholder = contextWindowHint,
-                                            value = state.openAIContextWindow,
-                                            hint = contextWindowHint,
-                                            isValid = state::isValidOpenAIContextWindow,
-                                            onConfirm = { newValue ->
-                                                state.setOpenAIContextWindow(newValue)
-                                            },
-                                        ),
-                                    )
-                                } else if (state.textEditDialog?.field == AiConfigEditField.ContextWindow) {
-                                    state.setTextEditDialog(null)
-                                }
-                            },
-                            shapes = ListItemDefaults.item(),
-                            content = {
-                                Text(text = contextWindowTitle)
-                            },
-                            supportingContent =
-                                if (state.openAIContextWindow.isBlank()) {
-                                    null
-                                } else {
-                                    {
-                                        Text(
-                                            text = state.openAIContextWindow,
-                                            style = MaterialTheme.typography.bodySmall,
+                                state.supportedTypes
+                                    .associateWith { type ->
+                                        stringResource(
+                                            id =
+                                                when (type) {
+                                                    AiTypeOption.OnDevice -> R.string.settings_ai_config_type_on_device
+                                                    AiTypeOption.OpenAI -> R.string.settings_ai_config_type_openai
+                                                },
                                         )
-                                    }
-                                },
+                                    }.toPersistentMap(),
+                            selected = state.aiType,
+                            onSelected = state::selectType,
                         )
-                    }
-                    AnimatedVisibility(visible = state.aiType == AiTypeOption.OpenAI) {
-                        SegmentedListItem(
-                            colors = settingsRowColors(),
-                            checked = state.textEditDialog?.field == AiConfigEditField.ExtraBody,
-                            onCheckedChange = { checked ->
-                                if (checked) {
-                                    state.setTextEditDialog(
-                                        TextEditDialogState(
-                                            field = AiConfigEditField.ExtraBody,
-                                            title = extraBodyTitle,
-                                            placeholder = extraBodyHint,
-                                            value = state.openAIExtraBody,
-                                            onConfirm = { newValue ->
-                                                state.setOpenAIExtraBody(newValue)
-                                            },
-                                        ),
-                                    )
-                                } else if (state.textEditDialog?.field == AiConfigEditField.ExtraBody) {
-                                    state.setTextEditDialog(null)
-                                }
-                            },
-                            shapes = ListItemDefaults.item(),
-                            content = {
-                                Text(text = extraBodyTitle)
-                            },
-                            supportingContent =
-                                if (state.openAIExtraBody.isBlank()) {
-                                    null
-                                } else {
-                                    {
-                                        Text(
-                                            text = state.openAIExtraBody,
-                                            style = MaterialTheme.typography.bodySmall,
-                                        )
-                                    }
-                                },
-                        )
-                    }
-                    AnimatedVisibility(visible = state.aiType == AiTypeOption.OpenAI && !shouldShowManualModelInput) {
-                        run {
-                            val models = state.openAIModels.takeSuccess().orEmpty()
-                            val loading = state.openAIModels is UiState.Loading
-                            val selectable = models.isNotEmpty()
-                            // 行尾展示：已选模型 > 加载中 > 请选择 > 无可用模型。
-                            val selectedLabel =
-                                state.openAIModel.ifBlank {
-                                    when {
-                                        loading -> stringResource(id = R.string.settings_ai_config_model_loading)
-                                        models.isEmpty() -> stringResource(id = R.string.settings_ai_config_model_no_models)
-                                        else -> stringResource(id = R.string.settings_ai_config_model_select)
-                                    }
-                                }
-                            SingleChoiceSettingsItem(
-                                headline = { Text(text = stringResource(id = R.string.settings_ai_config_model)) },
-                                supporting = {
-                                    Text(
-                                        text = stringResource(id = R.string.settings_ai_config_model_description),
-                                        style = MaterialTheme.typography.bodySmall,
-                                    )
-                                },
-                                items =
-                                    models
-                                        .let { current ->
-                                            // 手动输入的模型不在列表里时补进去，保证行尾能显示已选值。
-                                            if (state.openAIModel.isNotBlank() && state.openAIModel !in current) {
-                                                listOf(state.openAIModel) + current
-                                            } else {
-                                                current
-                                            }
-                                        }
-                                        .associateWith { it }
-                                        .toPersistentMap(),
-                                selected = state.openAIModel,
-                                onSelected = state::setOpenAIModel,
-                                shapes = ListItemDefaults.last(),
-                                selectedLabel = selectedLabel,
-                                enabled = selectable,
-                            )
+                        AnimatedVisibility(visible = state.aiType == AiTypeOption.OpenAI) {
+                            Column {
+                                CouiSettingsDivider()
+                                AiConfigTextSetting(
+                                    title = serverTitle,
+                                    value = state.openAIServerUrl,
+                                    placeholder = serverHint,
+                                    suggestions = state.serverSuggestions,
+                                    hint = serverRequirementHint,
+                                    onConfirm = state::setOpenAIServerUrl,
+                                )
+                            }
                         }
-                    }
-                    AnimatedVisibility(visible = state.aiType == AiTypeOption.OpenAI && shouldShowManualModelInput) {
-                        AiConfigTextSetting(
-                            title = modelTitle,
-                            value = state.openAIModel,
-                            shapes = ListItemDefaults.last(),
-                            placeholder = modelPlaceholder,
-                            onConfirm = state::setOpenAIModel,
-                        )
+                        AnimatedVisibility(visible = state.aiType == AiTypeOption.OpenAI) {
+                            Column {
+                                CouiSettingsDivider()
+                                AiConfigTextSetting(
+                                    title = apiKeyTitle,
+                                    value = state.openAIApiKey,
+                                    placeholder = apiKeyHint,
+                                    onConfirm = state::setOpenAIApiKey,
+                                )
+                            }
+                        }
+                        AnimatedVisibility(visible = state.aiType == AiTypeOption.OpenAI) {
+                            Column {
+                                CouiSettingsDivider()
+                                AiConfigHeadersSetting(state.openAIHeaders, null) { state.setOpenAIHeaders(it) }
+                            }
+                        }
+                        AnimatedVisibility(visible = state.aiType == AiTypeOption.OpenAI) {
+                            Column {
+                                CouiSettingsDivider()
+                                SingleChoiceSettingsItem(
+                                    headline = { Text(text = stringResource(id = R.string.settings_ai_config_reasoning_effort)) },
+                                    supporting = {
+                                        Text(text = stringResource(id = R.string.settings_ai_config_reasoning_effort_description))
+                                    },
+                                    items =
+                                        state.supportedOpenAIReasoningEfforts
+                                            .associateWith { openAIReasoningEffortLabel(it) }
+                                            .toPersistentMap(),
+                                    selected = state.openAIReasoningEffort,
+                                    onSelected = { state.setOpenAIReasoningEffort(value = it) },
+                                )
+                            }
+                        }
+                        AnimatedVisibility(visible = state.aiType == AiTypeOption.OpenAI) {
+                            Column {
+                                CouiSettingsDivider()
+                                CouiSettingsRawItem(
+                                    title = { Text(text = contextWindowTitle) },
+                                    summary =
+                                        if (state.openAIContextWindow.isBlank()) {
+                                            null
+                                        } else {
+                                            { Text(text = state.openAIContextWindow) }
+                                        },
+                                    onClick = {
+                                        state.setTextEditDialog(
+                                            TextEditDialogState(
+                                                field = AiConfigEditField.ContextWindow,
+                                                title = contextWindowTitle,
+                                                placeholder = contextWindowHint,
+                                                value = state.openAIContextWindow,
+                                                hint = contextWindowHint,
+                                                isValid = state::isValidOpenAIContextWindow,
+                                                onConfirm = { newValue ->
+                                                    state.setOpenAIContextWindow(newValue)
+                                                },
+                                            ),
+                                        )
+                                    },
+                                )
+                            }
+                        }
+                        AnimatedVisibility(visible = state.aiType == AiTypeOption.OpenAI) {
+                            Column {
+                                CouiSettingsDivider()
+                                CouiSettingsRawItem(
+                                    title = { Text(text = extraBodyTitle) },
+                                    summary =
+                                        if (state.openAIExtraBody.isBlank()) {
+                                            null
+                                        } else {
+                                            { Text(text = state.openAIExtraBody) }
+                                        },
+                                    onClick = {
+                                        state.setTextEditDialog(
+                                            TextEditDialogState(
+                                                field = AiConfigEditField.ExtraBody,
+                                                title = extraBodyTitle,
+                                                placeholder = extraBodyHint,
+                                                value = state.openAIExtraBody,
+                                                onConfirm = { newValue ->
+                                                    state.setOpenAIExtraBody(newValue)
+                                                },
+                                            ),
+                                        )
+                                    },
+                                )
+                            }
+                        }
+                        AnimatedVisibility(visible = state.aiType == AiTypeOption.OpenAI && !shouldShowManualModelInput) {
+                            Column {
+                                CouiSettingsDivider()
+                                val models = state.openAIModels.takeSuccess().orEmpty()
+                                val loading = state.openAIModels is UiState.Loading
+                                val selectable = models.isNotEmpty()
+                                val selectedLabel =
+                                    state.openAIModel.ifBlank {
+                                        when {
+                                            loading -> stringResource(id = R.string.settings_ai_config_model_loading)
+                                            models.isEmpty() -> stringResource(id = R.string.settings_ai_config_model_no_models)
+                                            else -> stringResource(id = R.string.settings_ai_config_model_select)
+                                        }
+                                    }
+                                SingleChoiceSettingsItem(
+                                    headline = { Text(text = stringResource(id = R.string.settings_ai_config_model)) },
+                                    supporting = {
+                                        Text(text = stringResource(id = R.string.settings_ai_config_model_description))
+                                    },
+                                    items =
+                                        models
+                                            .let { current ->
+                                                if (state.openAIModel.isNotBlank() && state.openAIModel !in current) {
+                                                    listOf(state.openAIModel) + current
+                                                } else {
+                                                    current
+                                                }
+                                            }
+                                            .associateWith { it }
+                                            .toPersistentMap(),
+                                    selected = state.openAIModel,
+                                    onSelected = state::setOpenAIModel,
+                                    selectedLabel = selectedLabel,
+                                    enabled = selectable,
+                                )
+                            }
+                        }
+                        AnimatedVisibility(visible = state.aiType == AiTypeOption.OpenAI && shouldShowManualModelInput) {
+                            Column {
+                                CouiSettingsDivider()
+                                AiConfigTextSetting(
+                                    title = modelTitle,
+                                    value = state.openAIModel,
+                                    placeholder = modelPlaceholder,
+                                    onConfirm = state::setOpenAIModel,
+                                )
+                            }
+                        }
                     }
                 }
                 if (!state.isAgentConfig) {
-                    Spacer(modifier = Modifier.height(12.dp))
-                    SegmentedListItem(
-                        colors = settingsRowColors(),
-                        onClick = {
-                            state.setAITldr(!state.aiTldr)
-                        },
-                        shapes =
-                            if (state.aiTldr) {
-                                ListItemDefaults.first()
-                            } else {
-                                ListItemDefaults.single()
-                            },
-                        content = {
-                            Text(
-                                text = stringResource(id = R.string.settings_ai_config_enable_tldr),
-                            )
-                        },
-                        supportingContent = {
-                            Text(
-                                text = stringResource(id = R.string.settings_ai_config_tldr_description),
-                            )
-                        },
-                        trailingContent = {
-                            Switch(
-                                checked = state.aiTldr,
-                                onCheckedChange = {
-                                    state.setAITldr(it)
-                                },
-                            )
-                        },
-                    )
-                    AnimatedVisibility(visible = state.aiTldr) {
-                        SegmentedListItem(
-                            colors = settingsRowColors(),
-                            checked = state.textEditDialog?.field == AiConfigEditField.TldrPrompt,
-                            onCheckedChange = { checked ->
-                                if (checked) {
-                                    state.setTextEditDialog(
-                                        TextEditDialogState(
-                                            field = AiConfigEditField.TldrPrompt,
-                                            title = tldrPromptTitle,
-                                            placeholder = "",
-                                            value = state.tldrPrompt,
-                                            onConfirm = { newValue ->
-                                                state.setTldrPrompt(newValue)
-                                            },
-                                        ),
-                                    )
-                                } else if (state.textEditDialog?.field == AiConfigEditField.TldrPrompt) {
-                                    state.setTextEditDialog(null)
-                                }
-                            },
-                            shapes = ListItemDefaults.last(),
-                            content = {
-                                Text(text = tldrPromptTitle)
-                            },
-                            supportingContent = {
-                                Text(
-                                    text =
-                                        state.tldrPrompt.ifBlank {
-                                            stringResource(id = R.string.settings_ai_config_value_empty_placeholder)
-                                        },
-                                    style = MaterialTheme.typography.bodySmall,
-                                )
-                            },
+                    Spacer(modifier = Modifier.height(4.dp))
+                    CouiSettingsGroup {
+                        CouiSettingsSwitchItem(
+                            title = stringResource(id = R.string.settings_ai_config_enable_tldr),
+                            summary = stringResource(id = R.string.settings_ai_config_tldr_description),
+                            checked = state.aiTldr,
+                            onCheckedChange = state::setAITldr,
                         )
+                        AnimatedVisibility(visible = state.aiTldr) {
+                            Column {
+                                CouiSettingsDivider()
+                                CouiSettingsRawItem(
+                                    title = { Text(text = tldrPromptTitle) },
+                                    summary = {
+                                        Text(
+                                            text =
+                                                state.tldrPrompt.ifBlank {
+                                                    stringResource(id = R.string.settings_ai_config_value_empty_placeholder)
+                                                },
+                                        )
+                                    },
+                                    onClick = {
+                                        state.setTextEditDialog(
+                                            TextEditDialogState(
+                                                field = AiConfigEditField.TldrPrompt,
+                                                title = tldrPromptTitle,
+                                                placeholder = "",
+                                                value = state.tldrPrompt,
+                                                onConfirm = { newValue ->
+                                                    state.setTldrPrompt(newValue)
+                                                },
+                                            ),
+                                        )
+                                    },
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -718,9 +643,8 @@ internal fun TranslationConfigScreen(onBack: () -> Unit) {
                 Modifier
                     .verticalScroll(rememberScrollState())
                     .padding(it)
-                    .padding(horizontal = screenHorizontalPadding)
                     .padding(bottom = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             val translatePromptTitle = stringResource(id = R.string.settings_ai_config_translate_prompt)
             val deepLApiKeyTitle = stringResource(id = R.string.settings_ai_config_translate_provider_deepl_api_key)
@@ -732,189 +656,108 @@ internal fun TranslationConfigScreen(onBack: () -> Unit) {
             val hasProviderSettings =
                 state.translateProvider != TranslateProviderOption.GoogleWeb &&
                     state.translateProvider != TranslateProviderOption.IndexTranslate
-            // 与「设置-主题-头像形状」同款：行尾「已选值 + 箭头」+ COUI 单选列表菜单。
-            run {
-                val pluginProviders = state.pluginTranslateProviders
-                val selectedPluginName =
-                    pluginProviders.firstOrNull { it.pluginId == state.selectedTranslationPluginId }?.name?.resolveText()
-                val options =
-                    buildList {
-                        state.supportedTranslateProviders.forEach { provider ->
-                            add(provider.toString() to translateProviderOptionLabel(provider))
+            CouiSettingsGroup {
+                run {
+                    val pluginProviders = state.pluginTranslateProviders
+                    val selectedPluginName =
+                        pluginProviders.firstOrNull { it.pluginId == state.selectedTranslationPluginId }?.name?.resolveText()
+                    val options =
+                        buildList {
+                            state.supportedTranslateProviders.forEach { provider ->
+                                add(provider.toString() to translateProviderOptionLabel(provider))
+                            }
+                            pluginProviders.forEach { plugin ->
+                                add("plugin:${plugin.pluginId}" to plugin.name.resolveText())
+                            }
                         }
-                        pluginProviders.forEach { plugin ->
-                            add("plugin:${plugin.pluginId}" to plugin.name.resolveText())
-                        }
-                    }
-                val selectedKey =
-                    pluginProviders
-                        .firstOrNull { it.pluginId == state.selectedTranslationPluginId }
-                        ?.let { "plugin:${it.pluginId}" }
-                        ?: state.translateProvider.toString()
-                SingleChoiceSettingsItem(
-                    headline = { Text(text = stringResource(id = R.string.settings_ai_config_translate_provider)) },
-                    supporting = {
-                        Text(
-                            text = stringResource(id = R.string.settings_ai_config_translate_provider_description),
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                    },
-                    items = options.toMap().let { it }.toPersistentMap(),
-                    selected = selectedKey,
-                    onSelected = { key ->
-                        if (key.startsWith("plugin:")) {
-                            state.selectTranslationPlugin(key.removePrefix("plugin:"))
-                        } else {
-                            state.supportedTranslateProviders
-                                .firstOrNull { it.toString() == key }
-                                ?.let(state::selectTranslateProvider)
-                        }
-                    },
-                    shapes = ListItemDefaults.first(),
-                    selectedLabel = selectedPluginName,
-                )
-            }
-            SegmentedListItem(
-                colors = settingsRowColors(),
-                onClick = {
-                    state.setPreTranslate(!state.preTranslate)
-                },
-                shapes = ListItemDefaults.item(),
-                content = {
-                    Text(
-                        text = stringResource(id = R.string.settings_ai_config_enable_pre_translation),
-                    )
-                },
-                supportingContent = {
-                    Text(
-                        text = stringResource(id = R.string.settings_ai_config_pre_translation_description),
-                    )
-                },
-                trailingContent = {
-                    Switch(
-                        checked = state.preTranslate,
-                        onCheckedChange = {
-                            state.setPreTranslate(it)
+                    val selectedKey =
+                        pluginProviders
+                            .firstOrNull { it.pluginId == state.selectedTranslationPluginId }
+                            ?.let { "plugin:${it.pluginId}" }
+                            ?: state.translateProvider.toString()
+                    SingleChoiceSettingsItem(
+                        headline = { Text(text = stringResource(id = R.string.settings_ai_config_translate_provider)) },
+                        supporting = {
+                            Text(text = stringResource(id = R.string.settings_ai_config_translate_provider_description))
                         },
-                    )
-                },
-            )
-            SegmentedListItem(
-                colors = settingsRowColors(),
-                onClick = {
-                    state.setShowOriginalWithTranslation(!state.showOriginalWithTranslation)
-                },
-                shapes =
-                    if (state.preTranslate || hasProviderSettings) {
-                        ListItemDefaults.item()
-                    } else {
-                        ListItemDefaults.last()
-                    },
-                content = {
-                    Text(text = stringResource(id = R.string.settings_translation_show_original_with_translation))
-                },
-                supportingContent = {
-                    Text(text = stringResource(id = R.string.settings_translation_show_original_with_translation_description))
-                },
-                trailingContent = {
-                    Switch(
-                        checked = state.showOriginalWithTranslation,
-                        onCheckedChange = state::setShowOriginalWithTranslation,
-                    )
-                },
-            )
-            AnimatedVisibility(state.preTranslate) {
-                Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
-                    SegmentedListItem(
-                        colors = settingsRowColors(),
-                        onClick = {
-                            state.setPreferPlatformTranslation(!state.preferPlatformTranslation)
-                        },
-                        shapes = ListItemDefaults.item(),
-                        content = {
-                            Text(text = stringResource(id = R.string.settings_translation_prefer_platform))
-                        },
-                        supportingContent = {
-                            Text(text = stringResource(id = R.string.settings_translation_prefer_platform_description))
-                        },
-                        trailingContent = {
-                            Switch(
-                                checked = state.preferPlatformTranslation,
-                                onCheckedChange = state::setPreferPlatformTranslation,
-                            )
-                        },
-                    )
-                    SegmentedListItem(
-                        colors = settingsRowColors(),
-                        checked = state.showExcludedLanguagesDialog,
-                        onCheckedChange = { checked ->
-                            state.setShowExcludedLanguagesDialog(checked)
-                        },
-                        shapes =
-                            if (hasProviderSettings) {
-                                ListItemDefaults.item()
+                        items = options.toMap().let { it }.toPersistentMap(),
+                        selected = selectedKey,
+                        onSelected = { key ->
+                            if (key.startsWith("plugin:")) {
+                                state.selectTranslationPlugin(key.removePrefix("plugin:"))
                             } else {
-                                ListItemDefaults.last()
-                            },
-                        content = {
-                            Text(text = excludedLanguagesTitle)
+                                state.supportedTranslateProviders
+                                    .firstOrNull { it.toString() == key }
+                                    ?.let(state::selectTranslateProvider)
+                            }
                         },
-                        supportingContent = {
-                            Text(
-                                text =
-                                    state.autoTranslateExcludedLanguages
-                                        .takeIf { it.isNotEmpty() }
-                                        ?.joinToString()
-                                        ?: emptyPlaceholder,
-                                style = MaterialTheme.typography.bodySmall,
-                            )
-                        },
+                        selectedLabel = selectedPluginName,
                     )
                 }
-            }
-            AnimatedVisibility(
-                visible = hasProviderSettings,
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
-                    when (state.translateProvider) {
-                        TranslateProviderOption.AI -> {
-                            Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
-                                SegmentedListItem(
-                                    colors = settingsRowColors(),
-                                    checked = state.textEditDialog?.field == TranslationEditField.TranslatePrompt,
-                                    onCheckedChange = { checked ->
-                                        if (checked) {
-                                            state.setTextEditDialog(
-                                                TranslationTextEditDialogState(
-                                                    field = TranslationEditField.TranslatePrompt,
-                                                    title = translatePromptTitle,
-                                                    placeholder = "",
-                                                    value = state.translatePrompt,
-                                                    onConfirm = { newValue ->
-                                                        state.setTranslatePrompt(newValue)
-                                                    },
-                                                ),
-                                            )
-                                        } else if (state.textEditDialog?.field == TranslationEditField.TranslatePrompt) {
-                                            state.setTextEditDialog(null)
-                                        }
-                                    },
-                                    shapes = ListItemDefaults.item(),
-                                    content = {
-                                        Text(text = translatePromptTitle)
-                                    },
-                                    supportingContent = {
-                                        Text(
-                                            text = state.translatePrompt.ifBlank { emptyPlaceholder },
-                                            style = MaterialTheme.typography.bodySmall,
+                CouiSettingsDivider()
+                CouiSettingsSwitchItem(
+                    title = stringResource(id = R.string.settings_ai_config_enable_pre_translation),
+                    summary = stringResource(id = R.string.settings_ai_config_pre_translation_description),
+                    checked = state.preTranslate,
+                    onCheckedChange = state::setPreTranslate,
+                )
+                CouiSettingsDivider()
+                CouiSettingsSwitchItem(
+                    title = stringResource(id = R.string.settings_translation_show_original_with_translation),
+                    summary = stringResource(id = R.string.settings_translation_show_original_with_translation_description),
+                    checked = state.showOriginalWithTranslation,
+                    onCheckedChange = state::setShowOriginalWithTranslation,
+                )
+                AnimatedVisibility(state.preTranslate) {
+                    Column {
+                        CouiSettingsDivider()
+                        CouiSettingsSwitchItem(
+                            title = stringResource(id = R.string.settings_translation_prefer_platform),
+                            summary = stringResource(id = R.string.settings_translation_prefer_platform_description),
+                            checked = state.preferPlatformTranslation,
+                            onCheckedChange = state::setPreferPlatformTranslation,
+                        )
+                        CouiSettingsDivider()
+                        CouiSettingsRawItem(
+                            title = { Text(text = excludedLanguagesTitle) },
+                            summary = {
+                                Text(
+                                    text =
+                                        state.autoTranslateExcludedLanguages
+                                            .takeIf { it.isNotEmpty() }
+                                            ?.joinToString()
+                                            ?: emptyPlaceholder,
+                                )
+                            },
+                            onClick = { state.setShowExcludedLanguagesDialog(true) },
+                        )
+                    }
+                }
+                AnimatedVisibility(visible = hasProviderSettings) {
+                    Column {
+                        when (state.translateProvider) {
+                            TranslateProviderOption.AI -> {
+                                CouiSettingsDivider()
+                                CouiSettingsRawItem(
+                                    title = { Text(text = translatePromptTitle) },
+                                    summary = { Text(text = state.translatePrompt.ifBlank { emptyPlaceholder }) },
+                                    onClick = {
+                                        state.setTextEditDialog(
+                                            TranslationTextEditDialogState(
+                                                field = TranslationEditField.TranslatePrompt,
+                                                title = translatePromptTitle,
+                                                placeholder = "",
+                                                value = state.translatePrompt,
+                                                onConfirm = { newValue ->
+                                                    state.setTranslatePrompt(newValue)
+                                                },
+                                            ),
                                         )
                                     },
                                 )
-                                SegmentedListItem(
-                                    colors = settingsRowColors(),
-                                    onClick = {},
-                                    shapes = ListItemDefaults.last(),
-                                    content = {
+                                CouiSettingsDivider()
+                                CouiSettingsRawItem(
+                                    title = {
                                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                             Text(text = stringResource(id = R.string.settings_translation_ai_test_title))
                                             Text(
@@ -955,16 +798,16 @@ internal fun TranslationConfigScreen(onBack: () -> Unit) {
                                             }
                                         }
                                     },
+                                    onClick = {},
                                 )
                             }
-                        }
 
-                        TranslateProviderOption.DeepL -> {
-                            SegmentedListItem(
-                                colors = settingsRowColors(),
-                                checked = state.textEditDialog?.field == TranslationEditField.DeepLApiKey,
-                                onCheckedChange = { checked ->
-                                    if (checked) {
+                            TranslateProviderOption.DeepL -> {
+                                CouiSettingsDivider()
+                                CouiSettingsRawItem(
+                                    title = { Text(text = deepLApiKeyTitle) },
+                                    summary = { Text(text = state.deepLApiKey.ifBlank { emptyPlaceholder }) },
+                                    onClick = {
                                         state.setTextEditDialog(
                                             TranslationTextEditDialogState(
                                                 field = TranslationEditField.DeepLApiKey,
@@ -976,56 +819,23 @@ internal fun TranslationConfigScreen(onBack: () -> Unit) {
                                                 },
                                             ),
                                         )
-                                    } else if (state.textEditDialog?.field == TranslationEditField.DeepLApiKey) {
-                                        state.setTextEditDialog(null)
-                                    }
-                                },
-                                shapes = ListItemDefaults.item(),
-                                content = {
-                                    Text(text = deepLApiKeyTitle)
-                                },
-                                supportingContent = {
-                                    Text(
-                                        text = state.deepLApiKey.ifBlank { emptyPlaceholder },
-                                        style = MaterialTheme.typography.bodySmall,
-                                    )
-                                },
-                            )
-                            SegmentedListItem(
-                                colors = settingsRowColors(),
-                                onClick = {
-                                    state.setDeepLUsePro(!state.deepLUsePro)
-                                },
-                                shapes = ListItemDefaults.last(),
-                                content = {
-                                    Text(text = stringResource(id = R.string.settings_ai_config_translate_provider_deepl_use_pro))
-                                },
-                                supportingContent = {
-                                    Text(
-                                        text =
-                                            stringResource(
-                                                id = R.string.settings_ai_config_translate_provider_deepl_use_pro_description,
-                                            ),
-                                        style = MaterialTheme.typography.bodySmall,
-                                    )
-                                },
-                                trailingContent = {
-                                    Switch(
-                                        checked = state.deepLUsePro,
-                                        onCheckedChange = {
-                                            state.setDeepLUsePro(it)
-                                        },
-                                    )
-                                },
-                            )
-                        }
+                                    },
+                                )
+                                CouiSettingsDivider()
+                                CouiSettingsSwitchItem(
+                                    title = stringResource(id = R.string.settings_ai_config_translate_provider_deepl_use_pro),
+                                    summary = stringResource(id = R.string.settings_ai_config_translate_provider_deepl_use_pro_description),
+                                    checked = state.deepLUsePro,
+                                    onCheckedChange = state::setDeepLUsePro,
+                                )
+                            }
 
-                        TranslateProviderOption.GoogleCloud -> {
-                            SegmentedListItem(
-                                colors = settingsRowColors(),
-                                checked = state.textEditDialog?.field == TranslationEditField.GoogleCloudApiKey,
-                                onCheckedChange = { checked ->
-                                    if (checked) {
+                            TranslateProviderOption.GoogleCloud -> {
+                                CouiSettingsDivider()
+                                CouiSettingsRawItem(
+                                    title = { Text(text = googleCloudApiKeyTitle) },
+                                    summary = { Text(text = state.googleCloudApiKey.ifBlank { emptyPlaceholder }) },
+                                    onClick = {
                                         state.setTextEditDialog(
                                             TranslationTextEditDialogState(
                                                 field = TranslationEditField.GoogleCloudApiKey,
@@ -1037,29 +847,16 @@ internal fun TranslationConfigScreen(onBack: () -> Unit) {
                                                 },
                                             ),
                                         )
-                                    } else if (state.textEditDialog?.field == TranslationEditField.GoogleCloudApiKey) {
-                                        state.setTextEditDialog(null)
-                                    }
-                                },
-                                content = {
-                                    Text(text = googleCloudApiKeyTitle)
-                                },
-                                supportingContent = {
-                                    Text(
-                                        text = state.googleCloudApiKey.ifBlank { emptyPlaceholder },
-                                        style = MaterialTheme.typography.bodySmall,
-                                    )
-                                },
-                                shapes = ListItemDefaults.last(),
-                            )
-                        }
+                                    },
+                                )
+                            }
 
-                        TranslateProviderOption.LibreTranslate -> {
-                            SegmentedListItem(
-                                colors = settingsRowColors(),
-                                checked = state.textEditDialog?.field == TranslationEditField.LibreTranslateBaseUrl,
-                                onCheckedChange = { checked ->
-                                    if (checked) {
+                            TranslateProviderOption.LibreTranslate -> {
+                                CouiSettingsDivider()
+                                CouiSettingsRawItem(
+                                    title = { Text(text = libreTranslateBaseUrlTitle) },
+                                    summary = { Text(text = state.libreTranslateBaseUrl.ifBlank { emptyPlaceholder }) },
+                                    onClick = {
                                         state.setTextEditDialog(
                                             TranslationTextEditDialogState(
                                                 field = TranslationEditField.LibreTranslateBaseUrl,
@@ -1071,26 +868,13 @@ internal fun TranslationConfigScreen(onBack: () -> Unit) {
                                                 },
                                             ),
                                         )
-                                    } else if (state.textEditDialog?.field == TranslationEditField.LibreTranslateBaseUrl) {
-                                        state.setTextEditDialog(null)
-                                    }
-                                },
-                                shapes = ListItemDefaults.item(),
-                                content = {
-                                    Text(text = libreTranslateBaseUrlTitle)
-                                },
-                                supportingContent = {
-                                    Text(
-                                        text = state.libreTranslateBaseUrl.ifBlank { emptyPlaceholder },
-                                        style = MaterialTheme.typography.bodySmall,
-                                    )
-                                },
-                            )
-                            SegmentedListItem(
-                                colors = settingsRowColors(),
-                                checked = state.textEditDialog?.field == TranslationEditField.LibreTranslateApiKey,
-                                onCheckedChange = { checked ->
-                                    if (checked) {
+                                    },
+                                )
+                                CouiSettingsDivider()
+                                CouiSettingsRawItem(
+                                    title = { Text(text = libreTranslateApiKeyTitle) },
+                                    summary = { Text(text = state.libreTranslateApiKey.ifBlank { emptyPlaceholder }) },
+                                    onClick = {
                                         state.setTextEditDialog(
                                             TranslationTextEditDialogState(
                                                 field = TranslationEditField.LibreTranslateApiKey,
@@ -1102,24 +886,12 @@ internal fun TranslationConfigScreen(onBack: () -> Unit) {
                                                 },
                                             ),
                                         )
-                                    } else if (state.textEditDialog?.field == TranslationEditField.LibreTranslateApiKey) {
-                                        state.setTextEditDialog(null)
-                                    }
-                                },
-                                shapes = ListItemDefaults.last(),
-                                content = {
-                                    Text(text = libreTranslateApiKeyTitle)
-                                },
-                                supportingContent = {
-                                    Text(
-                                        text = state.libreTranslateApiKey.ifBlank { emptyPlaceholder },
-                                        style = MaterialTheme.typography.bodySmall,
-                                    )
-                                },
-                            )
-                        }
+                                    },
+                                )
+                            }
 
-                        TranslateProviderOption.GoogleWeb, TranslateProviderOption.Plugin, TranslateProviderOption.IndexTranslate -> {}
+                            TranslateProviderOption.GoogleWeb, TranslateProviderOption.Plugin, TranslateProviderOption.IndexTranslate -> {}
+                        }
                     }
                 }
             }
@@ -1327,42 +1099,28 @@ private fun ExcludedLanguagesDialog(
                         items = filteredOptions,
                         key = { it.tag },
                     ) { option ->
-                        val index = filteredOptions.indexOf(option)
-                        SegmentedListItem(
-                            colors = settingsRowColors(),
-                            checked = option.tag in selected,
-                            onCheckedChange = { checked ->
-                                selected =
-                                    if (checked) {
-                                        selected + option.tag
-                                    } else {
-                                        selected - option.tag
-                                    }
-                            },
-                            shapes = ListItemDefaults.segmentedShapes2(index, filteredOptions.size),
-                            content = {
-                                Text(text = option.label)
-                            },
-                            supportingContent = {
-                                if (option.label != option.tag) {
-                                    Text(text = option.tag)
-                                }
-                            },
-                            trailingContent = {
-                                Checkbox(
-                                    checked = option.tag in selected,
-                                    onCheckedChange = { checked ->
-                                        selected =
-                                            if (checked) {
-                                                selected + option.tag
-                                            } else {
-                                                selected - option.tag
-                                            }
-                                    },
-                                )
-                            },
-                            modifier =
-                                Modifier.clickable {
+                        CouiSettingsGroup {
+                            CouiSettingsRawItem(
+                                title = { Text(text = option.label) },
+                                summary = if (option.label != option.tag) {
+                                    { Text(text = option.tag) }
+                                } else {
+                                    null
+                                },
+                                trailing = {
+                                    Checkbox(
+                                        checked = option.tag in selected,
+                                        onCheckedChange = { checked ->
+                                            selected =
+                                                if (checked) {
+                                                    selected + option.tag
+                                                } else {
+                                                    selected - option.tag
+                                                }
+                                        },
+                                    )
+                                },
+                                onClick = {
                                     selected =
                                         if (option.tag in selected) {
                                             selected - option.tag
@@ -1370,7 +1128,8 @@ private fun ExcludedLanguagesDialog(
                                             selected + option.tag
                                         }
                                 },
-                        )
+                            )
+                        }
                     }
                 }
             }

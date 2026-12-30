@@ -1035,32 +1035,31 @@ internal fun PluginManagementList(
         }
         state.runtimeIssues.forEach { issue ->
             item(key = "runtime:${issue.pluginId}") {
-                SegmentedListItem(
-                    colors = settingsRowColors(),
-                    onClick = {},
-                    shapes = ListItemDefaults.segmentedShapes2(0, 1),
-                    content = { Text(runtimeIssueMessage(issue.code)) },
-                    supportingContent = { Text(issue.pluginId) },
-                    trailingContent = {
-                        TextButton(
-                            enabled = !state.busy,
-                            onClick = { onRetryRuntime(issue.pluginId) },
-                        ) {
-                            Text(stringResource(R.string.plugin_retry))
-                        }
-                    },
-                )
+                CouiSettingsGroup {
+                    CouiSettingsRawItem(
+                        title = { Text(runtimeIssueMessage(issue.code)) },
+                        summary = { Text(issue.pluginId) },
+                        onClick = {},
+                        trailing = {
+                            TextButton(
+                                enabled = !state.busy,
+                                onClick = { onRetryRuntime(issue.pluginId) },
+                            ) {
+                                Text(stringResource(R.string.plugin_retry))
+                            }
+                        },
+                    )
+                }
             }
         }
         if (state.items.isEmpty()) {
             item(key = "empty") {
-                SegmentedListItem(
-                    colors = settingsRowColors(),
-                    onClick = {},
-                    shapes = ListItemDefaults.segmentedShapes2(0, 1),
-                    content = { Text(stringResource(R.string.plugin_empty)) },
-                    supportingContent = { Text(stringResource(R.string.settings_plugins_subtitle)) },
-                )
+                CouiSettingsGroup {
+                    CouiSettingsItem(
+                        title = stringResource(R.string.plugin_empty),
+                        summary = stringResource(R.string.settings_plugins_subtitle),
+                    )
+                }
             }
         } else {
             itemsIndexed(
@@ -1264,17 +1263,17 @@ private fun MessageItem(
     title: String,
     isError: Boolean,
 ) {
-    SegmentedListItem(
-        colors = settingsRowColors(),
-        onClick = {},
-        shapes = ListItemDefaults.segmentedShapes2(0, 1),
-        content = {
-            Text(
-                title,
-                color = if (isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
-            )
-        },
-    )
+    CouiSettingsGroup {
+        CouiSettingsRawItem(
+            title = {
+                Text(
+                    title,
+                    color = if (isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                )
+            },
+            onClick = {},
+        )
+    }
 }
 
 @Composable

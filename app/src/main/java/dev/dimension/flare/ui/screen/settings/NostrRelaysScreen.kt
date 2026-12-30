@@ -1,10 +1,11 @@
 package dev.dimension.flare.ui.screen.settings
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import dev.dimension.flare.ui.component.CouiAlertDialog as AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import dev.dimension.flare.ui.component.CouiIconButton as IconButton
@@ -23,6 +24,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import compose.icons.FontAwesomeIcons
 import compose.icons.fontawesomeicons.Solid
 import compose.icons.fontawesomeicons.solid.Plus
@@ -104,47 +106,39 @@ internal fun NostrRelaysScreen(
             Modifier
                 .nestedScroll(topAppBarScrollBehavior.nestedScrollConnection),
     ) {
-        LazyColumn(
-            contentPadding = it,
+        Column(
             modifier =
                 Modifier
-                    .padding(horizontal = screenHorizontalPadding),
-            verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
+                    .verticalScroll(rememberScrollState())
+                    .padding(it)
+                    .padding(bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             if (relays.isNullOrEmpty()) {
-                item {
-                    SegmentedListItem(
-                        colors = settingsRowColors(),
-                        onClick = {},
-                        shapes = ListItemDefaults.single(),
-                        content = {
-                            Text(text = stringResource(id = R.string.settings_nostr_relays_empty))
-                        },
+                CouiSettingsGroup {
+                    CouiSettingsItem(
+                        title = stringResource(id = R.string.settings_nostr_relays_empty),
                     )
                 }
             } else {
-                itemsIndexed(relays, key = { _, item -> item }) { index, item ->
-                    SegmentedListItem(
-                        colors = settingsRowColors(),
-                        onClick = {},
-                        shapes = ListItemDefaults.segmentedShapes2(index, relays.size),
-                        content = {
-                            Text(text = item, maxLines = 1)
-                        },
-                        trailingContent = {
-                            IconButton(
-                                onClick = {
-                                    state.removeRelay(item)
-                                },
-                            ) {
-                                FAIcon(
-                                    imageVector = FontAwesomeIcons.Solid.Trash,
-                                    contentDescription = stringResource(id = R.string.delete),
-                                    tint = MaterialTheme.colorScheme.error,
-                                )
-                            }
-                        },
-                    )
+                CouiSettingsGroup {
+                    relays.forEachIndexed { index, item ->
+                        if (index > 0) CouiSettingsDivider()
+                        CouiSettingsRawItem(
+                            title = { Text(text = item, maxLines = 1) },
+                            trailing = {
+                                IconButton(
+                                    onClick = { state.removeRelay(item) },
+                                ) {
+                                    FAIcon(
+                                        imageVector = FontAwesomeIcons.Solid.Trash,
+                                        contentDescription = stringResource(id = R.string.delete),
+                                        tint = MaterialTheme.colorScheme.error,
+                                    )
+                                }
+                            },
+                        )
+                    }
                 }
             }
         }

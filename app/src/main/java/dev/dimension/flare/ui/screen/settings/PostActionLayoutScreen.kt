@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
@@ -20,6 +21,7 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import dev.dimension.flare.ui.component.CouiIconButton as IconButton
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.SegmentedListItem
 import com.itos.coui.switch.Switch
 import androidx.compose.material3.Text
@@ -137,7 +139,7 @@ internal fun PostActionLayoutScreen(onBack: () -> Unit) {
             state = lazyListState,
             contentPadding = contentPadding,
             verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
-            modifier = Modifier.padding(horizontal = screenHorizontalPadding),
+            modifier = Modifier.padding(bottom = 16.dp),
         ) {
             item(key = "preview_and_enabled") {
                 Column(
@@ -145,11 +147,10 @@ internal fun PostActionLayoutScreen(onBack: () -> Unit) {
                 ) {
                     val hasPreview = state.sampleStatus.isSuccess
                     state.sampleStatus.onSuccess { sample ->
-                        SegmentedListItem(
-                            colors = settingsRowColors(),
-                            onClick = {},
-                            shapes = ListItemDefaults.first(),
-                            contentPadding = PaddingValues(0.dp),
+                        Surface(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                            shape = ListItemDefaults.first().shape,
+                            color = settingsRowColors().containerColor,
                         ) {
                             CompositionLocalProvider(
                                 LocalTimelineAppearance provides timelineAppearance.copy(postActionLayout = config),
@@ -162,27 +163,16 @@ internal fun PostActionLayoutScreen(onBack: () -> Unit) {
                         }
                     }
 
-                    SegmentedListItem(
-                        colors = settingsRowColors(),
-                        onClick = {
-                            updateConfig(config.copy(enabled = !config.enabled))
-                        },
-                        shapes = if (hasPreview) ListItemDefaults.last() else ListItemDefaults.single(),
-                        content = {
-                            Text(text = stringResource(id = R.string.settings_post_action_layout_enable))
-                        },
-                        supportingContent = {
-                            Text(text = stringResource(id = R.string.settings_post_action_layout_enable_description))
-                        },
-                        trailingContent = {
-                            Switch(
-                                checked = config.enabled,
-                                onCheckedChange = {
-                                    updateConfig(config.copy(enabled = it))
-                                },
-                            )
-                        },
-                    )
+                    CouiSettingsGroup {
+                        CouiSettingsSwitchItem(
+                            title = stringResource(id = R.string.settings_post_action_layout_enable),
+                            summary = stringResource(id = R.string.settings_post_action_layout_enable_description),
+                            checked = config.enabled,
+                            onCheckedChange = {
+                                updateConfig(config.copy(enabled = it))
+                            },
+                        )
+                    }
                 }
             }
 
@@ -263,14 +253,11 @@ private fun LazyListScope.postActionSection(
     }
     if (families.isEmpty()) {
         item(key = "${placement.name}_empty") {
-            SegmentedListItem(
-                colors = settingsRowColors(),
-                onClick = {},
-                shapes = ListItemDefaults.single(),
-                content = {
-                    Text(text = stringResource(id = R.string.settings_post_action_layout_empty))
-                },
-            )
+            CouiSettingsGroup {
+                CouiSettingsItem(
+                    title = stringResource(id = R.string.settings_post_action_layout_empty),
+                )
+            }
         }
     } else {
         itemsIndexed(
@@ -310,27 +297,24 @@ private fun LazyItemScope.PostActionFamilyRow(
     ReorderableItem(reorderableState, key = key) { isDragging ->
         val elevation by animateDpAsState(if (isDragging) 4.dp else 0.dp)
         var showMenu by remember { mutableStateOf(false) }
-        SegmentedListItem(
-            colors = settingsRowColors(),
-            elevation = ListItemDefaults.elevation(elevation),
-            selected = isDragging,
-            onClick = {
-                showMenu = true
-            },
-            shapes = ListItemDefaults.segmentedShapes2(index, totalCount),
-            leadingContent = {
-                FAIcon(
-                    imageVector = family.icon.toImageVector(),
-                    contentDescription = null,
-                )
-            },
-            content = {
-                Text(text = stringResource(id = family.labelRes))
-            },
-            trailingContent = {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
+        CouiSettingsGroup {
+            CouiSettingsRawItem(
+                onClick = {
+                    showMenu = true
+                },
+                icon = {
+                    FAIcon(
+                        imageVector = family.icon.toImageVector(),
+                        contentDescription = null,
+                    )
+                },
+                title = {
+                    Text(text = stringResource(id = family.labelRes))
+                },
+                trailing = {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
                     IconButton(
                         modifier =
                             Modifier.draggableHandle(
@@ -406,9 +390,10 @@ private fun LazyItemScope.PostActionFamilyRow(
                             onItemClick = { action -> action() },
                         )
                     }
-                }
-            },
-        )
+                    }
+                },
+            )
+        }
     }
 }
 

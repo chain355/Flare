@@ -10,7 +10,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -28,6 +31,7 @@ import com.itos.coui.menu.rememberCouiMenuAnchor
 import com.itos.coui.switch.Switch
 import com.itos.coui.text.CouiTextKind
 import com.itos.coui.text.Text as CouiText
+import com.itos.coui.text.rememberCouiTextStyle
 import dev.dimension.flare.ui.component.CouiChoiceMenu
 import dev.dimension.flare.ui.component.CouiSelectArrowIcon
 import dev.dimension.flare.ui.component.FAIcon
@@ -67,7 +71,11 @@ internal fun CouiSettingsItem(
     onClick: (() -> Unit)? = null,
     icon: (@Composable () -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null,
-    contentPadding: PaddingValues = PaddingValues(),
+    contentPadding: PaddingValues =
+        PaddingValues(
+            horizontal = CouiPageDefaults.rowPadding,
+            vertical = CouiPageDefaults.contentPadding,
+        ),
 ) {
     val colors = CouiPageDefaults.themeColors()
     val titleSlot: @Composable () -> Unit = {
@@ -93,6 +101,7 @@ internal fun CouiSettingsItem(
         Item(
             modifier = modifier,
             icon = icon,
+            iconSize = 40.dp,
             summary = summaryContent,
             trailing = trailing ?: {},
             onClick = click,
@@ -123,20 +132,47 @@ internal fun CouiSettingsRawItem(
     onClick: (() -> Unit)? = null,
     icon: (@Composable () -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null,
-    contentPadding: PaddingValues = PaddingValues(),
+    contentPadding: PaddingValues =
+        PaddingValues(
+            horizontal = CouiPageDefaults.rowPadding,
+            vertical = CouiPageDefaults.contentPadding,
+        ),
 ) {
     val click = onClick ?: {}
-    val summaryContent: @Composable () -> Unit = summary ?: {}
+    val colors = CouiPageDefaults.themeColors()
+    val titleStyle = rememberCouiTextStyle(CouiTextKind.ItemTitle)
+    val summaryStyle = rememberCouiTextStyle(CouiTextKind.ItemSummary)
+    val titleColor = if (enabled) colors.title else colors.disabled
+    val summaryColor = if (enabled) colors.summary else colors.disabled
+    val titleContent: @Composable () -> Unit = {
+        CompositionLocalProvider(
+            LocalTextStyle provides titleStyle,
+            LocalContentColor provides titleColor,
+        ) {
+            title()
+        }
+    }
+    val summaryContent: @Composable () -> Unit = {
+        if (summary != null) {
+            CompositionLocalProvider(
+                LocalTextStyle provides summaryStyle,
+                LocalContentColor provides summaryColor,
+            ) {
+                summary()
+            }
+        }
+    }
     if (icon != null) {
         Item(
             modifier = modifier,
             icon = icon,
+            iconSize = 40.dp,
             summary = summaryContent,
             trailing = trailing ?: {},
             onClick = click,
             enabled = enabled,
             contentPadding = contentPadding,
-            title = title,
+            title = titleContent,
         )
     } else {
         Item(
@@ -146,7 +182,7 @@ internal fun CouiSettingsRawItem(
             onClick = click,
             enabled = enabled,
             contentPadding = contentPadding,
-            title = title,
+            title = titleContent,
         )
     }
 }
@@ -196,14 +232,32 @@ internal fun <T> SingleChoiceSettingsItem(
     var showMenu by remember { mutableStateOf(false) }
     val menuAnchor = rememberCouiMenuAnchor()
     val colors = CouiPageDefaults.themeColors()
+    val titleStyle = rememberCouiTextStyle(CouiTextKind.ItemTitle)
+    val summaryStyle = rememberCouiTextStyle(CouiTextKind.ItemSummary)
+    val titleColor = if (enabled) colors.title else colors.disabled
+    val summaryColor = if (enabled) colors.summary else colors.disabled
     Box(modifier = modifier.fillMaxWidth()) {
         Item(
             modifier =
                 Modifier
                     .fillMaxWidth()
                     .couiMenuAnchor(menuAnchor),
-            title = headline,
-            summary = supporting,
+            title = {
+                CompositionLocalProvider(
+                    LocalTextStyle provides titleStyle,
+                    LocalContentColor provides titleColor,
+                ) {
+                    headline()
+                }
+            },
+            summary = {
+                CompositionLocalProvider(
+                    LocalTextStyle provides summaryStyle,
+                    LocalContentColor provides summaryColor,
+                ) {
+                    supporting()
+                }
+            },
             onClick = {
                 if (enabled) {
                     menuAnchor.open { showMenu = true }

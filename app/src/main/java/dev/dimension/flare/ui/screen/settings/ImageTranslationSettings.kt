@@ -2,6 +2,7 @@ package dev.dimension.flare.ui.screen.settings
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.padding
 import dev.dimension.flare.ui.component.FlareMenuItem
@@ -36,120 +37,107 @@ internal fun ColumnScope.ImageTranslationSettingsSection() {
     ImageTranslationSettingsSection(state)
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun ColumnScope.ImageTranslationSettingsSection(state: ImageTranslationSettingsPresenter.State) {
-    val fieldOffset = if (state.config.provider == ImageTranslationProvider.OpenAIImages) 2 else 1
     val headersAfter =
         if (state.config.provider == ImageTranslationProvider.OpenAIImages && !state.useSharedConfig) {
             state.fields.indexOfFirst { it.id == "apiKey" }
         } else {
             -1
         }
-    val rowCount = state.fields.size + fieldOffset + if (headersAfter >= 0) 1 else 0
-    Text(
-        imageTranslationText("Image translation"),
-        style = MaterialTheme.typography.titleMedium,
-        modifier = Modifier.padding(vertical = 12.dp),
-    )
-    // 与「设置-主题-头像形状」同款：行尾「已选值 + 箭头」+ COUI 单选列表菜单。
-    SingleChoiceSettingsItem(
-        headline = { Text(imageTranslationText("Image translation provider")) },
-        supporting = {
-            Text(
-                stringResource(R.string.settings_ai_config_translate_provider_description),
-                style = MaterialTheme.typography.bodySmall,
-            )
-        },
-        items = state.providers.associateWith { imageTranslationText(it.title) }.toPersistentMap(),
-        selected = state.config.provider,
-        onSelected = state::selectProvider,
-        shapes = ListItemDefaults.segmentedShapes2(0, rowCount),
-    )
-    if (state.config.provider == ImageTranslationProvider.OpenAIImages) {
-        SegmentedListItem(
-            colors = settingsRowColors(),
-            onClick = { state.setUseSharedConfig(!state.useSharedConfig) },
-            shapes = ListItemDefaults.segmentedShapes2(1, rowCount),
-            content = { Text(stringResource(R.string.settings_ai_config_use_shared)) },
-            supportingContent = { Text(stringResource(R.string.image_translation_use_shared_description)) },
-            trailingContent = {
-                Switch(checked = state.useSharedConfig, onCheckedChange = state::setUseSharedConfig)
+    val footer =
+        buildString {
+            append(stringResource(R.string.image_translation_description))
+            if (state.config.provider == ImageTranslationProvider.Qwen) {
+                append("\n\n")
+                append(stringResource(R.string.image_translation_qwen_note))
+            }
+        }
+    CouiSettingsGroup(
+        title = imageTranslationText("Image translation"),
+        footer = footer,
+    ) {
+        // 与「设置-主题-头像形状」同款：行尾「已选值 + 箭头」+ COUI 单选列表菜单。
+        SingleChoiceSettingsItem(
+            headline = { Text(imageTranslationText("Image translation provider")) },
+            supporting = {
+                Text(
+                    stringResource(R.string.settings_ai_config_translate_provider_description),
+                    style = MaterialTheme.typography.bodySmall,
+                )
             },
+            items = state.providers.associateWith { imageTranslationText(it.title) }.toPersistentMap(),
+            selected = state.config.provider,
+            onSelected = state::selectProvider,
         )
-    }
-    state.fields.forEachIndexed { index, field ->
-        val rowIndex = index + fieldOffset + if (headersAfter in 0 until index) 1 else 0
-        val value = state.config.value(field.id)
-        val options = field.choices.ifEmpty { field.suggestions }
-        AnimatedVisibility(visible = !state.useSharedConfig || !field.isSharedAIField) {
-            if (field.isSelectionField) {
-                run {
-                    val loading = field.loading
-                    val options2 = options
-                    val selectable = options2.isNotEmpty()
-                    val selectedLabel =
-                        when {
-                            value.isNotBlank() -> imageTranslationText(field.choiceTitle(value))
-                            loading -> stringResource(R.string.settings_ai_config_model_loading)
-                            options2.isEmpty() -> {
-                                stringResource(
-                                    if (field.failed) {
-                                        R.string.settings_ai_config_model_error
-                                    } else {
-                                        R.string.settings_ai_config_model_no_models
-                                    },
-                                )
+        if (state.config.provider == ImageTranslationProvider.OpenAIImages) {
+            CouiSettingsDivider()
+            CouiSettingsSwitchItem(
+                title = stringResource(R.string.settings_ai_config_use_shared),
+                summary = stringResource(R.string.image_translation_use_shared_description),
+                checked = state.useSharedConfig,
+                onCheckedChange = state::setUseSharedConfig,
+            )
+        }
+        state.fields.forEachIndexed { index, field ->
+            val value = state.config.value(field.id)
+            val options = field.choices.ifEmpty { field.suggestions }
+            AnimatedVisibility(visible = !state.useSharedConfig || !field.isSharedAIField) {
+                Column {
+                    CouiSettingsDivider()
+                    if (field.isSelectionField) {
+                        val loading = field.loading
+                        val selectable = options.isNotEmpty()
+                        val selectedLabel =
+                            when {
+                                value.isNotBlank() -> imageTranslationText(field.choiceTitle(value))
+                                loading -> stringResource(R.string.settings_ai_config_model_loading)
+                                options.isEmpty() -> {
+                                    stringResource(
+                                        if (field.failed) {
+                                            R.string.settings_ai_config_model_error
+                                        } else {
+                                            R.string.settings_ai_config_model_no_models
+                                        },
+                                    )
+                                }
+                                else -> stringResource(R.string.settings_ai_config_value_empty_placeholder)
                             }
-                            else -> stringResource(R.string.settings_ai_config_value_empty_placeholder)
+                        SingleChoiceSettingsItem(
+                            headline = { Text(imageTranslationText(field.title)) },
+                            supporting = {},
+                            items = options.associateWith { imageTranslationText(field.choiceTitle(it)) }.toPersistentMap(),
+                            selected = value,
+                            onSelected = { state.setField(field.id, it) },
+                            selectedLabel = selectedLabel,
+                            enabled = selectable,
+                        )
+                    } else {
+                        key(state.config.provider, field.id) {
+                            AiConfigTextSetting(
+                                title = imageTranslationText(field.title),
+                                value = value,
+                                placeholder = field.placeholder,
+                                suggestions = field.editSuggestions,
+                                secret = field.secret,
+                                singleLine = !field.multiline,
+                                onConfirm = { state.setField(field.id, it.trim()) },
+                            )
                         }
-                    SingleChoiceSettingsItem(
-                        headline = { Text(imageTranslationText(field.title)) },
-                        supporting = {},
-                        items = options2.associateWith { imageTranslationText(field.choiceTitle(it)) }.toPersistentMap(),
-                        selected = value,
-                        onSelected = { state.setField(field.id, it) },
-                        shapes = ListItemDefaults.segmentedShapes2(rowIndex, rowCount),
-                        selectedLabel = selectedLabel,
-                        enabled = selectable,
-                    )
+                    }
                 }
-            } else {
-                key(state.config.provider, field.id) {
-                    AiConfigTextSetting(
-                        title = imageTranslationText(field.title),
-                        value = value,
-                        shapes = ListItemDefaults.segmentedShapes2(rowIndex, rowCount),
-                        placeholder = field.placeholder,
-                        suggestions = field.editSuggestions,
-                        secret = field.secret,
-                        singleLine = !field.multiline,
-                        onConfirm = { state.setField(field.id, it.trim()) },
+            }
+            if (index == headersAfter) {
+                Column {
+                    CouiSettingsDivider()
+                    AiConfigHeadersSetting(
+                        state.config.openAIHeaders,
+                        null,
+                        state::setIndependentOpenAIHeaders,
                     )
                 }
             }
         }
-        if (index == headersAfter) {
-            AiConfigHeadersSetting(
-                state.config.openAIHeaders,
-                ListItemDefaults.segmentedShapes2(rowIndex + 1, rowCount),
-                state::setIndependentOpenAIHeaders,
-            )
-        }
-    }
-    Text(
-        stringResource(R.string.image_translation_description),
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(16.dp),
-    )
-    if (state.config.provider == ImageTranslationProvider.Qwen) {
-        Text(
-            stringResource(R.string.image_translation_qwen_note),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(16.dp),
-        )
     }
 }
 

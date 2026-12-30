@@ -98,8 +98,7 @@ internal fun LocalFilterEditDialog(
         Column(
             modifier =
                 Modifier
-                    .padding(contentPadding)
-                    .padding(horizontal = screenHorizontalPadding),
+                    .padding(contentPadding),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             // COUI 输入框（图五胶囊样式）：玻璃底 + 占位提示 + 聚焦清除按钮。
@@ -107,101 +106,52 @@ internal fun LocalFilterEditDialog(
                 state = state.input,
                 placeholder = stringResource(id = R.string.local_filter_keyword_hint),
                 label = stringResource(id = R.string.local_filter_keyword),
-                modifier = Modifier.fillMaxWidth(),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp),
             )
-            Column(
-                verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
-            ) {
-                SegmentedListItem(
-                    colors = settingsRowColors(),
-                    onClick = {
-                        state.setForTimeline(!state.forTimeline)
-                    },
-                    shapes = ListItemDefaults.first(),
-                    content = {
-                        Text(text = stringResource(id = R.string.local_filter_for_timeline))
-                    },
-                    trailingContent = {
-                        Switch(
-                            checked = state.forTimeline,
-                            onCheckedChange = state::setForTimeline,
-                        )
-                    },
+            CouiSettingsGroup {
+                CouiSettingsSwitchItem(
+                    title = stringResource(id = R.string.local_filter_for_timeline),
+                    checked = state.forTimeline,
+                    onCheckedChange = state::setForTimeline,
                 )
-                SegmentedListItem(
-                    colors = settingsRowColors(),
-                    onClick = {
-                        state.setForNotification(!state.forNotification)
-                    },
-                    shapes = ListItemDefaults.item(),
-                    content = {
-                        Text(text = stringResource(id = R.string.local_filter_for_notification))
-                    },
-                    trailingContent = {
-                        Switch(
-                            checked = state.forNotification,
-                            onCheckedChange = state::setForNotification,
-                        )
-                    },
+                CouiSettingsDivider()
+                CouiSettingsSwitchItem(
+                    title = stringResource(id = R.string.local_filter_for_notification),
+                    checked = state.forNotification,
+                    onCheckedChange = state::setForNotification,
                 )
-                SegmentedListItem(
-                    colors = settingsRowColors(),
-                    onClick = {
-                        state.setForSearch(!state.forSearch)
-                    },
-                    shapes = ListItemDefaults.item(),
-                    content = {
-                        Text(text = stringResource(id = R.string.local_filter_for_search))
-                    },
-                    trailingContent = {
-                        Switch(
-                            checked = state.forSearch,
-                            onCheckedChange = state::setForSearch,
-                        )
-                    },
+                CouiSettingsDivider()
+                CouiSettingsSwitchItem(
+                    title = stringResource(id = R.string.local_filter_for_search),
+                    checked = state.forSearch,
+                    onCheckedChange = state::setForSearch,
                 )
-                SegmentedListItem(
-                    colors = settingsRowColors(),
-                    onClick = {
-                        state.setIsRegex(!state.isRegex)
-                    },
-                    shapes = ListItemDefaults.last(),
-                    content = {
-                        Text(text = stringResource(id = R.string.local_filter_regex))
-                    },
-                    trailingContent = {
-                        Switch(
-                            checked = state.isRegex,
-                            onCheckedChange = state::setIsRegex,
-                        )
-                    },
+                CouiSettingsDivider()
+                CouiSettingsSwitchItem(
+                    title = stringResource(id = R.string.local_filter_regex),
+                    checked = state.isRegex,
+                    onCheckedChange = state::setIsRegex,
                 )
             }
             Spacer(modifier = Modifier.weight(1f))
             if (keyword != null) {
-                SegmentedListItem(
-                    colors = settingsRowColors(),
-                    onClick = {
-                        state.delete()
-                        onBack()
-                    },
-                    // 底部操作按钮与屏幕边缘留 16dp，避免紧贴导航条。
-                    modifier = Modifier.padding(bottom = 16.dp),
-                    shapes = ListItemDefaults.single(),
-                    content = {
-                        Text(
-                            text = stringResource(id = R.string.local_filter_delete),
-                            color = MaterialTheme.colorScheme.error,
-                        )
-                    },
-                    trailingContent = {
-                        FAIcon(
-                            FontAwesomeIcons.Solid.Trash,
-                            contentDescription = stringResource(id = R.string.delete),
-                            tint = MaterialTheme.colorScheme.error,
-                        )
-                    },
-                )
+                CouiSettingsGroup {
+                    CouiSettingsRawItem(
+                        title = {
+                            Text(
+                                text = stringResource(id = R.string.local_filter_delete),
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        },
+                        onClick = {
+                            state.delete()
+                            onBack()
+                        },
+                    )
+                }
             }
         }
     }
