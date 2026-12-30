@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.ListItemShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -22,6 +21,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalUriHandler
@@ -51,8 +52,10 @@ import java.time.format.DateTimeParseException
 import java.time.format.FormatStyle
 
 /**
- * 已安装/市场插件条目统一改为 COUI 原生 Group 卡片样式，与设置页保持一致。
- * 旧的 Material Surface + ListItemShapes 分段卡片已移除（shapes 参数保留兼容调用方）。
+ * 插件条目内容（不带独立卡片）：外层由调用方放进同一个 CouiSettingsGroup，形成整张大卡片。
+ *
+ * - 已安装列表：图标、标题/说明、右侧操作按钮垂直中线对齐。
+ * - 云端仓库列表：首行「图标 + 标题 + 操作按钮」垂直中线对齐；说明等文本在下方单独成行，并与图标左对齐。
  */
 @Composable
 internal fun PluginListRow(
@@ -62,73 +65,83 @@ internal fun PluginListRow(
     sourceUrl: String?,
     version: String?,
     updatedAt: String?,
-    shapes: ListItemShapes,
     actions: @Composable RowScope.() -> Unit,
     description: String? = null,
     details: @Composable () -> Unit = {},
+    marketplaceLayout: Boolean = false,
+    modifier: Modifier = Modifier,
 ) {
     val uriHandler = LocalUriHandler.current
-    CouiSettingsGroup {
-        BoxWithConstraints(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .then(
-                        if (sourceUrl != null) {
-                            Modifier.clickable(onClickLabel = stringResource(R.string.plugin_marketplace_repository)) {
-                                uriHandler.openUri(sourceUrl)
-                            }
-                        } else {
-                            Modifier.semantics(mergeDescendants = true) {}
-                        },
-                    ),
-        ) {
-            val compact = maxWidth < 280.dp
-            val gap = if (compact) 6.dp else 10.dp
-            val maxActionsWidth = (maxWidth / 2).coerceAtLeast(96.dp)
+    BoxWithConstraints(
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .then(
+                    if (sourceUrl != null) {
+                        Modifier.clickable(onClickLabel = stringResource(R.string.plugin_marketplace_repository)) {
+                            uriHandler.openUri(sourceUrl)
+                        }
+                    } else {
+                        Modifier.semantics(mergeDescendants = true) {}
+                    },
+                ),
+    ) {
+        val compact = maxWidth < 280.dp
+        val gap = if (compact) 6.dp else 10.dp
+        val maxActionsWidth = (maxWidth / 2).coerceAtLeast(96.dp)
+        val iconSize = if (compact) 28.dp else 40.dp
+
+        if (marketplaceLayout) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(gap),
+                ) {
+                    PluginRowIcon(iconPath = iconPath, iconSize = iconSize)
+                    Box(modifier = Modifier.weight(1f)) {
+                        CouiText(text = name, kind = CouiTextKind.ItemTitle)
+                    }
+                    Row(
+                        modifier = Modifier.widthIn(max = maxActionsWidth),
+                        verticalAlignment = Alignment.CenterVertically,
+                        content = actions,
+                    )
+                }
+                PluginTextBlock(
+                    source = source,
+                    sourceUrl = sourceUrl,
+                    version = version,
+                    updatedAt = updatedAt,
+                    description = description,
+                    details = details,
+                )
+            }
+        } else {
             Row(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(gap),
             ) {
-                Row(modifier = Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(gap)) {
-                    Box(
-                        modifier =
-                            Modifier
-                                .size(if (compact) 28.dp else 40.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(MaterialTheme.colorScheme.surfaceContainerHighest),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        if (iconPath.isNullOrBlank()) {
-                            FAIcon(FontAwesomeIcons.Solid.PuzzlePiece, contentDescription = null)
-                        } else {
-                            AsyncImage(
-                                model = File(iconPath),
-                                contentDescription = null,
-                                contentScale = ContentScale.Fit,
-                                modifier = Modifier.fillMaxSize(),
-                            )
-                        }
-                    }
+                Row(
+                    modifier = Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(gap),
+                ) {
+                    PluginRowIcon(iconPath = iconPath, iconSize = iconSize)
                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         CouiText(text = name, kind = CouiTextKind.ItemTitle)
-                        if (sourceUrl != null) {
-                            val linkStyle = SpanStyle(color = MaterialTheme.colorScheme.primary, textDecoration = TextDecoration.Underline)
-                            Text(
-                                buildAnnotatedString {
-                                    withLink(LinkAnnotation.Url(sourceUrl, TextLinkStyles(linkStyle))) { append(source) }
-                                },
-                                style = MaterialTheme.typography.bodyMedium,
-                            )
-                        } else if (source.isNotBlank()) {
-                            CouiText(text = source, kind = CouiTextKind.ItemSummary)
-                        }
-                        if (!description.isNullOrBlank()) {
-                            CouiText(text = description, kind = CouiTextKind.ItemSummary)
-                        }
-                        PluginReleaseMetadata(version, updatedAt)
-                        details()
+                        PluginTextBlock(
+                            source = source,
+                            sourceUrl = sourceUrl,
+                            version = version,
+                            updatedAt = updatedAt,
+                            description = description,
+                            details = details,
+                        )
                     }
                 }
                 Row(
@@ -139,6 +152,69 @@ internal fun PluginListRow(
             }
         }
     }
+}
+
+@Composable
+private fun PluginRowIcon(
+    iconPath: String?,
+    iconSize: Dp,
+) {
+    Box(
+        modifier =
+            Modifier
+                .size(iconSize)
+                .clip(RoundedCornerShape(10.dp))
+                .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (iconPath.isNullOrBlank()) {
+            FAIcon(FontAwesomeIcons.Solid.PuzzlePiece, contentDescription = null)
+        } else {
+            AsyncImage(
+                model = File(iconPath),
+                contentDescription = null,
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+    }
+}
+
+internal fun pluginCardShape(
+    index: Int,
+    count: Int,
+    radius: Dp = 20.dp,
+): Shape {
+    val top = if (index <= 0) radius else 0.dp
+    val bottom = if (index >= count - 1) radius else 0.dp
+    return RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom)
+}
+
+@Composable
+private fun PluginTextBlock(
+    source: String,
+    sourceUrl: String?,
+    version: String?,
+    updatedAt: String?,
+    description: String?,
+    details: @Composable () -> Unit,
+) {
+    if (!description.isNullOrBlank()) {
+        CouiText(text = description, kind = CouiTextKind.ItemSummary)
+    }
+    if (!sourceUrl.isNullOrBlank()) {
+        val linkStyle = SpanStyle(color = MaterialTheme.colorScheme.primary, textDecoration = TextDecoration.Underline)
+        Text(
+            buildAnnotatedString {
+                withLink(LinkAnnotation.Url(sourceUrl, TextLinkStyles(linkStyle))) { append(source) }
+            },
+            style = MaterialTheme.typography.bodyMedium,
+        )
+    } else if (source.isNotBlank()) {
+        CouiText(text = source, kind = CouiTextKind.ItemSummary)
+    }
+    PluginReleaseMetadata(version, updatedAt)
+    details()
 }
 
 @Composable

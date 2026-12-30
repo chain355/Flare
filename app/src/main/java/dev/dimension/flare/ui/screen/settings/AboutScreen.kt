@@ -48,13 +48,10 @@ import java.util.Locale
 import compose.icons.FontAwesomeIcons
 import compose.icons.fontawesomeicons.Brands
 import compose.icons.fontawesomeicons.Solid
-import compose.icons.fontawesomeicons.brands.Discord
 import compose.icons.fontawesomeicons.brands.Github
-import compose.icons.fontawesomeicons.brands.Telegram
 import compose.icons.fontawesomeicons.solid.Lock
 import dev.dimension.flare.BuildConfig
 import dev.dimension.flare.R
-import dev.dimension.flare.model.ilink
 import dev.dimension.flare.ui.component.BackButton
 import dev.dimension.flare.ui.component.FlareLargeFlexibleTopAppBar
 import dev.dimension.flare.ui.component.FlareScaffold
@@ -153,38 +150,12 @@ internal fun AboutScreen(onBack: () -> Unit) {
             CouiSettingsGroup {
                 CouiSettingsRawItem(
                     title = { Text(text = stringResource(id = R.string.settings_about_source_code)) },
-                    summary = { Text(text = "https://github.com/flaresocialapp/Flare") },
-                    onClick = { uriHandler.openUri("https://github.com/flaresocialapp/Flare") },
+                    summary = { Text(text = "https://github.com/chain355/Flare") },
+                    onClick = { uriHandler.openUri("https://github.com/chain355/Flare") },
                     icon = {
                         Icon(
                             imageVector = FontAwesomeIcons.Brands.Github,
                             contentDescription = "GitHub",
-                            modifier = Modifier.size(24.dp),
-                        )
-                    },
-                )
-                CouiSettingsDivider()
-                CouiSettingsRawItem(
-                    title = { Text(text = stringResource(id = R.string.settings_about_telegram)) },
-                    summary = { Text(text = stringResource(id = R.string.settings_about_telegram_description)) },
-                    onClick = { uriHandler.openUri(ilink) },
-                    icon = {
-                        Icon(
-                            imageVector = FontAwesomeIcons.Brands.Telegram,
-                            contentDescription = stringResource(id = R.string.settings_about_telegram),
-                            modifier = Modifier.size(24.dp),
-                        )
-                    },
-                )
-                CouiSettingsDivider()
-                CouiSettingsRawItem(
-                    title = { Text(text = stringResource(id = R.string.settings_about_discord)) },
-                    summary = { Text(text = stringResource(id = R.string.settings_about_discord_description)) },
-                    onClick = { uriHandler.openUri("https://discord.gg/De9NhXBryT") },
-                    icon = {
-                        Icon(
-                            imageVector = FontAwesomeIcons.Brands.Discord,
-                            contentDescription = stringResource(id = R.string.settings_about_discord),
                             modifier = Modifier.size(24.dp),
                         )
                     },

@@ -38,6 +38,7 @@ import compose.icons.fontawesomeicons.Solid
 import compose.icons.fontawesomeicons.solid.Plus
 import compose.icons.fontawesomeicons.solid.TableList
 import dev.dimension.flare.R
+import dev.dimension.flare.ui.screen.settings.tabCardShape
 import dev.dimension.flare.data.model.IconType
 import dev.dimension.flare.data.model.appearance.AppearancePatch
 import dev.dimension.flare.data.model.appearance.TimelineAppearance
@@ -150,7 +151,7 @@ internal fun GroupConfigScreen(
         LazyColumn(
             state = lazyListState,
             contentPadding = padding,
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(0.dp),
         ) {
             item {
                 TimelinePresentationEditor(
@@ -210,6 +211,7 @@ internal fun GroupConfigScreen(
                 }
             }
 
+            val tabCount = state.tabs.size
             itemsIndexed(state.tabs, key = { _, item -> item.id }) { index, item ->
                 TabCustomItem(
                     item = item,
@@ -220,6 +222,8 @@ internal fun GroupConfigScreen(
                     reorderableLazyColumnState = reorderableLazyColumnState,
                     canSwipeToDelete = true,
                     isEditing = state.selectedEditTab == item,
+                    cardShape = tabCardShape(index, tabCount),
+                    showDivider = index > 0,
                 )
             }
         }

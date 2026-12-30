@@ -62,8 +62,6 @@ import dev.dimension.flare.ui.component.CouiSelectArrowIcon
 import dev.dimension.flare.ui.component.FAIcon
 import dev.dimension.flare.ui.component.FlareLargeFlexibleTopAppBar
 import dev.dimension.flare.ui.component.FlareScaffold
-import dev.dimension.flare.ui.component.ThemeIconData
-import dev.dimension.flare.ui.component.ThemedIcon
 import dev.dimension.flare.ui.presenter.ExportDataPresenter
 import dev.dimension.flare.ui.presenter.ImportDataPresenter
 import dev.dimension.flare.ui.presenter.invoke
@@ -163,43 +161,35 @@ internal fun StorageScreen(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 CouiSettingsGroup(title = stringResource(id = R.string.settings_storage_manage_data_title)) {
-                    Row(
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp)
-                                .padding(top = 14.dp, bottom = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        ThemedIcon(
-                            imageVector = FontAwesomeIcons.Solid.Database,
-                            contentDescription = null,
-                            color = ThemeIconData.Color.DarkAmber,
-                        )
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = stringResource(id = R.string.settings_storage_used_space),
-                            )
-                            Spacer(Modifier.height(2.dp))
+                    CouiSettingsRawItem(
+                        title = { Text(text = stringResource(id = R.string.settings_storage_used_space)) },
+                        summary = {
                             Text(
                                 text = "${formatStorageBytes(usedBytes)} / ${formatStorageBytes(limitBytes)}",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
-                        }
-                        Text(
-                            text = stringResource(id = R.string.settings_storage_clear_all_cache),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.error,
-                            modifier =
-                                Modifier
-                                    .clickable(enabled = !state.isClearingStorage) {
-                                        state.clearAllCache()
-                                    }
-                                    .padding(vertical = 4.dp),
-                        )
-                    }
+                        },
+                        icon = {
+                            FAIcon(
+                                imageVector = FontAwesomeIcons.Solid.Database,
+                                contentDescription = null,
+                            )
+                        },
+                        trailing = {
+                            Text(
+                                text = stringResource(id = R.string.settings_storage_clear_all_cache),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.error,
+                                modifier =
+                                    Modifier
+                                        .clickable(enabled = !state.isClearingStorage) {
+                                            state.clearAllCache()
+                                        }
+                                        .padding(vertical = 4.dp),
+                            )
+                        },
+                    )
                     StorageUsageBar(
                         postBytes = state.cacheSizeBytes,
                         imageBytes = state.imageCacheBytes,
@@ -213,7 +203,6 @@ internal fun StorageScreen(
                     CouiSettingsDivider()
                     StorageStatRow(
                         icon = FontAwesomeIcons.Solid.Newspaper,
-                        iconColor = ThemeIconData.Color.SapphireBlue,
                         title = stringResource(id = R.string.settings_storage_post_cache),
                         summary =
                             stringResource(
@@ -228,7 +217,6 @@ internal fun StorageScreen(
                     CouiSettingsDivider()
                     StorageStatRow(
                         icon = FontAwesomeIcons.Solid.PhotoFilm,
-                        iconColor = ThemeIconData.Color.BurntUmber,
                         title = stringResource(id = R.string.settings_storage_image_cache),
                         summary = stringResource(id = R.string.settings_storage_image_cache_description),
                         sizeText = formatStorageBytes(state.imageCacheBytes),
@@ -239,7 +227,6 @@ internal fun StorageScreen(
                     CouiSettingsDivider()
                     StorageStatRow(
                         icon = FontAwesomeIcons.Solid.ClockRotateLeft,
-                        iconColor = ThemeIconData.Color.RoyalPurple,
                         title = stringResource(id = R.string.settings_storage_browsing_history),
                         summary = stringResource(id = R.string.settings_storage_browsing_history_description),
                         sizeText = stringResource(id = R.string.settings_storage_history_count, state.historyCount),
@@ -266,10 +253,9 @@ internal fun StorageScreen(
                         summary = { Text(stringResource(id = R.string.settings_storage_export_data_description)) },
                         onClick = { exportLauncher.launch("flare_data_export.json") },
                         icon = {
-                            ThemedIcon(
+                            FAIcon(
                                 imageVector = FontAwesomeIcons.Solid.ShareNodes,
                                 contentDescription = null,
-                                color = ThemeIconData.Color.ForestGreen,
                             )
                         },
                         trailing = {
@@ -287,10 +273,9 @@ internal fun StorageScreen(
                         summary = { Text(stringResource(id = R.string.settings_storage_import_data_description)) },
                         onClick = { importLauncher.launch(arrayOf("*/*")) },
                         icon = {
-                            ThemedIcon(
+                            FAIcon(
                                 imageVector = FontAwesomeIcons.Solid.FileImport,
                                 contentDescription = null,
-                                color = ThemeIconData.Color.DeepTeal,
                             )
                         },
                         trailing = {
@@ -308,10 +293,9 @@ internal fun StorageScreen(
                         summary = { Text(stringResource(id = R.string.settings_storage_export_diagnostics_description)) },
                         onClick = exportDiagnostics,
                         icon = {
-                            ThemedIcon(
+                            FAIcon(
                                 imageVector = FontAwesomeIcons.Solid.FileLines,
                                 contentDescription = null,
-                                color = ThemeIconData.Color.CharcoalGrey,
                             )
                         },
                     )
@@ -349,10 +333,9 @@ private fun StorageLimitRow(
         summary = { Text(stringResource(id = R.string.settings_storage_limit_summary)) },
         onClick = { menuAnchor.open { showMenu = true } },
         icon = {
-            ThemedIcon(
+            FAIcon(
                 imageVector = FontAwesomeIcons.Solid.Database,
                 contentDescription = null,
-                color = ThemeIconData.Color.DarkAmber,
             )
         },
         trailing = {
@@ -380,7 +363,6 @@ private fun StorageLimitRow(
 @Composable
 private fun StorageStatRow(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
-    iconColor: ThemeIconData.Color,
     title: String,
     summary: String,
     sizeText: String,
@@ -394,10 +376,9 @@ private fun StorageStatRow(
         onClick = onAction,
         enabled = enabled,
         icon = {
-            ThemedIcon(
+            FAIcon(
                 imageVector = icon,
                 contentDescription = null,
-                color = iconColor,
             )
         },
         trailing = {

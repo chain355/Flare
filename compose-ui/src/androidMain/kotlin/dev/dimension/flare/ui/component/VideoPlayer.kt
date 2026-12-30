@@ -7,6 +7,7 @@ import android.graphics.Bitmap
 import android.app.Application
 import android.content.ComponentCallbacks2
 import android.content.Context
+import android.content.ContextWrapper
 import android.content.res.Configuration
 import android.graphics.Canvas
 import android.os.Build
@@ -16,6 +17,7 @@ import android.os.Looper
 import android.view.PixelCopy
 import android.view.SurfaceControl
 import android.view.SurfaceView
+import android.graphics.Rect
 import android.window.SurfaceSyncGroup
 import androidx.annotation.OptIn
 import androidx.annotation.RequiresApi
@@ -66,8 +68,6 @@ import androidx.media3.common.Player
 import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
-import androidx.media3.ui.AspectRatioFrameLayout
-import androidx.media3.ui.PlayerView
 import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.ui.compose.modifiers.resizeWithContentScale
 import androidx.media3.ui.compose.state.rememberPresentationState
@@ -80,6 +80,7 @@ import dev.dimension.flare.ui.strings.composeString
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.delay
+import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import org.koin.compose.koinInject
@@ -88,6 +89,7 @@ import org.koin.core.annotation.Single
 import java.util.Collections
 import java.util.WeakHashMap
 import kotlin.coroutines.resume
+import java.util.concurrent.atomic.AtomicBoolean
 
 private val audioAttributes by lazy {
     AudioAttributes
@@ -214,11 +216,6 @@ public fun VideoPlayer(
     val resolvedBinding = rememberSurfaceBinding(request, playback, muted, playbackSpeed)
     val player = resolvedBinding.player
     val binding = resolvedBinding.binding
-    var videoTextureView by remember { mutableStateOf<TextureView?>(null) }
-    var videoSurfaceView by remember { mutableStateOf<SurfaceView?>(null) }
-    // 查看器实时模糊采样：沿用合并上游前的 PlayerView + PixelCopy 路径（TextureView.getBitmap 在部分机型拿不到视频帧）；
-    // 时间线等 Composite 层仍走 TextureView，避免视频黑屏。
-    val usePixelCopyCapture = onVideoFrame != null
     // 父级每次重组都会传入新的 lambda；用 rememberUpdatedState 固定副作用 key，
     // 否则实时模糊采样会随父级重组反复重启 LaunchedEffect。
     val currentOnVideoFrame by rememberUpdatedState(onVideoFrame)
@@ -264,6 +261,7 @@ public fun VideoPlayer(
                     }
                 }
                 key(surfaceGeneration) {
+                    var videoTextureView by remember { mutableStateOf<TextureView?>(null) }
                     val presentation = rememberPresentationState(player)
                     val coverSurface = presentation.coverSurface || needsSurfaceRecreation
                     LaunchedEffect(coverSurface, resumed) {
@@ -277,31 +275,23 @@ public fun VideoPlayer(
                             .let { if (onClick != null) it.combinedClickable(onClick = onClick, onLongClick = onLongClick) else it }
                             .let { if (keepScreenOn) it.keepScreenOn() else it }
                             .let { if (aspectRatio != null && effectiveVideoSizeDp == null) it.aspectRatio(aspectRatio) else it }
-                    if (usePixelCopyCapture) {
-                        PlayerSurfaceWithPixelCopy(
-                            player = player,
-                            modifier = playerModifier,
-                            onSurfaceView = { videoSurfaceView = it },
-                        )
-                        if (videoSurfaceView != null) {
-                            LaunchedEffect(player, videoSurfaceView) {
-                                val view = videoSurfaceView ?: return@LaunchedEffect
-                                while (true) {
-                                    currentOnVideoFrame?.let { callback ->
-                                        if (player.isPlaying) {
-                                            captureSurfaceFrame(view)?.let(callback)
-                                        }
+                    PlayerSurfaceWithCapture(
+                        player = player,
+                        modifier = playerModifier,
+                        onTextureView = { videoTextureView = it },
+                    )
+                    if (videoTextureView != null) {
+                        LaunchedEffect(player, videoTextureView) {
+                            val view = videoTextureView ?: return@LaunchedEffect
+                            while (true) {
+                                currentOnVideoFrame?.let { callback ->
+                                    if (player.isPlaying) {
+                                        captureVideoFrame(view)?.let(callback)
                                     }
-                                    delay(140)
                                 }
+                                delay(140)
                             }
                         }
-                    } else {
-                        PlayerSurfaceWithCapture(
-                            player = player,
-                            modifier = playerModifier,
-                            onTextureView = { videoTextureView = it },
-                        )
                     }
                     if (coverSurface) {
                         Box(Modifier.fillMaxSize()) { loadingPlaceholder() }
@@ -315,72 +305,75 @@ public fun VideoPlayer(
 }
 
 /**
- * 查看器实时模糊采样路径（与合并上游前一致）：PlayerView 的 SurfaceView 走独立合成层，
- * 用 PixelCopy 低分辨率抓帧交给模糊背板/进度条。
+ * 实时模糊采样：播放画面始终保持 TextureView（避免 SurfaceView 在查看器 Compose 图层中黑屏/冻结）。
+ * 优先对窗口可见区域做 PixelCopy（能取到 TextureView 合成后的真实视频帧），失败时退回 TextureView.getBitmap。
  */
-@OptIn(UnstableApi::class)
-@Composable
-private fun PlayerSurfaceWithPixelCopy(
-    player: ExoPlayer,
-    modifier: Modifier = Modifier,
-    onSurfaceView: (SurfaceView?) -> Unit,
-) {
-    AndroidView(
-        factory = { context ->
-            PlayerView(context).apply {
-                useController = false
-                resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
-                setShowBuffering(PlayerView.SHOW_BUFFERING_NEVER)
-                setShutterBackgroundColor(android.graphics.Color.TRANSPARENT)
-                setBackgroundColor(android.graphics.Color.TRANSPARENT)
-                setKeepContentOnPlayerReset(true)
-                this.player = player
-                onSurfaceView(videoSurfaceView as? SurfaceView)
-            }
-        },
-        update = { view ->
-            view.player = player
-            onSurfaceView(view.videoSurfaceView as? SurfaceView)
-        },
-        modifier = modifier,
-    )
-    DisposableEffect(player) {
-        onDispose {
-            onSurfaceView(null)
-            player.clearVideoSurface()
+private suspend fun captureVideoFrame(view: TextureView): ImageBitmap? {
+    if (view.width <= 0 || view.height <= 0) return null
+    val window = view.context.findActivity()?.window
+    if (window != null && view.isAttachedToWindow) {
+        val location = IntArray(2)
+        view.getLocationInWindow(location)
+        val patchWidth = minOf(view.width, 160).coerceAtLeast(1)
+        val patchHeight =
+            (patchWidth.toFloat() * view.height / view.width)
+                .roundToInt()
+                .coerceIn(1, view.height)
+        val left = location[0] + (view.width - patchWidth) / 2
+        val top = location[1] + (view.height - patchHeight) / 2
+        val rect = Rect(left, top, left + patchWidth, top + patchHeight)
+        val bitmap = Bitmap.createBitmap(patchWidth, patchHeight, Bitmap.Config.ARGB_8888)
+        val frame = copyWindowPatch(window, rect, bitmap)
+        if (frame != null) return frame
+    }
+    return try {
+        if (!view.isAvailable) {
+            null
+        } else {
+            view.getBitmap(96, 54)?.asImageBitmap()
         }
+    } catch (_: Throwable) {
+        null
     }
 }
 
-/** PixelCopy 只做低分辨率采样（96×54），每 140ms 一帧，成本远低于全屏截帧。 */
-private suspend fun captureSurfaceFrame(view: SurfaceView): ImageBitmap? =
+private suspend fun copyWindowPatch(
+    window: android.view.Window,
+    rect: Rect,
+    bitmap: Bitmap,
+): ImageBitmap? =
     suspendCancellableCoroutine { continuation ->
-        if (!view.holder.surface.isValid || view.width <= 0 || view.height <= 0) {
-            continuation.resume(null)
-            return@suspendCancellableCoroutine
+        val delivered = AtomicBoolean(false)
+        continuation.invokeOnCancellation {
+            if (delivered.compareAndSet(false, true)) bitmap.recycle()
         }
-        val bitmap = Bitmap.createBitmap(96, 54, Bitmap.Config.ARGB_8888)
         try {
             PixelCopy.request(
-                view,
+                window,
+                rect,
                 bitmap,
                 { result ->
-                    if (!continuation.isActive) {
-                        bitmap.recycle()
-                    } else if (result == PixelCopy.SUCCESS) {
+                    if (result == PixelCopy.SUCCESS && continuation.isActive) {
+                        delivered.set(true)
                         continuation.resume(bitmap.asImageBitmap())
                     } else {
-                        bitmap.recycle()
-                        continuation.resume(null)
+                        if (delivered.compareAndSet(false, true)) bitmap.recycle()
+                        if (continuation.isActive) continuation.resume(null)
                     }
                 },
                 Handler(Looper.getMainLooper()),
             )
         } catch (_: Throwable) {
-            bitmap.recycle()
-            continuation.resume(null)
+            if (delivered.compareAndSet(false, true)) bitmap.recycle()
+            if (continuation.isActive) continuation.resume(null)
         }
-        continuation.invokeOnCancellation { bitmap.recycle() }
+    }
+
+private tailrec fun Context.findActivity(): Activity? =
+    when (this) {
+        is Activity -> this
+        is ContextWrapper -> baseContext.findActivity()
+        else -> null
     }
 
 /**
@@ -409,8 +402,8 @@ private fun PlayerSurfaceWithCapture(
                 attached[0]?.let { player.clearVideoTextureView(it) }
                 attached[0] = view
                 onTextureView(view)
+                player.setVideoTextureView(view)
             }
-            player.setVideoTextureView(view)
         },
         modifier = modifier,
     )

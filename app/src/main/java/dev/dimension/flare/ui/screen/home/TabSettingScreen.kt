@@ -54,6 +54,7 @@ import dev.dimension.flare.ui.screen.settings.AllTabsPresenter
 import dev.dimension.flare.ui.screen.settings.CouiSettingsDivider
 import dev.dimension.flare.ui.screen.settings.CouiSettingsGroup
 import dev.dimension.flare.ui.screen.settings.CouiSettingsSwitchItem
+import dev.dimension.flare.ui.screen.settings.tabCardShape
 import dev.dimension.flare.ui.screen.settings.EditTabDialog
 import dev.dimension.flare.ui.screen.settings.TabAddBottomSheet
 import dev.dimension.flare.ui.screen.settings.TabCustomItem
@@ -150,7 +151,7 @@ internal fun TabSettingScreen(
         LazyColumn(
             state = lazyListState,
             contentPadding = it,
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(0.dp),
         ) {
             if (state.loadedTabs && state.currentTabs.isEmpty()) {
                 item {
@@ -163,7 +164,8 @@ internal fun TabSettingScreen(
             }
             if (state.canShowMixedTimelineSetting) {
                 item("header") {
-                    CouiSettingsGroup(modifier = Modifier.animateItem()) {
+                    Box(modifier = Modifier.padding(bottom = 8.dp)) {
+                        CouiSettingsGroup(modifier = Modifier.animateItem()) {
                         CouiSettingsSwitchItem(
                             title = stringResource(R.string.tab_settings_mixed_timeline),
                             summary = stringResource(R.string.tab_settings_mixed_timeline_desc),
@@ -180,8 +182,10 @@ internal fun TabSettingScreen(
                             )
                         }
                     }
+                    }
                 }
             }
+            val tabCount = state.currentTabs.size
             itemsIndexed(state.currentTabs, key = { _, item -> item.id }) { index, item ->
                 TabCustomItem(
                     item = item,
@@ -196,6 +200,8 @@ internal fun TabSettingScreen(
                     reorderableLazyColumnState = reorderableLazyColumnState,
                     canSwipeToDelete = state.canSwipeToDelete,
                     isEditing = state.selectedEditTab == item,
+                    cardShape = tabCardShape(index, tabCount),
+                    showDivider = index > 0,
                 )
             }
         }

@@ -84,6 +84,8 @@ import compose.icons.FontAwesomeIcons
 import compose.icons.fontawesomeicons.Solid
 import compose.icons.fontawesomeicons.solid.CircleInfo
 import compose.icons.fontawesomeicons.solid.EllipsisVertical
+import compose.icons.fontawesomeicons.solid.Gear
+import compose.icons.fontawesomeicons.solid.Globe
 import compose.icons.fontawesomeicons.solid.MagnifyingGlass
 import compose.icons.fontawesomeicons.solid.Plus
 import compose.icons.fontawesomeicons.solid.PuzzlePiece
@@ -461,21 +463,23 @@ internal fun PluginMarketplaceList(
         content = {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
+                verticalArrangement = Arrangement.spacedBy(0.dp),
                 contentPadding =
                     androidx.compose.foundation.layout
                         .PaddingValues(vertical = 16.dp),
             ) {
                 if (state.query.isBlank() && state.items.isSuccess()) {
                     item(key = "marketplace-community-notice") {
-                        CouiSettingsGroup {
-                            Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                FAIcon(FontAwesomeIcons.Solid.CircleInfo, contentDescription = null, modifier = Modifier.size(20.dp))
-                                Text(
-                                    text = stringResource(R.string.plugin_marketplace_community_notice),
-                                    modifier = Modifier.weight(1f),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                )
+                        Box(Modifier.padding(bottom = 8.dp)) {
+                            CouiSettingsGroup {
+                                Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    FAIcon(FontAwesomeIcons.Solid.CircleInfo, contentDescription = null, modifier = Modifier.size(20.dp))
+                                    Text(
+                                        text = stringResource(R.string.plugin_marketplace_community_notice),
+                                        modifier = Modifier.weight(1f),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                    )
+                                }
                             }
                         }
                     }
@@ -485,6 +489,7 @@ internal fun PluginMarketplaceList(
                         Text(
                             "${stringResource(R.string.plugin_operation_failed)}: ${error.take(512)}",
                             color = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                         )
                     }
                 }
@@ -493,12 +498,12 @@ internal fun PluginMarketplaceList(
                     key = { it.id },
                     loadingCount = 1,
                     loadingContent = { _, _ ->
-                        Box(Modifier.fillParentMaxSize(), contentAlignment = Alignment.Center) {
+                        Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
                             CircularProgressIndicator()
                         }
                     },
                     errorContent = {
-                        Column {
+                        Column(Modifier.padding(16.dp)) {
                             Text(stringResource(R.string.plugin_marketplace_failed), color = MaterialTheme.colorScheme.error)
                             TextButton(onClick = { (state.items as? PagingState.Error)?.onRetry?.invoke() }) {
                                 Text(stringResource(R.string.plugin_retry))
@@ -517,95 +522,124 @@ internal fun PluginMarketplaceList(
                                 } else {
                                     FontAwesomeIcons.Solid.MagnifyingGlass
                                 },
-                            modifier = Modifier.fillParentMaxSize(),
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 48.dp),
                         )
                     },
                 ) { index, itemCount, entry ->
-                    val iconPath by produceState<String?>(null, entry.icon) { value = state.icon(entry) }
-                    val managed = state.isManaged(entry.id)
-                    val repositoryUrl = entry.repositoryWebUrl.takeIf(String::isNotEmpty)
-                    val localizedName = entry.localizedName(localeTag)
-                    val localizedDescription = entry.localizedDescription(localeTag)
-                    PluginListRow(
-                        name = localizedName,
-                        iconPath = iconPath,
-                        source = entry.repositoryFullName,
-                        sourceUrl = repositoryUrl,
-                        version = entry.version,
-                        updatedAt = entry.updatedAt,
-                        description = localizedDescription,
-                        shapes = ListItemDefaults.segmentedShapes2(index, itemCount),
-                        actions = {
-                            // 原生 COUI 一级胶囊按钮；按钮统一 backdrop = null 走纯色材质，
-                            // 避免独立采样层在按压拖动后原位残留深色底，并保证文字清晰可见。
-                            val buttonTint = MaterialTheme.colorScheme.primary
-                            val buttonBackdrop: com.itos.coui.backdrop.CouiBackdrop? = null
-                            val buttonText =
-                                stringResource(
-                                    if (managed) R.string.plugin_marketplace_manage else R.string.plugin_marketplace_install,
-                                )
-                            com.itos.coui.button.Button(
-                                onClick = { if (managed) onManage() else onInstall(entry) },
-                                enabled = if (managed) true else state.canInstall,
-                                dark = com.itos.coui.theme.LocalCouiDarkTheme.current == true,
-                                style = com.itos.coui.button.CouiButtonStyle.Primary,
-                                colors = com.itos.coui.button.CouiButtonDefaults.primaryColors(buttonTint),
-                                themeTint = buttonTint,
-                                backdrop = buttonBackdrop,
-                                contentPadding =
-                                    androidx.compose.foundation.layout.PaddingValues(
-                                        horizontal = 14.dp,
-                                        vertical = 0.dp,
-                                    ),
-                                modifier =
-                                    Modifier
-                                        .weight(1f, fill = false)
-                                        .height(40.dp),
-                            ) {
-                                Text(
-                                    text = buttonText,
-                                    color = com.itos.coui.theme.LocalCouiContentColor.current,
-                                    maxLines = 1,
-                                    softWrap = false,
-                                )
-                            }
-                            if (repositoryUrl != null) {
-                                var showsMenu by remember { mutableStateOf(false) }
-                                val menuAnchor = com.itos.coui.menu.rememberCouiMenuAnchor()
-                                Box {
-                                    IconButton(
-                                        onClick = { menuAnchor.open { showsMenu = true } },
-                                        modifier = Modifier.couiMenuAnchor(menuAnchor),
-                                    ) {
-                                        FAIcon(
-                                            FontAwesomeIcons.Solid.EllipsisVertical,
-                                            contentDescription = "${stringResource(R.string.more)}: $localizedName",
-                                        )
-                                    }
-                                    // COUI 原厂菜单（图三样式）。
-                                    dev.dimension.flare.ui.component.CouiDropdownMenu(
-                                        expanded = showsMenu,
-                                        onDismissRequest = { showsMenu = false },
-                                        anchor = menuAnchor,
-                                        onItemClick = { uriHandler.openUri(repositoryUrl) },
-                                        items =
-                                            listOf(
-                                                dev.dimension.flare.ui.component.CouiDropdownItem(
-                                                    value = Unit,
-                                                    label = stringResource(R.string.plugin_marketplace_repository),
-                                                ),
-                                            ),
-                                    )
-                                }
-                            }
-                        },
-                        details = {
-                            if (managed && !state.isInstalled(entry.id)) {
-                                Text(stringResource(R.string.plugin_marketplace_local), style = MaterialTheme.typography.bodySmall)
-                            }
-                        },
+                    Column(
+                        modifier =
+                            Modifier
+                                .animateItem()
+                                .clip(pluginCardShape(index, itemCount))
+                                .background(MaterialTheme.colorScheme.surfaceContainerLow),
+                    ) {
+                        if (index > 0) CouiSettingsDivider()
+                        MarketplacePluginEntryRow(
+                            state = state,
+                            entry = entry,
+                            localeTag = localeTag,
+                            uriHandler = uriHandler,
+                            onInstall = onInstall,
+                            onManage = onManage,
+                        )
+                    }
+                }
+            }
+        },
+    )
+}
+
+@Composable
+private fun MarketplacePluginEntryRow(
+    state: PluginMarketplacePresenter.State,
+    entry: PluginMarketplaceEntryV1,
+    localeTag: String,
+    uriHandler: androidx.compose.ui.platform.UriHandler,
+    onInstall: (PluginMarketplaceEntryV1) -> Unit,
+    onManage: () -> Unit,
+) {
+    val iconPath by produceState<String?>(null, entry.icon) { value = state.icon(entry) }
+    val managed = state.isManaged(entry.id)
+    val repositoryUrl = entry.repositoryWebUrl.takeIf(String::isNotEmpty)
+    val localizedName = entry.localizedName(localeTag)
+    val localizedDescription = entry.localizedDescription(localeTag)
+    PluginListRow(
+        name = localizedName,
+        iconPath = iconPath,
+        source = entry.repositoryFullName,
+        sourceUrl = repositoryUrl,
+        version = entry.version,
+        updatedAt = entry.updatedAt,
+        description = localizedDescription,
+        marketplaceLayout = true,
+        actions = {
+            // 原生 COUI 一级胶囊按钮；按钮统一 backdrop = null 走纯色材质，
+            // 避免独立采样层在按压拖动后原位残留深色底，并保证文字清晰可见。
+            val buttonTint = MaterialTheme.colorScheme.primary
+            val buttonBackdrop: com.itos.coui.backdrop.CouiBackdrop? = null
+            val buttonText =
+                stringResource(
+                    if (managed) R.string.plugin_marketplace_manage else R.string.plugin_marketplace_install,
+                )
+            com.itos.coui.button.Button(
+                onClick = { if (managed) onManage() else onInstall(entry) },
+                enabled = if (managed) true else state.canInstall,
+                dark = com.itos.coui.theme.LocalCouiDarkTheme.current == true,
+                style = com.itos.coui.button.CouiButtonStyle.Primary,
+                colors = com.itos.coui.button.CouiButtonDefaults.primaryColors(buttonTint),
+                themeTint = buttonTint,
+                backdrop = buttonBackdrop,
+                contentPadding =
+                    androidx.compose.foundation.layout.PaddingValues(
+                        horizontal = 14.dp,
+                        vertical = 0.dp,
+                    ),
+                modifier =
+                    Modifier
+                        .weight(1f, fill = false)
+                        .height(40.dp),
+            ) {
+                Text(
+                    text = buttonText,
+                    color = com.itos.coui.theme.LocalCouiContentColor.current,
+                    maxLines = 1,
+                    softWrap = false,
+                )
+            }
+            if (repositoryUrl != null) {
+                var showsMenu by remember { mutableStateOf(false) }
+                val menuAnchor = com.itos.coui.menu.rememberCouiMenuAnchor()
+                Box {
+                    IconButton(
+                        onClick = { menuAnchor.open { showsMenu = true } },
+                        modifier = Modifier.couiMenuAnchor(menuAnchor),
+                    ) {
+                        FAIcon(
+                            FontAwesomeIcons.Solid.EllipsisVertical,
+                            contentDescription = "${stringResource(R.string.more)}: $localizedName",
+                        )
+                    }
+                    // COUI 原厂菜单（图三样式）。
+                    dev.dimension.flare.ui.component.CouiDropdownMenu(
+                        expanded = showsMenu,
+                        onDismissRequest = { showsMenu = false },
+                        anchor = menuAnchor,
+                        onItemClick = { uriHandler.openUri(repositoryUrl) },
+                        items =
+                            listOf(
+                                dev.dimension.flare.ui.component.CouiDropdownItem(
+                                    value = Unit,
+                                    label = stringResource(R.string.plugin_marketplace_repository),
+                                    icon = FontAwesomeIcons.Solid.Globe,
+                                ),
+                            ),
                     )
                 }
+            }
+        },
+        details = {
+            if (managed && !state.isInstalled(entry.id)) {
+                Text(stringResource(R.string.plugin_marketplace_local), style = MaterialTheme.typography.bodySmall)
             }
         },
     )
@@ -986,7 +1020,7 @@ internal fun PluginManagementList(
                                 if (start >= 0) {
                                     addLink(
                                         LinkAnnotation.Url(
-                                            "https://github.com/flaresocialapp/Flare/issues",
+                                            "https://github.com/chain355/Flare/issues",
                                             TextLinkStyles(
                                                 SpanStyle(
                                                     color = MaterialTheme.colorScheme.primary,
@@ -1057,22 +1091,22 @@ internal fun PluginManagementList(
                 }
             }
         } else {
-            itemsIndexed(
-                items = state.items,
-                key = { _, plugin -> plugin.pluginId },
-            ) { index, plugin ->
-                PluginItem(
-                    plugin = plugin,
-                    busy = state.busy,
-                    shapesIndex = index,
-                    shapesCount = state.items.size,
-                    onSettings = onSettings,
-                    onExtensions = onExtensions,
-                    onCancelUpdate = onCancelPluginUpdate,
-                    onUninstall = onUninstall,
-                    onUpdate = onUpdate,
-                    onToggleTimelineProcessor = onToggleTimelineProcessor,
-                )
+            item(key = "installed-plugins") {
+                CouiSettingsGroup {
+                    state.items.forEachIndexed { index, plugin ->
+                        if (index > 0) CouiSettingsDivider()
+                        PluginItem(
+                            plugin = plugin,
+                            busy = state.busy,
+                            onSettings = onSettings,
+                            onExtensions = onExtensions,
+                            onCancelUpdate = onCancelPluginUpdate,
+                            onUninstall = onUninstall,
+                            onUpdate = onUpdate,
+                            onToggleTimelineProcessor = onToggleTimelineProcessor,
+                        )
+                    }
+                }
             }
         }
     }
@@ -1082,8 +1116,6 @@ internal fun PluginManagementList(
 internal fun PluginItem(
     plugin: PluginManagementItemV1,
     busy: Boolean,
-    shapesIndex: Int,
-    shapesCount: Int,
     onSettings: (String) -> Unit,
     onCancelUpdate: (String) -> Unit,
     onUninstall: (String) -> Unit,
@@ -1103,7 +1135,6 @@ internal fun PluginItem(
         sourceUrl = sourceUrl,
         version = plugin.version,
         updatedAt = plugin.updatedAt,
-        shapes = ListItemDefaults.segmentedShapes2(shapesIndex, shapesCount),
         actions = {
             if (plugin.availableUpdate != null) {
                 Button(
@@ -1218,6 +1249,7 @@ internal fun PluginItemMenu(
                                 } else {
                                     pluginId
                                 },
+                            icon = FontAwesomeIcons.Solid.Globe,
                             enabled = onOpenRepository != null,
                         ),
                     )
@@ -1226,6 +1258,7 @@ internal fun PluginItemMenu(
                             dev.dimension.flare.ui.component.CouiDropdownItem(
                                 value = "extensions",
                                 label = stringResource(R.string.plugin_extension_title),
+                                icon = FontAwesomeIcons.Solid.PuzzlePiece,
                                 enabled = !busy,
                             ),
                         )
@@ -1235,6 +1268,7 @@ internal fun PluginItemMenu(
                             dev.dimension.flare.ui.component.CouiDropdownItem(
                                 value = "settings",
                                 label = stringResource(R.string.settings_title),
+                                icon = FontAwesomeIcons.Solid.Gear,
                                 enabled = !busy,
                             ),
                         )

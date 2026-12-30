@@ -40,7 +40,9 @@ import androidx.compose.material3.LeadingIconTab
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.ListItemShapes
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.TextButton
 import dev.dimension.flare.ui.component.CouiBottomSheet as ModalBottomSheet
 import androidx.compose.material3.SecondaryScrollableTabRow
 import androidx.compose.material3.SegmentedListItem
@@ -62,6 +64,7 @@ import com.itos.coui.menu.couiMenuAnchor
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.Color
@@ -69,6 +72,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import compose.icons.FontAwesomeIcons
 import compose.icons.fontawesomeicons.Solid
@@ -80,6 +84,7 @@ import compose.icons.fontawesomeicons.solid.Plus
 import compose.icons.fontawesomeicons.solid.TableList
 import compose.icons.fontawesomeicons.solid.Trash
 import dev.dimension.flare.R
+import dev.dimension.flare.common.PagingState
 import dev.dimension.flare.data.model.tab.UiTimelineTabItem
 import dev.dimension.flare.ui.common.itemsIndexed
 import dev.dimension.flare.ui.component.AvatarComponent
@@ -252,16 +257,14 @@ internal fun TabAddBottomSheet(
                             contentPadding = PaddingValues(vertical = 8.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            itemsIndexed(
-                                allTabs.rssTabs,
-                            ) { index, it ->
-                                TabItem(
-                                    it,
-                                )
-                            }
                             if (allTabs.rssTabs.isNotEmpty()) {
-                                item {
-                                    Spacer(modifier = Modifier.height(12.dp))
+                                item(key = "rss-tabs") {
+                                    CouiSettingsGroup {
+                                        allTabs.rssTabs.forEachIndexed { index, tab ->
+                                            if (index > 0) CouiSettingsDivider()
+                                            TabItem(tab)
+                                        }
+                                    }
                                 }
                             }
                             item {
@@ -304,10 +307,15 @@ internal fun TabAddBottomSheet(
                             contentPadding = PaddingValues(vertical = 8.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            itemsIndexed(group.tabs) { index, item ->
-                                TabItem(
-                                    item,
-                                )
+                            if (group.tabs.isNotEmpty()) {
+                                item(key = "guest-tabs") {
+                                    CouiSettingsGroup {
+                                        group.tabs.forEachIndexed { index, item ->
+                                            if (index > 0) CouiSettingsDivider()
+                                            TabItem(item)
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
@@ -347,18 +355,46 @@ internal fun TabAddBottomSheet(
                                         val section = accountTabs.tabs[selectedIndex]
                                         LazyColumn(
                                             contentPadding = PaddingValues(vertical = 8.dp),
-                                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                                            verticalArrangement = Arrangement.spacedBy(0.dp),
                                         ) {
-                                            itemsIndexed(section.data, emptyContent = {
-                                                ListEmptyView(
-                                                    modifier = Modifier.fillMaxWidth().padding(vertical = 32.dp),
-                                                    text = stringResource(R.string.empty_tab_candidates),
-                                                    icon = FontAwesomeIcons.Solid.TableList,
-                                                )
-                                            }) { index, totalCount, item ->
-                                                TabItem(
-                                                    item,
-                                                )
+                                            itemsIndexed(
+                                                state = section.data,
+                                                key = { it.id },
+                                                loadingCount = 1,
+                                                loadingContent = { _, _ ->
+                                                    Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
+                                                        CircularProgressIndicator()
+                                                    }
+                                                },
+                                                errorContent = {
+                                                    Column(Modifier.fillMaxWidth().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                                        Text(
+                                                            stringResource(R.string.plugin_marketplace_failed),
+                                                            color = MaterialTheme.colorScheme.error,
+                                                        )
+                                                        TextButton(onClick = { (section.data as? PagingState.Error)?.onRetry?.invoke() }) {
+                                                            Text(stringResource(R.string.plugin_retry))
+                                                        }
+                                                    }
+                                                },
+                                                emptyContent = {
+                                                    ListEmptyView(
+                                                        modifier = Modifier.fillMaxWidth().padding(vertical = 32.dp),
+                                                        text = stringResource(R.string.empty_tab_candidates),
+                                                        icon = FontAwesomeIcons.Solid.TableList,
+                                                    )
+                                                },
+                                            ) { index, count, item ->
+                                                Column(
+                                                    modifier =
+                                                        Modifier
+                                                            .animateItem()
+                                                            .clip(tabCardShape(index, count))
+                                                            .background(MaterialTheme.colorScheme.surfaceContainerLow),
+                                                ) {
+                                                    if (index > 0) CouiSettingsDivider()
+                                                    TabItem(item)
+                                                }
                                             }
                                         }
                                     }
@@ -372,7 +408,16 @@ internal fun TabAddBottomSheet(
     }
 }
 
+internal fun tabCardShape(
+    index: Int,
+    count: Int,
+    radius: Dp = 20.dp,
+): Shape {
+    val top = if (index <= 0) radius else 0.dp
+    val bottom = if (index >= count - 1) radius else 0.dp
+    return RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom)
 }
+
 @Composable
 internal fun ListTabItem(
     data: UiTimelineTabItem,
@@ -380,26 +425,25 @@ internal fun ListTabItem(
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null,
 ) {
-    CouiSettingsGroup(modifier = modifier) {
-        CouiSettingsRawItem(
-            title = { UiText(data.title) },
-            icon = { TabIcon(data) },
-            onClick = onClick,
-            trailing = {
-                if (isAdded) {
-                    FAIcon(
-                        FontAwesomeIcons.Solid.CircleMinus,
-                        contentDescription = stringResource(id = R.string.tab_settings_remove),
-                    )
-                } else {
-                    FAIcon(
-                        FontAwesomeIcons.Solid.CirclePlus,
-                        contentDescription = stringResource(id = R.string.tab_settings_add),
-                    )
-                }
-            },
-        )
-    }
+    CouiSettingsRawItem(
+        modifier = modifier,
+        title = { UiText(data.title) },
+        icon = { TabIcon(data) },
+        onClick = onClick,
+        trailing = {
+            if (isAdded) {
+                FAIcon(
+                    FontAwesomeIcons.Solid.CircleMinus,
+                    contentDescription = stringResource(id = R.string.tab_settings_remove),
+                )
+            } else {
+                FAIcon(
+                    FontAwesomeIcons.Solid.CirclePlus,
+                    contentDescription = stringResource(id = R.string.tab_settings_add),
+                )
+            }
+        },
+    )
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -412,6 +456,8 @@ internal fun LazyItemScope.TabCustomItem(
     reorderableLazyColumnState: ReorderableLazyListState,
     canSwipeToDelete: Boolean,
     modifier: Modifier = Modifier,
+    cardShape: Shape = RoundedCornerShape(20.dp),
+    showDivider: Boolean = false,
 ) {
     val haptics = LocalHapticFeedback.current
     val swipeState =
@@ -424,62 +470,71 @@ internal fun LazyItemScope.TabCustomItem(
         }
     }
     ReorderableItem(reorderableLazyColumnState, key = item.id, modifier = modifier) { isDragging ->
-        AnimatedVisibility(
-            visible = swipeState.settledValue == SwipeToDismissBoxValue.Settled,
-            exit =
-                shrinkVertically(
-                    animationSpec = tween(),
-                    shrinkTowards = Alignment.Top,
-                ) + fadeOut(),
+        Column(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .clip(cardShape)
+                    .background(MaterialTheme.colorScheme.surfaceContainerLow),
         ) {
-            val elevation by animateDpAsState(if (isDragging) 4.dp else 0.dp)
-            val isSwiping =
-                swipeState.dismissDirection != SwipeToDismissBoxValue.Settled
-            SwipeToDismissBox(
-                state = swipeState,
-                enableDismissFromEndToStart = canSwipeToDelete,
-                enableDismissFromStartToEnd = canSwipeToDelete,
-                backgroundContent = {
-                    val alignment =
-                        when (swipeState.dismissDirection) {
-                            SwipeToDismissBoxValue.StartToEnd -> Alignment.CenterStart
-                            SwipeToDismissBoxValue.EndToStart -> Alignment.CenterEnd
-                            SwipeToDismissBoxValue.Settled -> Alignment.Center
-                        }
-                    if (swipeState.dismissDirection != SwipeToDismissBoxValue.Settled) {
-                        Box(
-                            modifier =
-                                Modifier
-                                    .fillMaxSize()
-                                    .background(MaterialTheme.colorScheme.error, shape = RoundedCornerShape(16.dp))
-                                    .padding(16.dp),
-                        ) {
-                            FAIcon(
-                                imageVector = FontAwesomeIcons.Solid.Trash,
-                                contentDescription = stringResource(id = R.string.tab_settings_remove),
+            if (showDivider) {
+                CouiSettingsDivider()
+            }
+            AnimatedVisibility(
+                visible = swipeState.settledValue == SwipeToDismissBoxValue.Settled,
+                exit =
+                    shrinkVertically(
+                        animationSpec = tween(),
+                        shrinkTowards = Alignment.Top,
+                    ) + fadeOut(),
+            ) {
+                val elevation by animateDpAsState(if (isDragging) 4.dp else 0.dp)
+                val isSwiping =
+                    swipeState.dismissDirection != SwipeToDismissBoxValue.Settled
+                SwipeToDismissBox(
+                    state = swipeState,
+                    enableDismissFromEndToStart = canSwipeToDelete,
+                    enableDismissFromStartToEnd = canSwipeToDelete,
+                    backgroundContent = {
+                        val alignment =
+                            when (swipeState.dismissDirection) {
+                                SwipeToDismissBoxValue.StartToEnd -> Alignment.CenterStart
+                                SwipeToDismissBoxValue.EndToStart -> Alignment.CenterEnd
+                                SwipeToDismissBoxValue.Settled -> Alignment.Center
+                            }
+                        if (swipeState.dismissDirection != SwipeToDismissBoxValue.Settled) {
+                            Box(
                                 modifier =
                                     Modifier
-                                        .align(alignment),
-                                tint = MaterialTheme.colorScheme.onError,
-                            )
+                                        .fillMaxSize()
+                                        .background(MaterialTheme.colorScheme.error, shape = cardShape)
+                                        .padding(16.dp),
+                            ) {
+                                FAIcon(
+                                    imageVector = FontAwesomeIcons.Solid.Trash,
+                                    contentDescription = stringResource(id = R.string.tab_settings_remove),
+                                    modifier =
+                                        Modifier
+                                            .align(alignment),
+                                    tint = MaterialTheme.colorScheme.onError,
+                                )
+                            }
                         }
-                    }
-                },
-            ) {
-                CouiSettingsGroup(
-                    modifier = Modifier.graphicsLayer { translationY = elevation.toPx() },
+                    },
                 ) {
                     CouiSettingsRawItem(
                         title = { UiText(item.title) },
                         icon = { TabIcon(item) },
                         modifier =
-                            Modifier.background(
-                                if (isDragging || isSwiping || isEditing) {
-                                    MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.45f)
-                                } else {
-                                    Color.Transparent
-                                },
-                            ),
+                            Modifier
+                                .graphicsLayer { translationY = elevation.toPx() }
+                                .background(
+                                    if (isDragging || isSwiping || isEditing) {
+                                        MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.45f)
+                                    } else {
+                                        Color.Transparent
+                                    },
+                                ),
                         trailing = {
                             Row {
                                 IconButton(
