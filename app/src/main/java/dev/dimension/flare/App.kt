@@ -26,7 +26,11 @@ import dev.dimension.flare.ui.component.proxyImageFetcherFactory
 import com.itos.coui.theme.Coui
 import com.itos.coui.material3.CouiMaterial3Style
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import dev.dimension.flare.ui.screen.settings.StorageLimitEnforcer
 import org.koin.android.ext.koin.androidContext
 import org.koin.plugin.module.dsl.startKoin
 
@@ -72,6 +76,15 @@ class App :
         }
         BootLog.line("boot", "Application.onCreate done")
         koinGet<CacheDatabaseMaintenance>().scheduleIdleOptimize()
+        // 存储上限自动清理：进程存活期间周期性检查，达到上限后按
+        // 图片缓存 ＞ 帖子缓存 ＞ 浏览记录 的顺序清理到上限以下。
+        koinGet<CoroutineScope>().launch(Dispatchers.IO) {
+            delay(5_000)
+            while (isActive) {
+                runCatching { StorageLimitEnforcer.enforceIfNeeded(this@App) }
+                delay(30_000)
+            }
+        }
     }
 
     /** 我们自己的记录器实例：用于识别处理链是否被第三方替换。 */

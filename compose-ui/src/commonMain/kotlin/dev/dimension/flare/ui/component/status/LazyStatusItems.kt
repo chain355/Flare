@@ -42,6 +42,7 @@ import dev.dimension.flare.ui.component.platform.PlatformText
 import dev.dimension.flare.ui.component.platform.PlatformTextStyle
 import dev.dimension.flare.ui.component.scaledAvatarSize
 import dev.dimension.flare.ui.model.UiTimelineV2
+import dev.dimension.flare.ui.model.contentPostOrNull
 import dev.dimension.flare.ui.strings.ComposeUiString
 import dev.dimension.flare.ui.strings.composeString
 import dev.dimension.flare.ui.theme.PlatformContentColor
@@ -79,6 +80,24 @@ public fun LazyStaggeredGridScope.status(
                         if (occurrence == 1) base else "$base#$occurrence"
                     }
                 }
+            // 画廊布局的图片查看器需要能横切到上下帖子的图片：按当前画廊展示顺序把所有已加载帖子的图片拍平，
+            // 记录每个格子对应图片在全局列表中的起始下标。
+            val galleryPosts: List<UiTimelineV2.Post?> =
+                keepIndices.map { index -> peek(index)?.contentPostOrNull() }
+            val galleryMedias: List<dev.dimension.flare.ui.model.UiMedia> =
+                galleryPosts.flatMap { it?.images.orEmpty() }
+            val galleryStartIndices: List<Int?> =
+                run {
+                    var offset = 0
+                    galleryPosts.map { post ->
+                        val images = post?.images.orEmpty()
+                        if (images.isEmpty()) {
+                            null
+                        } else {
+                            offset.also { offset += images.size }
+                        }
+                    }
+                }
             items(
                 keepIndices.size,
                 span = {
@@ -98,7 +117,20 @@ public fun LazyStaggeredGridScope.status(
                 val mode = LocalEffectiveTimelineDisplayMode.current
                 val itemModifier = item?.let { Modifier.testTag("timeline-item:${it.stableItemKey}") } ?: Modifier
                 if (mode == TimelineDisplayMode.Gallery && item?.isPaginationGap != true) {
-                    GalleryTimelineItem(item = item, modifier = itemModifier, placeholderVariant = index)
+                    val galleryOpener = LocalGalleryMediaOpener.current
+                    val startIndex = galleryStartIndices.getOrNull(position)
+                    val mediaContext =
+                        if (galleryOpener != null && startIndex != null) {
+                            GalleryMediaContext(galleryMedias, startIndex, galleryOpener)
+                        } else {
+                            null
+                        }
+                    GalleryTimelineItem(
+                        item = item,
+                        modifier = itemModifier,
+                        placeholderVariant = index,
+                        mediaContext = mediaContext,
+                    )
                 } else {
                     AdaptiveCard(
                         modifier = itemModifier,

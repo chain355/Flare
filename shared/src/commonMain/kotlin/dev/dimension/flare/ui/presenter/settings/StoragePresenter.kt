@@ -12,6 +12,7 @@ import androidx.sqlite.SQLiteException
 import androidx.sqlite.async.step
 import dev.dimension.flare.data.database.app.AppDatabase
 import dev.dimension.flare.data.database.cache.CacheDatabase
+import dev.dimension.flare.data.database.cache.connect
 import dev.dimension.flare.data.plugin.timelineProcessorServiceOrNull
 import dev.dimension.flare.data.repository.STATUS_HISTORY_PAGING_KEY
 import dev.dimension.flare.data.repository.UgoiraRepository
@@ -43,6 +44,40 @@ public class StoragePresenter : PresenterBase<StorageState>() {
 
     @Throws(Exception::class)
     public suspend fun ugoiraCacheSize(): Long = ugoiraRepository.size()
+
+    /** 清除帖子/时间线缓存，但保留浏览记录；用于自动清理与设置页“帖子缓存”。 */
+    @Throws(Exception::class)
+    public suspend fun clearPostCacheSuspend(): Boolean {
+        val dao = cacheDatabase.pagingTimelineDao()
+        cacheDatabase.connect {
+            dao.deletePresentationReferencesExceptPagingKey(STATUS_HISTORY_PAGING_KEY)
+            dao.deleteAllExceptPagingKey(STATUS_HISTORY_PAGING_KEY)
+            dao.clearPagingKeysExcept(STATUS_HISTORY_PAGING_KEY)
+            dao.deleteUnreferencedStatuses()
+            dao.deleteOrphanedStatusSearch()
+        }
+        cacheDatabase.timelineResets.value += 1
+        appDataStore.homeTimelinePreferences.updateData {
+            dev.dimension.flare.data.datastore.model
+                .HomeTimelinePreferences()
+        }
+        var walCleared = cacheDatabase.truncateWal()
+        if (walCleared && cacheDatabase.vacuumQuietly()) {
+            walCleared = cacheDatabase.truncateWal()
+        }
+        val appWalCleared = appDatabase.truncateWal()
+        return walCleared && appWalCleared
+    }
+
+    @Throws(Exception::class)
+    public suspend fun clearHistorySuspend() {
+        cacheDatabase.pagingTimelineDao().deleteByPagingKey(STATUS_HISTORY_PAGING_KEY)
+        cacheDatabase.pagingTimelineDao().deleteUnreferencedStatuses()
+        cacheDatabase.pagingTimelineDao().deleteOrphanedStatusSearch()
+        cacheDatabase.truncateWal()
+        cacheDatabase.vacuumQuietly()
+        cacheDatabase.truncateWal()
+    }
 
     /** Returns false if a database is still in use and its WAL could not be truncated. */
     @Throws(Exception::class)
@@ -94,7 +129,7 @@ public class StoragePresenter : PresenterBase<StorageState>() {
 
             override fun clearHistory() {
                 scope.launch {
-                    cacheDatabase.pagingTimelineDao().deleteByPagingKey(STATUS_HISTORY_PAGING_KEY)
+                    clearHistorySuspend()
                 }
             }
         }

@@ -1200,7 +1200,7 @@
     <string name="settings_storage_post_cache">Post cache</string>
     <string name="settings_storage_post_cache_description">%1$d posts</string>
     <string name="settings_storage_image_cache">Image cache</string>
-    <string name="settings_storage_image_cache_description">Post content and avatar images</string>
+    <string name="settings_storage_image_cache_description">Post images, avatars, translations and animated frames</string>
     <string name="settings_storage_browsing_history">Browsing history</string>
     <string name="settings_storage_browsing_history_description">Viewed posts</string>
     <string name="settings_storage_attachments">Attachments</string>
@@ -1212,4 +1212,8 @@
     <string name="settings_storage_import_data_description_v2">Restore from an exported backup zip; matching current data will be overwritten.</string>
     <string name="settings_storage_export_diagnostics">Export diagnostics</string>
     <string name="settings_storage_export_diagnostics_to_cache">Export to Cache</string>
+    <string name="settings_storage_history_count">%1$d records</string>
+    <string name="settings_storage_limit_summary">Automatically clear cache above the limit: images, posts, then browsing history</string>
+    <string name="settings_storage_export_diagnostics_description">Save device info and app logs as a text file</string>
+    <string name="plugin_install_error">Install failed: %1$s</string>
 </resources>

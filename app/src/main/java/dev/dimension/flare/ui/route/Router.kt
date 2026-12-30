@@ -4,6 +4,7 @@ import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.material3.adaptive.ExperimentalMaterial3AdaptiveApi
 import androidx.compose.material3.adaptive.navigation3.rememberListDetailSceneStrategy
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -25,6 +26,8 @@ import dev.dimension.flare.ui.component.LocalDisplayCornerRadii
 import dev.dimension.flare.ui.component.platform.isBigScreen
 import dev.dimension.flare.ui.component.rememberDisplayCornerRadii
 import dev.dimension.flare.ui.component.rememberFullScreenDialogSceneStrategy
+import dev.dimension.flare.ui.component.status.GalleryMediaOpener
+import dev.dimension.flare.ui.component.status.LocalGalleryMediaOpener
 import dev.dimension.flare.ui.screen.article.articleEntryBuilder
 import dev.dimension.flare.ui.screen.bluesky.blueskyEntryBuilder
 import dev.dimension.flare.ui.screen.compose.composeEntryBuilder
@@ -40,6 +43,7 @@ import dev.dimension.flare.ui.screen.rss.rssEntryBuilder
 import dev.dimension.flare.ui.screen.serviceselect.serviceSelectEntryBuilder
 import dev.dimension.flare.ui.screen.settings.settingsSelectEntryBuilder
 import dev.dimension.flare.ui.screen.status.statusEntryBuilder
+import kotlinx.collections.immutable.toImmutableList
 import soup.compose.material.motion.animation.materialSharedAxisZ
 
 @OptIn(ExperimentalMaterial3AdaptiveApi::class, ExperimentalSharedTransitionApi::class)
@@ -110,6 +114,20 @@ internal fun Router(
     val slideDistance =
         with(density) { androidNavigationSlideDistance.roundToPx() } *
             if (layoutDirection == LayoutDirection.Ltr) 1 else -1
+    val galleryMediaOpener =
+        remember(stableNavigate) {
+            GalleryMediaOpener { medias, index, preview ->
+                stableNavigate(
+                    Route.Media.RawMedia(
+                        medias = medias.toImmutableList(),
+                        index = index,
+                        preview = preview,
+                    ),
+                )
+                true
+            }
+        }
+    CompositionLocalProvider(LocalGalleryMediaOpener provides galleryMediaOpener) {
     AndroidNavDisplay(
         modifier = modifier,
         cornerShape = cornerShape,
@@ -148,4 +166,5 @@ internal fun Router(
             }
         },
     )
+    }
 }

@@ -14,10 +14,7 @@ import dev.dimension.flare.ui.component.FlareDropdownMenu
 import dev.dimension.flare.ui.component.FlareMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import dev.dimension.flare.ui.component.CouiIconButton as IconButton
-import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SegmentedListItem
-import com.itos.coui.switch.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -54,6 +51,9 @@ import dev.dimension.flare.ui.model.onSuccess
 import dev.dimension.flare.ui.presenter.home.HomeTabSettingsPresenter
 import dev.dimension.flare.ui.presenter.invoke
 import dev.dimension.flare.ui.screen.settings.AllTabsPresenter
+import dev.dimension.flare.ui.screen.settings.CouiSettingsDivider
+import dev.dimension.flare.ui.screen.settings.CouiSettingsGroup
+import dev.dimension.flare.ui.screen.settings.CouiSettingsSwitchItem
 import dev.dimension.flare.ui.screen.settings.EditTabDialog
 import dev.dimension.flare.ui.screen.settings.TabAddBottomSheet
 import dev.dimension.flare.ui.screen.settings.TabCustomItem
@@ -150,10 +150,7 @@ internal fun TabSettingScreen(
         LazyColumn(
             state = lazyListState,
             contentPadding = it,
-            modifier =
-                Modifier
-                    .padding(horizontal = screenHorizontalPadding),
-            verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             if (state.loadedTabs && state.currentTabs.isEmpty()) {
                 item {
@@ -166,58 +163,28 @@ internal fun TabSettingScreen(
             }
             if (state.canShowMixedTimelineSetting) {
                 item("header") {
-                    Column(
-                        verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
-                        modifier =
-                            Modifier
-                                .animateItem(),
-                    ) {
-                        SegmentedListItem(
-                            colors =
-                                androidx.compose.material3.ListItemDefaults.colors(
-                                    containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.45f),
-                                ),
-                            onClick = {
-                                state.setEnableMixedTimeline(!state.enableMixedTimeline)
-                            },
-                            shapes =
-                                if (state.enableMixedTimeline) {
-                                    ListItemDefaults.first()
-                                } else {
-                                    ListItemDefaults.single()
-                                },
-                            content = {
-                                Text(stringResource(R.string.tab_settings_mixed_timeline))
-                            },
-                            trailingContent = {
-                                Switch(
-                                    checked = state.enableMixedTimeline,
-                                    onCheckedChange = {
-                                        state.setEnableMixedTimeline(it)
-                                    },
-                                )
-                            },
-                            supportingContent = {
-                                Text(stringResource(R.string.tab_settings_mixed_timeline_desc))
+                    CouiSettingsGroup(modifier = Modifier.animateItem()) {
+                        CouiSettingsSwitchItem(
+                            title = stringResource(R.string.tab_settings_mixed_timeline),
+                            summary = stringResource(R.string.tab_settings_mixed_timeline_desc),
+                            checked = state.enableMixedTimeline,
+                            onCheckedChange = {
+                                state.setEnableMixedTimeline(it)
                             },
                         )
                         if (state.enableMixedTimeline) {
+                            CouiSettingsDivider()
                             MergePolicySettingsItem(
                                 selected = state.systemHomeMergePolicy,
                                 onSelected = state::setSystemHomeMergePolicy,
-                                shapes = ListItemDefaults.last(),
                             )
                         }
                     }
                 }
             }
-            item {
-                Spacer(modifier = Modifier.height(12.dp))
-            }
             itemsIndexed(state.currentTabs, key = { _, item -> item.id }) { index, item ->
                 TabCustomItem(
                     item = item,
-                    shapes = ListItemDefaults.segmentedShapes2(index, state.currentTabs.size),
                     deleteTab = { state.deleteTab(it) },
                     editTab = {
                         if (it is UiGroupTimelineTabItem && !it.isSystemHomeMixedTimeline) {

@@ -49,7 +49,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedListItem
 import com.itos.coui.switch.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import dev.dimension.flare.ui.component.CouiPrimaryButton as TextButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -214,6 +214,7 @@ internal fun AndroidPluginManagementScreen(
         PluginInstallReviewDialog(
             review = review,
             busy = state.busy,
+            error = state.error,
             onConfirm = { addDefaultTabs -> scope.launchPresenterAction { presenter.confirmInstall(addDefaultTabs) } },
             onCancel = { scope.launchPresenterAction { presenter.cancelInstall() } },
         )
@@ -280,6 +281,7 @@ internal fun AndroidPluginMarketplaceScreen(onBack: () -> Unit) {
         PluginInstallReviewDialog(
             review = review,
             busy = state.busy,
+            error = state.error,
             onConfirm = { addDefaultTabs -> scope.launchPresenterAction { state.confirmInstall(addDefaultTabs) } },
             onCancel = { scope.launchPresenterAction { state.cancelInstall() } },
         )
@@ -466,15 +468,8 @@ internal fun PluginMarketplaceList(
             ) {
                 if (state.query.isBlank() && state.items.isSuccess()) {
                     item(key = "marketplace-community-notice") {
-                        androidx.compose.foundation.layout.Box(
-                            modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .padding(bottom = 8.dp)
-                                    .clip(RoundedCornerShape(16.dp))
-                                    .background(MaterialTheme.colorScheme.secondaryContainer),
-                        ) {
-                            Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        CouiSettingsGroup {
+                            Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                 FAIcon(FontAwesomeIcons.Solid.CircleInfo, contentDescription = null, modifier = Modifier.size(20.dp))
                                 Text(
                                     text = stringResource(R.string.plugin_marketplace_community_notice),
@@ -738,6 +733,7 @@ internal fun PluginManagementMenu(
 private fun PluginInstallReviewDialog(
     review: PluginInstallReviewV1,
     busy: Boolean,
+    error: String?,
     onConfirm: (Boolean) -> Unit,
     onCancel: () -> Unit,
 ) {
@@ -760,6 +756,12 @@ private fun PluginInstallReviewDialog(
                     addDefaultTabs = addDefaultTabs,
                     onAddDefaultTabsChange = { addDefaultTabs = it },
                 )
+                if (!error.isNullOrBlank()) {
+                    Text(
+                        text = stringResource(R.string.plugin_install_error, error),
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
             }
         },
     )
@@ -971,15 +973,8 @@ internal fun PluginManagementList(
         verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
     ) {
         item(key = "beta-notice") {
-            androidx.compose.foundation.layout.Box(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = 8.dp)
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(MaterialTheme.colorScheme.secondaryContainer),
-            ) {
-                Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            CouiSettingsGroup {
+                Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     FAIcon(FontAwesomeIcons.Solid.CircleInfo, contentDescription = null, modifier = Modifier.size(20.dp))
                     val linkText = stringResource(R.string.plugin_report_issue)
                     val description = stringResource(R.string.plugin_beta_description, linkText)
@@ -1326,8 +1321,9 @@ private fun CoroutineScope.launchPresenterAction(action: suspend () -> Unit) {
             action()
         } catch (error: CancellationException) {
             throw error
-        } catch (_: Exception) {
-            // The presenter publishes a localized-safe error state.
+        } catch (error: Exception) {
+            // The presenter publishes a localized-safe error state; also keep it in logcat.
+            android.util.Log.w("FlarePlugin", "plugin action failed", error)
         }
     }
 }

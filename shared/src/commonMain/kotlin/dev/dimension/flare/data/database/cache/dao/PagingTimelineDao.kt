@@ -924,6 +924,21 @@ internal interface PagingTimelineDao {
     @Query("DELETE FROM DbPagingTimeline")
     suspend fun clear()
 
+    @Query("DELETE FROM DbPagingTimeline WHERE pagingKey != :keepKey")
+    suspend fun deleteAllExceptPagingKey(keepKey: String)
+
+    @Query("DELETE FROM timeline_item_presentation_reference WHERE pagingKey != :keepKey")
+    suspend fun deletePresentationReferencesExceptPagingKey(keepKey: String)
+
+    @Query("DELETE FROM DbPagingKey WHERE pagingKey != :keepKey")
+    suspend fun clearPagingKeysExcept(keepKey: String)
+
+    @Query("DELETE FROM DbStatus WHERE id NOT IN (SELECT DISTINCT statusId FROM DbPagingTimeline)")
+    suspend fun deleteUnreferencedStatuses()
+
+    @Query("DELETE FROM DbStatusSearch WHERE statusId NOT IN (SELECT id FROM DbStatus)")
+    suspend fun deleteOrphanedStatusSearch()
+
     @Query("SELECT EXISTS(SELECT 1 FROM DbPagingTimeline WHERE pagingKey = :pagingKey)")
     suspend fun anyPaging(pagingKey: String): Boolean
 

@@ -113,14 +113,15 @@ public fun GalleryTimelineItem(
     item: UiTimelineV2?,
     modifier: Modifier = Modifier,
     placeholderVariant: Int = 0,
+    mediaContext: GalleryMediaContext? = null,
 ) {
     when (item) {
         is UiTimelineV2.Post -> {
-            GalleryPostTile(post = item, modifier = modifier)
+            GalleryPostTile(post = item, modifier = modifier, mediaContext = mediaContext)
         }
 
         is UiTimelineV2.TimelinePostItem -> {
-            GalleryPostTile(post = item.displayPost, modifier = modifier)
+            GalleryPostTile(post = item.displayPost, modifier = modifier, mediaContext = mediaContext)
         }
 
         is UiTimelineV2.Feed -> {
@@ -152,6 +153,7 @@ public fun GalleryTimelineItem(
 private fun GalleryPostTile(
     post: UiTimelineV2.Post,
     modifier: Modifier = Modifier,
+    mediaContext: GalleryMediaContext? = null,
 ) = CompositionLocalProvider(
     LocalStatusBackgroundColor provides
         PlatformTheme.colorScheme.card.compositeOver(LocalStatusBackgroundColor.current ?: PlatformTheme.colorScheme.background),
@@ -196,10 +198,13 @@ private fun GalleryPostTile(
                         expanded = isMenuExpanded,
                         onExpandedChange = { isMenuExpanded = it },
                         onClick = {
-                            post.openMedia(
-                                index = 0,
-                                launcher = uriHandler::openUri,
-                            )
+                            val handled = mediaContext?.open(post, 0) == true
+                            if (!handled) {
+                                post.openMedia(
+                                    index = 0,
+                                    launcher = uriHandler::openUri,
+                                )
+                            }
                         },
                         modifier = Modifier.fillMaxWidth(),
                         menu = {},

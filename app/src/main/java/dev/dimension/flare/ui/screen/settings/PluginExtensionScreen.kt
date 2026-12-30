@@ -20,7 +20,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedListItem
 import com.itos.coui.switch.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import dev.dimension.flare.ui.component.CouiPrimaryButton as TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf

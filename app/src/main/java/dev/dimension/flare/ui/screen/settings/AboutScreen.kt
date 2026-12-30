@@ -296,38 +296,30 @@ internal fun ColorSpaceScreen(onBack: () -> Unit) {
                 Modifier
                     .verticalScroll(rememberScrollState())
                     .padding(it)
-                    .padding(horizontal = 16.dp)
                     .padding(bottom = 16.dp),
             verticalArrangement =
                 androidx.compose.foundation.layout.Arrangement
-                    .spacedBy(2.dp),
+                    .spacedBy(8.dp),
         ) {
-            colors.onEachIndexed { index, (name, color) ->
-                ListItem(
-                    modifier =
-                        Modifier
-                            .listCard(
-                                index = index,
-                                totalCount = colors.size, // Adjust this count base on the number of items
-                            ),
-                    overlineContent = {
-                        Text(
-                            text = "#${color.toArgb().toHexString().uppercase()}",
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                    },
-                    supportingContent = {
-                        Box(
-                            modifier =
-                                Modifier
-                                    .background(color)
-                                    .fillMaxWidth()
-                                    .height(36.dp),
-                        )
-                    },
-                    elevation = ListItemDefaults.elevation(),
-                    content = { Text(text = name) },
-                )
+            CouiSettingsGroup {
+                colors.entries.forEachIndexed { index, (name, color) ->
+                    if (index > 0) CouiSettingsDivider()
+                    CouiSettingsRawItem(
+                        title = { Text(text = name) },
+                        summary = { Text(text = "#${color.toArgb().toHexString().uppercase()}") },
+                        trailing = {
+                            Box(
+                                modifier =
+                                    Modifier
+                                        .size(36.dp)
+                                        .background(
+                                            color = color,
+                                            shape = androidx.compose.foundation.shape.RoundedCornerShape(8.dp),
+                                        ),
+                            )
+                        },
+                    )
+                }
             }
         }
     }

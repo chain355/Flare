@@ -1,16 +1,8 @@
 package dev.dimension.flare.ui.screen.home
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
-import dev.dimension.flare.ui.component.CouiAlertDialog as AlertDialog
-import dev.dimension.flare.ui.component.FlareCheckbox as Checkbox
-import androidx.compose.material3.ListItemDefaults
-import androidx.compose.material3.ListItemShapes
-import androidx.compose.material3.SegmentedListItem
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -18,32 +10,35 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.foundation.layout.size
 import androidx.compose.ui.unit.dp
 import dev.dimension.flare.R
 import dev.dimension.flare.data.model.tab.TimelineFilterConfig
 import dev.dimension.flare.data.model.tab.TimelinePostContent
 import dev.dimension.flare.data.model.tab.TimelinePostKind
-import dev.dimension.flare.ui.theme.segmentedShapes2
+import dev.dimension.flare.ui.component.CouiSelectArrowIcon
+import dev.dimension.flare.ui.component.FAIcon
+import dev.dimension.flare.ui.screen.settings.CouiSettingsGroup
+import dev.dimension.flare.ui.screen.settings.CouiSettingsRawItem
+import dev.dimension.flare.ui.screen.settings.CouiSettingsSectionTitle
+import dev.dimension.flare.ui.screen.settings.CouiSettingsSwitchItem
 
 @Composable
 internal fun TimelineFilterSettingsItem(
     filterConfig: TimelineFilterConfig,
     onClick: () -> Unit,
-    shapes: ListItemShapes,
+    shapes: Any? = null,
 ) {
-    SegmentedListItem(
+    CouiSettingsRawItem(
+        title = { androidx.compose.material3.Text(text = stringResource(id = R.string.tab_settings_filter_title)) },
+        summary = { androidx.compose.material3.Text(text = stringResource(id = R.string.tab_settings_filter_desc)) },
         onClick = onClick,
-        colors =
-            androidx.compose.material3.ListItemDefaults.colors(
-                containerColor =
-                    androidx.compose.material3.MaterialTheme.colorScheme.surface.copy(alpha = 0.45f),
-            ),
-        shapes = shapes,
-        content = {
-            Text(text = stringResource(id = R.string.tab_settings_filter_title))
-        },
-        supportingContent = {
-            Text(text = stringResource(id = R.string.tab_settings_filter_desc))
+        trailing = {
+            FAIcon(
+                imageVector = CouiSelectArrowIcon,
+                contentDescription = null,
+                modifier = Modifier.size(width = 12.dp, height = 20.dp),
+            )
         },
     )
 }
@@ -138,34 +133,17 @@ private fun <T> FilterSection(
     onToggle: (T) -> Unit,
 ) {
     Column(
-        verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Text(text = title)
-        options.forEachIndexed { index, option ->
-            val checked = option in selected
-            SegmentedListItem(
-                checked = checked,
-                onCheckedChange = { onToggle(option) },
-                colors =
-                    androidx.compose.material3.ListItemDefaults.colors(
-                        containerColor =
-                            androidx.compose.material3.MaterialTheme.colorScheme.surface.copy(alpha = 0.45f),
-                    ),
-                shapes = ListItemDefaults.segmentedShapes2(index, options.size),
-                content = {
-                    Text(text = label(option))
-                },
-                trailingContent = {
-                    Checkbox(
-                        checked = checked,
-                        onCheckedChange = { onToggle(option) },
-                    )
-                },
-                modifier =
-                    Modifier.clickable {
-                        onToggle(option)
-                    },
-            )
+        CouiSettingsSectionTitle(title = title)
+        CouiSettingsGroup {
+            options.forEach { option ->
+                CouiSettingsSwitchItem(
+                    title = label(option),
+                    checked = option in selected,
+                    onCheckedChange = { onToggle(option) },
+                )
+            }
         }
     }
 }

@@ -53,6 +53,10 @@ import dev.dimension.flare.ui.component.TabIcon
 import dev.dimension.flare.ui.model.UiText
 import dev.dimension.flare.ui.screen.home.TimelineFilterDialog
 import dev.dimension.flare.ui.screen.home.TimelineFilterSettingsItem
+import dev.dimension.flare.ui.screen.settings.CouiSettingsDivider
+import dev.dimension.flare.ui.screen.settings.CouiSettingsGroup
+import dev.dimension.flare.ui.screen.settings.CouiSettingsRawItem
+import dev.dimension.flare.ui.screen.settings.CouiSettingsSwitchItem
 import dev.dimension.flare.ui.theme.first
 import dev.dimension.flare.ui.theme.item
 import dev.dimension.flare.ui.theme.last
@@ -127,99 +131,55 @@ internal fun TimelinePresentationEditor(
         )
 
         if (canUseAvatar || showEnabled) {
-            Column(
-                verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
-            ) {
+            CouiSettingsGroup {
                 if (canUseAvatar) {
-                    SegmentedListItem(
-                        // 第 7 项：弹窗内分组半透明底色，透出弹窗本身的凝光材质。
-                        colors =
-                            androidx.compose.material3.ListItemDefaults.colors(
-                                containerColor =
-                                    androidx.compose.material3.MaterialTheme.colorScheme.surface.copy(alpha = 0.45f),
-                            ),
-                        onClick = { onWithAvatarChange(!withAvatar) },
-                        shapes =
-                            if (showEnabled || behaviorContent == null) {
-                                ListItemDefaults.first()
-                            } else {
-                                ListItemDefaults.single()
-                            },
-                        content = { Text(text = stringResource(id = R.string.edit_tab_with_avatar)) },
-                        trailingContent = {
-                            Checkbox(
-                                checked = withAvatar,
-                                onCheckedChange = onWithAvatarChange,
-                            )
-                        },
+                    CouiSettingsSwitchItem(
+                        title = stringResource(id = R.string.edit_tab_with_avatar),
+                        checked = withAvatar,
+                        onCheckedChange = onWithAvatarChange,
                     )
+                    if (showEnabled || behaviorContent != null) CouiSettingsDivider()
                 }
                 if (showEnabled) {
-                    SegmentedListItem(
-                        onClick = { onEnabledChange(!enabled) },
-                        colors =
-                            androidx.compose.material3.ListItemDefaults.colors(
-                                containerColor =
-                                    androidx.compose.material3.MaterialTheme.colorScheme.surface.copy(alpha = 0.45f),
-                            ),
-
-                        shapes =
-                            when {
-                                canUseAvatar -> ListItemDefaults.item()
-                                behaviorContent == null -> ListItemDefaults.first()
-                                else -> ListItemDefaults.first()
-                            },
-                        content = { Text(text = stringResource(id = R.string.edit_tab_enabled)) },
-                        supportingContent = { Text(text = stringResource(id = R.string.edit_tab_enabled_description)) },
-                        trailingContent = {
-                            Switch(
-                                checked = enabled,
-                                onCheckedChange = onEnabledChange,
-                            )
-                        },
+                    CouiSettingsSwitchItem(
+                        title = stringResource(id = R.string.edit_tab_enabled),
+                        summary = stringResource(id = R.string.edit_tab_enabled_description),
+                        checked = enabled,
+                        onCheckedChange = onEnabledChange,
+                    )
+                    CouiSettingsDivider()
+                }
+                if (behaviorContent != null) {
+                    behaviorContent()
+                    CouiSettingsDivider()
+                }
+                TimelineFilterSettingsItem(
+                    filterConfig = filterConfig,
+                    onClick = { showFilterDialog = true },
+                )
+            }
+        } else {
+            if (behaviorContent != null) {
+                CouiSettingsGroup {
+                    behaviorContent()
+                    CouiSettingsDivider()
+                    TimelineFilterSettingsItem(
+                        filterConfig = filterConfig,
+                        onClick = { showFilterDialog = true },
                     )
                 }
-                if (behaviorContent == null) {
+            } else {
+                CouiSettingsGroup {
                     TimelineFilterSettingsItem(
                         filterConfig = filterConfig,
                         onClick = { showFilterDialog = true },
-                        shapes =
-                            if (canUseAvatar || showEnabled) {
-                                ListItemDefaults.last()
-                            } else {
-                                ListItemDefaults.single()
-                            },
-                    )
-                } else {
-                    behaviorContent()
-                    TimelineFilterSettingsItem(
-                        filterConfig = filterConfig,
-                        onClick = { showFilterDialog = true },
-                        shapes = ListItemDefaults.last(),
                     )
                 }
             }
-        } else {
-            behaviorContent?.let {
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
-                ) {
-                    it()
-                    TimelineFilterSettingsItem(
-                        filterConfig = filterConfig,
-                        onClick = { showFilterDialog = true },
-                        shapes = ListItemDefaults.last(),
-                    )
-                }
-            } ?: TimelineFilterSettingsItem(
-                filterConfig = filterConfig,
-                onClick = { showFilterDialog = true },
-                shapes = ListItemDefaults.single(),
-            )
         }
         if (showAppearanceOverrides) {
             Column(
-                verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 AppearanceExpander(
                     title = stringResource(id = R.string.settings_appearance_layout_group_title),
@@ -811,20 +771,11 @@ private fun AppearanceExpander(
     LaunchedEffect(overridesEnabled) {
         expanded = overridesEnabled
     }
-    Column(
-        verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
-    ) {
-        SegmentedListItem(
+    CouiSettingsGroup {
+        CouiSettingsRawItem(
+            title = { Text(text = title) },
             onClick = { expanded = !expanded },
-            colors =
-                androidx.compose.material3.ListItemDefaults.colors(
-                    containerColor =
-                        androidx.compose.material3.MaterialTheme.colorScheme.surface.copy(alpha = 0.45f),
-                ),
-
-            shapes = shapes,
-            content = { Text(text = title) },
-            trailingContent = {
+            trailing = {
                 Switch(
                     checked = overridesEnabled,
                     onCheckedChange = onOverridesEnabledChange,
@@ -832,10 +783,10 @@ private fun AppearanceExpander(
             },
         )
         AnimatedVisibility(expanded && overridesEnabled) {
-            Column(
-                verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
-                content = content,
-            )
+            Column {
+                CouiSettingsDivider()
+                content()
+            }
         }
     }
 }
@@ -846,25 +797,13 @@ private fun SwitchSettingsItem(
     description: String,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
-    shapes: ListItemShapes,
+    shapes: ListItemShapes? = null,
 ) {
-    SegmentedListItem(
-        onClick = { onCheckedChange(!checked) },
-        colors =
-            androidx.compose.material3.ListItemDefaults.colors(
-                containerColor =
-                    androidx.compose.material3.MaterialTheme.colorScheme.surface.copy(alpha = 0.45f),
-            ),
-
-        shapes = shapes,
-        content = { Text(text = title) },
-        supportingContent = { Text(text = description) },
-        trailingContent = {
-            Switch(
-                checked = checked,
-                onCheckedChange = onCheckedChange,
-            )
-        },
+    CouiSettingsSwitchItem(
+        title = title,
+        summary = description,
+        checked = checked,
+        onCheckedChange = onCheckedChange,
     )
 }
 

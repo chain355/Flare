@@ -150,8 +150,7 @@ internal fun GroupConfigScreen(
         LazyColumn(
             state = lazyListState,
             contentPadding = padding,
-            modifier = Modifier.padding(horizontal = screenHorizontalPadding),
-            verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             item {
                 TimelinePresentationEditor(
@@ -175,14 +174,13 @@ internal fun GroupConfigScreen(
                         MergePolicySettingsItem(
                             selected = state.mergePolicy,
                             onSelected = state::setMergePolicy,
-                            shapes = ListItemDefaults.item(),
                         )
                     },
                     label = { Text(stringResource(R.string.tab_settings_group_name_placeholder)) },
                     modifier =
                         Modifier
                             .fillMaxWidth()
-                            .padding(vertical = 16.dp),
+                            .padding(vertical = 8.dp),
                 )
             }
 
@@ -215,7 +213,6 @@ internal fun GroupConfigScreen(
             itemsIndexed(state.tabs, key = { _, item -> item.id }) { index, item ->
                 TabCustomItem(
                     item = item,
-                    shapes = ListItemDefaults.segmentedShapes2(index, state.tabs.size),
                     deleteTab = { state.deleteTab(item) },
                     editTab = {
                         state.setEditTab(it)

@@ -62,6 +62,8 @@ import com.itos.coui.menu.couiMenuAnchor
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -128,14 +130,14 @@ internal fun TabAddBottomSheet(
             ListTabItem(
                 data = tabItem,
                 isAdded = tabs.any { tab -> tabItem.id == tab.id },
-                modifier =
-                    modifier.clickable {
-                        if (tabs.any { tab -> tabItem.id == tab.id }) {
-                            onDeleteTab(tabItem.id)
-                        } else {
-                            onAddTab(tabItem)
-                        }
-                    },
+                modifier = modifier,
+                onClick = {
+                    if (tabs.any { tab -> tabItem.id == tab.id }) {
+                        onDeleteTab(tabItem.id)
+                    } else {
+                        onAddTab(tabItem)
+                    }
+                },
             )
         }
         Column(
@@ -247,20 +249,14 @@ internal fun TabAddBottomSheet(
                 when {
                     page == 0 -> {
                         LazyColumn(
-                            contentPadding = PaddingValues(horizontal = screenHorizontalPadding),
-                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                            contentPadding = PaddingValues(vertical = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             itemsIndexed(
                                 allTabs.rssTabs,
                             ) { index, it ->
                                 TabItem(
                                     it,
-                                    modifier =
-                                        Modifier
-                                            .listCard(
-                                                index = index,
-                                                totalCount = allTabs.rssTabs.size,
-                                            ),
                                 )
                             }
                             if (allTabs.rssTabs.isNotEmpty()) {
@@ -305,18 +301,12 @@ internal fun TabAddBottomSheet(
                     page in 1..guestGroups.size -> {
                         val group = guestGroups[page - 1]
                         LazyColumn(
-                            contentPadding = PaddingValues(horizontal = screenHorizontalPadding),
-                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                            contentPadding = PaddingValues(vertical = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             itemsIndexed(group.tabs) { index, item ->
                                 TabItem(
                                     item,
-                                    modifier =
-                                        Modifier
-                                            .listCard(
-                                                index = index,
-                                                totalCount = group.tabs.size,
-                                            ),
                                 )
                             }
                         }
@@ -356,8 +346,8 @@ internal fun TabAddBottomSheet(
                                     in accountTabs.tabs.indices -> {
                                         val section = accountTabs.tabs[selectedIndex]
                                         LazyColumn(
-                                            contentPadding = PaddingValues(horizontal = screenHorizontalPadding),
-                                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                                            contentPadding = PaddingValues(vertical = 8.dp),
+                                            verticalArrangement = Arrangement.spacedBy(8.dp),
                                         ) {
                                             itemsIndexed(section.data, emptyContent = {
                                                 ListEmptyView(
@@ -368,12 +358,6 @@ internal fun TabAddBottomSheet(
                                             }) { index, totalCount, item ->
                                                 TabItem(
                                                     item,
-                                                    modifier =
-                                                        Modifier
-                                                            .listCard(
-                                                                index = index,
-                                                                totalCount = totalCount,
-                                                            ),
                                                 )
                                             }
                                         }
@@ -394,30 +378,28 @@ internal fun ListTabItem(
     data: UiTimelineTabItem,
     isAdded: Boolean,
     modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null,
 ) {
-    ListItem(
-        modifier = modifier,
-        leadingContent = {
-            TabIcon(data)
-        },
-        trailingContent = {
-            if (isAdded) {
-                FAIcon(
-                    FontAwesomeIcons.Solid.CircleMinus,
-                    contentDescription = stringResource(id = R.string.tab_settings_remove),
-                )
-            } else {
-                FAIcon(
-                    FontAwesomeIcons.Solid.CirclePlus,
-                    contentDescription = stringResource(id = R.string.tab_settings_add),
-                )
-            }
-        },
-        elevation = ListItemDefaults.elevation(),
-        content = {
-            UiText(data.title)
-        },
-    )
+    CouiSettingsGroup(modifier = modifier) {
+        CouiSettingsRawItem(
+            title = { UiText(data.title) },
+            icon = { TabIcon(data) },
+            onClick = onClick,
+            trailing = {
+                if (isAdded) {
+                    FAIcon(
+                        FontAwesomeIcons.Solid.CircleMinus,
+                        contentDescription = stringResource(id = R.string.tab_settings_remove),
+                    )
+                } else {
+                    FAIcon(
+                        FontAwesomeIcons.Solid.CirclePlus,
+                        contentDescription = stringResource(id = R.string.tab_settings_add),
+                    )
+                }
+            },
+        )
+    }
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -430,7 +412,6 @@ internal fun LazyItemScope.TabCustomItem(
     reorderableLazyColumnState: ReorderableLazyListState,
     canSwipeToDelete: Boolean,
     modifier: Modifier = Modifier,
-    shapes: ListItemShapes = ListItemDefaults.shapes(),
 ) {
     val haptics = LocalHapticFeedback.current
     val swipeState =
@@ -470,7 +451,7 @@ internal fun LazyItemScope.TabCustomItem(
                             modifier =
                                 Modifier
                                     .fillMaxSize()
-                                    .background(MaterialTheme.colorScheme.error, shape = shapes.draggedShape)
+                                    .background(MaterialTheme.colorScheme.error, shape = RoundedCornerShape(16.dp))
                                     .padding(16.dp),
                         ) {
                             FAIcon(
@@ -485,56 +466,57 @@ internal fun LazyItemScope.TabCustomItem(
                     }
                 },
             ) {
-                SegmentedListItem(
-                    colors = settingsRowColors(),
-                    elevation = ListItemDefaults.elevation(elevation),
-                    selected = isDragging || isSwiping || isEditing,
-                    onClick = {},
-                    shapes = shapes,
-                    content = {
-                        UiText(item.title)
-                    },
-                    leadingContent = {
-                        TabIcon(
-                            item,
-                        )
-                    },
-                    trailingContent = {
-                        Row {
-                            IconButton(
-                                onClick = {
-                                    editTab.invoke(item)
+                CouiSettingsGroup(
+                    modifier = Modifier.graphicsLayer { translationY = elevation.toPx() },
+                ) {
+                    CouiSettingsRawItem(
+                        title = { UiText(item.title) },
+                        icon = { TabIcon(item) },
+                        modifier =
+                            Modifier.background(
+                                if (isDragging || isSwiping || isEditing) {
+                                    MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.45f)
+                                } else {
+                                    Color.Transparent
                                 },
-                            ) {
-                                FAIcon(
-                                    FontAwesomeIcons.Solid.Pen,
-                                    contentDescription = stringResource(id = R.string.tab_settings_edit),
-                                )
+                            ),
+                        trailing = {
+                            Row {
+                                IconButton(
+                                    onClick = {
+                                        editTab.invoke(item)
+                                    },
+                                ) {
+                                    FAIcon(
+                                        FontAwesomeIcons.Solid.Pen,
+                                        contentDescription = stringResource(id = R.string.tab_settings_edit),
+                                    )
+                                }
+                                IconButton(
+                                    modifier =
+                                        Modifier.draggableHandle(
+                                            onDragStarted = {
+                                                haptics.performHapticFeedback(
+                                                    HapticFeedbackType.Confirm,
+                                                )
+                                            },
+                                            onDragStopped = {
+                                                haptics.performHapticFeedback(
+                                                    HapticFeedbackType.Confirm,
+                                                )
+                                            },
+                                        ),
+                                    onClick = {},
+                                ) {
+                                    FAIcon(
+                                        FontAwesomeIcons.Solid.Bars,
+                                        contentDescription = stringResource(id = R.string.tab_settings_drag),
+                                    )
+                                }
                             }
-                            IconButton(
-                                modifier =
-                                    Modifier.draggableHandle(
-                                        onDragStarted = {
-                                            haptics.performHapticFeedback(
-                                                HapticFeedbackType.Confirm,
-                                            )
-                                        },
-                                        onDragStopped = {
-                                            haptics.performHapticFeedback(
-                                                HapticFeedbackType.Confirm,
-                                            )
-                                        },
-                                    ),
-                                onClick = {},
-                            ) {
-                                FAIcon(
-                                    FontAwesomeIcons.Solid.Bars,
-                                    contentDescription = stringResource(id = R.string.tab_settings_drag),
-                                )
-                            }
-                        }
-                    },
-                )
+                        },
+                    )
+                }
             }
         }
     }

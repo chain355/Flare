@@ -1,7 +1,5 @@
 package dev.dimension.flare.ui.screen.settings
 
-import android.content.Context
-import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -10,7 +8,6 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -19,9 +16,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
@@ -32,7 +27,6 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -47,26 +41,32 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import coil3.imageLoader
+import com.itos.coui.menu.couiMenuAnchor
+import com.itos.coui.menu.rememberCouiMenuAnchor
 import compose.icons.FontAwesomeIcons
 import compose.icons.fontawesomeicons.Solid
-import compose.icons.fontawesomeicons.solid.ChevronDown
 import compose.icons.fontawesomeicons.solid.ChevronRight
-import compose.icons.fontawesomeicons.solid.ChevronUp
+import compose.icons.fontawesomeicons.solid.ClockRotateLeft
 import compose.icons.fontawesomeicons.solid.Database
 import compose.icons.fontawesomeicons.solid.FileImport
 import compose.icons.fontawesomeicons.solid.FileLines
+import compose.icons.fontawesomeicons.solid.Newspaper
+import compose.icons.fontawesomeicons.solid.PhotoFilm
 import compose.icons.fontawesomeicons.solid.ShareNodes
 import dev.dimension.flare.R
 import dev.dimension.flare.common.ComposeInAppNotification
 import dev.dimension.flare.ui.component.BackButton
+import dev.dimension.flare.ui.component.CouiChoiceMenu
 import dev.dimension.flare.ui.component.CouiConfirmDialog
+import dev.dimension.flare.ui.component.CouiSelectArrowIcon
 import dev.dimension.flare.ui.component.FAIcon
 import dev.dimension.flare.ui.component.FlareLargeFlexibleTopAppBar
 import dev.dimension.flare.ui.component.FlareScaffold
+import dev.dimension.flare.ui.component.ThemeIconData
+import dev.dimension.flare.ui.component.ThemedIcon
 import dev.dimension.flare.ui.presenter.ExportDataPresenter
 import dev.dimension.flare.ui.presenter.ImportDataPresenter
 import dev.dimension.flare.ui.presenter.invoke
-import dev.dimension.flare.ui.presenter.settings.DevModePresenter
 import dev.dimension.flare.ui.presenter.settings.StoragePresenter
 import dev.dimension.flare.ui.presenter.settings.StorageState
 import kotlinx.coroutines.Dispatchers
@@ -91,23 +91,13 @@ internal fun StorageScreen(
     val state by producePresenter {
         storagePresenter(context = context)
     }
-    val devModeState by producePresenter("storage_diagnostics") {
-        DevModePresenter().invoke()
-    }
+    val exportDiagnostics = rememberDiagnosticsExportAction()
 
     var showImportConfirmation by remember { mutableStateOf(false) }
     var pendingImportUri by remember { mutableStateOf<android.net.Uri?>(null) }
-
-    val prefs =
-        remember {
-            context.getSharedPreferences("flare_storage_settings", Context.MODE_PRIVATE)
-        }
-    var storageLimitMb by remember {
-        mutableLongStateOf(prefs.getLong("limit_mb", 100L).coerceAtLeast(50L))
-    }
+    var storageLimitMb by remember { mutableLongStateOf(StorageLimitEnforcer.limitMb(context)) }
     val limitBytes = storageLimitMb * 1024L * 1024L
-    val historyBytes = state.historyCount * 512L
-    val usedBytes = state.cacheSizeBytes + state.imageCacheBytes + historyBytes + state.attachmentsBytes
+    val usedBytes = state.cacheSizeBytes + state.imageCacheBytes
 
     if (showImportConfirmation) {
         CouiConfirmDialog(
@@ -149,20 +139,6 @@ internal fun StorageScreen(
             },
         )
 
-    val exportDiagnostics: () -> Unit = {
-        scope.launch {
-            val content = buildDiagnosticsExport(devModeState, context)
-            val file = File(context.cacheDir, "flare-log-${System.currentTimeMillis()}.txt")
-            runCatching {
-                withContext(Dispatchers.IO) { file.writeText(content) }
-            }.onSuccess {
-                Toast.makeText(context, "已导出：${file.absolutePath}", Toast.LENGTH_LONG).show()
-            }.onFailure {
-                Toast.makeText(context, R.string.save_error, Toast.LENGTH_SHORT).show()
-            }
-        }
-    }
-
     Box(modifier = Modifier.fillMaxSize()) {
         FlareScaffold(
             topBar = {
@@ -196,17 +172,14 @@ internal fun StorageScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        FAIcon(
+                        ThemedIcon(
                             imageVector = FontAwesomeIcons.Solid.Database,
                             contentDescription = null,
-                            modifier = Modifier.size(22.dp),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = ThemeIconData.Color.DarkAmber,
                         )
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = stringResource(id = R.string.settings_storage_used_space),
-                                style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.onSurface,
                             )
                             Spacer(Modifier.height(2.dp))
                             Text(
@@ -230,8 +203,6 @@ internal fun StorageScreen(
                     StorageUsageBar(
                         postBytes = state.cacheSizeBytes,
                         imageBytes = state.imageCacheBytes,
-                        historyBytes = historyBytes,
-                        attachmentBytes = state.attachmentsBytes,
                         totalLimitBytes = limitBytes,
                         modifier =
                             Modifier
@@ -241,7 +212,8 @@ internal fun StorageScreen(
                     )
                     CouiSettingsDivider()
                     StorageStatRow(
-                        dotColor = Color(0xFF4F5BFF),
+                        icon = FontAwesomeIcons.Solid.Newspaper,
+                        iconColor = ThemeIconData.Color.SapphireBlue,
                         title = stringResource(id = R.string.settings_storage_post_cache),
                         summary =
                             stringResource(
@@ -255,7 +227,8 @@ internal fun StorageScreen(
                     )
                     CouiSettingsDivider()
                     StorageStatRow(
-                        dotColor = Color(0xFF2F80ED),
+                        icon = FontAwesomeIcons.Solid.PhotoFilm,
+                        iconColor = ThemeIconData.Color.BurntUmber,
                         title = stringResource(id = R.string.settings_storage_image_cache),
                         summary = stringResource(id = R.string.settings_storage_image_cache_description),
                         sizeText = formatStorageBytes(state.imageCacheBytes),
@@ -265,90 +238,23 @@ internal fun StorageScreen(
                     )
                     CouiSettingsDivider()
                     StorageStatRow(
-                        dotColor = Color(0xFF9B51E0),
+                        icon = FontAwesomeIcons.Solid.ClockRotateLeft,
+                        iconColor = ThemeIconData.Color.RoyalPurple,
                         title = stringResource(id = R.string.settings_storage_browsing_history),
                         summary = stringResource(id = R.string.settings_storage_browsing_history_description),
-                        sizeText = formatStorageBytes(historyBytes),
+                        sizeText = stringResource(id = R.string.settings_storage_history_count, state.historyCount),
                         actionText = stringResource(id = R.string.settings_storage_action_clear),
                         enabled = !state.isClearingStorage,
                         onAction = { state.clearHistory() },
                     )
                     CouiSettingsDivider()
-                    StorageStatRow(
-                        dotColor = Color(0xFFF2994A),
-                        title = stringResource(id = R.string.settings_storage_attachments),
-                        summary =
-                            stringResource(
-                                id = R.string.settings_storage_attachments_description,
-                                state.attachmentsCount,
-                            ),
-                        sizeText = formatStorageBytes(state.attachmentsBytes),
-                        actionText = stringResource(id = R.string.settings_storage_action_manage),
-                        enabled = !state.isClearingStorage,
-                        onAction = {
-                            state.clearAttachments()
-                            Toast
-                                .makeText(
-                                    context,
-                                    if (state.attachmentsCount == 0) "暂无已下载附件" else "已清理已下载附件",
-                                    Toast.LENGTH_SHORT,
-                                ).show()
-                        },
-                    )
-                    CouiSettingsDivider()
-                    CouiSettingsRawItem(
-                        title = {
-                            Text(
-                                text = stringResource(id = R.string.settings_storage_limit),
-                                style = MaterialTheme.typography.titleMedium,
-                            )
-                        },
-                        icon = {
-                            Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
-                                FAIcon(
-                                    imageVector = FontAwesomeIcons.Solid.Database,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(20.dp),
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                        },
-                        trailing = {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(
-                                    text = "${storageLimitMb} MB",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                                Column(
-                                    modifier = Modifier.padding(start = 4.dp),
-                                    verticalArrangement = Arrangement.Center,
-                                ) {
-                                    FAIcon(
-                                        imageVector = FontAwesomeIcons.Solid.ChevronUp,
-                                        contentDescription = null,
-                                        modifier =
-                                            Modifier
-                                                .size(14.dp)
-                                                .clickable {
-                                                    storageLimitMb = (storageLimitMb + 50L).coerceAtMost(5120L)
-                                                    prefs.edit().putLong("limit_mb", storageLimitMb).apply()
-                                                },
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                    FAIcon(
-                                        imageVector = FontAwesomeIcons.Solid.ChevronDown,
-                                        contentDescription = null,
-                                        modifier =
-                                            Modifier
-                                                .size(14.dp)
-                                                .clickable {
-                                                    storageLimitMb = (storageLimitMb - 50L).coerceAtLeast(50L)
-                                                    prefs.edit().putLong("limit_mb", storageLimitMb).apply()
-                                                },
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
+                    StorageLimitRow(
+                        storageLimitMb = storageLimitMb,
+                        onLimitSelected = { selected ->
+                            storageLimitMb = selected
+                            StorageLimitEnforcer.setLimitMb(context, selected)
+                            scope.launch {
+                                runCatching { StorageLimitEnforcer.enforceIfNeeded(context) }
                             }
                         },
                     )
@@ -357,17 +263,14 @@ internal fun StorageScreen(
                 CouiSettingsGroup {
                     CouiSettingsRawItem(
                         title = { Text(stringResource(id = R.string.settings_storage_export_data)) },
-                        summary = { Text(stringResource(id = R.string.settings_storage_export_data_description_v2)) },
+                        summary = { Text(stringResource(id = R.string.settings_storage_export_data_description)) },
                         onClick = { exportLauncher.launch("flare_data_export.json") },
                         icon = {
-                            Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
-                                FAIcon(
-                                    imageVector = FontAwesomeIcons.Solid.ShareNodes,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(20.dp),
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
+                            ThemedIcon(
+                                imageVector = FontAwesomeIcons.Solid.ShareNodes,
+                                contentDescription = null,
+                                color = ThemeIconData.Color.ForestGreen,
+                            )
                         },
                         trailing = {
                             FAIcon(
@@ -381,17 +284,14 @@ internal fun StorageScreen(
                     CouiSettingsDivider()
                     CouiSettingsRawItem(
                         title = { Text(stringResource(id = R.string.settings_storage_import_data)) },
-                        summary = { Text(stringResource(id = R.string.settings_storage_import_data_description_v2)) },
+                        summary = { Text(stringResource(id = R.string.settings_storage_import_data_description)) },
                         onClick = { importLauncher.launch(arrayOf("*/*")) },
                         icon = {
-                            Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
-                                FAIcon(
-                                    imageVector = FontAwesomeIcons.Solid.FileImport,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(20.dp),
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
+                            ThemedIcon(
+                                imageVector = FontAwesomeIcons.Solid.FileImport,
+                                contentDescription = null,
+                                color = ThemeIconData.Color.DeepTeal,
+                            )
                         },
                         trailing = {
                             FAIcon(
@@ -405,42 +305,14 @@ internal fun StorageScreen(
                     CouiSettingsDivider()
                     CouiSettingsRawItem(
                         title = { Text(stringResource(id = R.string.settings_storage_export_diagnostics)) },
+                        summary = { Text(stringResource(id = R.string.settings_storage_export_diagnostics_description)) },
                         onClick = exportDiagnostics,
                         icon = {
-                            Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
-                                FAIcon(
-                                    imageVector = FontAwesomeIcons.Solid.FileLines,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(20.dp),
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                        },
-                        trailing = {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(
-                                    text = stringResource(id = R.string.settings_storage_export_diagnostics_to_cache),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                                Column(
-                                    modifier = Modifier.padding(start = 4.dp),
-                                    verticalArrangement = Arrangement.Center,
-                                ) {
-                                    FAIcon(
-                                        imageVector = FontAwesomeIcons.Solid.ChevronUp,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(14.dp),
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                    FAIcon(
-                                        imageVector = FontAwesomeIcons.Solid.ChevronDown,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(14.dp),
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                            }
+                            ThemedIcon(
+                                imageVector = FontAwesomeIcons.Solid.FileLines,
+                                contentDescription = null,
+                                color = ThemeIconData.Color.CharcoalGrey,
+                            )
                         },
                     )
                 }
@@ -465,8 +337,50 @@ internal fun StorageScreen(
 }
 
 @Composable
+private fun StorageLimitRow(
+    storageLimitMb: Long,
+    onLimitSelected: (Long) -> Unit,
+) {
+    var showMenu by remember { mutableStateOf(false) }
+    val menuAnchor = rememberCouiMenuAnchor()
+    CouiSettingsRawItem(
+        modifier = Modifier.couiMenuAnchor(menuAnchor),
+        title = { Text(stringResource(id = R.string.settings_storage_limit)) },
+        summary = { Text(stringResource(id = R.string.settings_storage_limit_summary)) },
+        onClick = { menuAnchor.open { showMenu = true } },
+        icon = {
+            ThemedIcon(
+                imageVector = FontAwesomeIcons.Solid.Database,
+                contentDescription = null,
+                color = ThemeIconData.Color.DarkAmber,
+            )
+        },
+        trailing = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(text = formatStorageLimitMb(storageLimitMb))
+                FAIcon(
+                    imageVector = CouiSelectArrowIcon,
+                    contentDescription = null,
+                    modifier = Modifier.size(width = 12.dp, height = 20.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                CouiChoiceMenu(
+                    expanded = showMenu,
+                    onDismissRequest = { showMenu = false },
+                    items = StorageLimitEnforcer.LIMIT_OPTIONS_MB.map { it to formatStorageLimitMb(it) },
+                    selectedKey = storageLimitMb,
+                    onSelect = { onLimitSelected(it) },
+                    anchor = menuAnchor,
+                )
+            }
+        },
+    )
+}
+
+@Composable
 private fun StorageStatRow(
-    dotColor: Color,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    iconColor: ThemeIconData.Color,
     title: String,
     summary: String,
     sizeText: String,
@@ -475,19 +389,16 @@ private fun StorageStatRow(
     onAction: () -> Unit,
 ) {
     CouiSettingsRawItem(
-        title = { Text(text = title, style = MaterialTheme.typography.titleMedium) },
+        title = { Text(text = title) },
         summary = { Text(text = summary) },
         onClick = onAction,
         enabled = enabled,
         icon = {
-            Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
-                Box(
-                    modifier =
-                        Modifier
-                            .size(10.dp)
-                            .background(dotColor, CircleShape),
-                )
-            }
+            ThemedIcon(
+                imageVector = icon,
+                contentDescription = null,
+                color = iconColor,
+            )
         },
         trailing = {
             Row(
@@ -496,12 +407,10 @@ private fun StorageStatRow(
             ) {
                 Text(
                     text = sizeText,
-                    style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Text(
                     text = actionText,
-                    style = MaterialTheme.typography.bodyMedium,
                     color = if (enabled) Color(0xFF59C36A) else MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier =
                         Modifier
@@ -517,12 +426,10 @@ private fun StorageStatRow(
 private fun StorageUsageBar(
     postBytes: Long,
     imageBytes: Long,
-    historyBytes: Long,
-    attachmentBytes: Long,
     totalLimitBytes: Long,
     modifier: Modifier = Modifier,
 ) {
-    val usedBytes = postBytes + imageBytes + historyBytes + attachmentBytes
+    val usedBytes = postBytes + imageBytes
     val remaining = (totalLimitBytes - usedBytes).coerceAtLeast(0L)
     Row(
         modifier =
@@ -535,8 +442,6 @@ private fun StorageUsageBar(
             listOf(
                 postBytes to Color(0xFF4F5BFF),
                 imageBytes to Color(0xFF2F80ED),
-                historyBytes to Color(0xFF9B51E0),
-                attachmentBytes to Color(0xFFF2994A),
             )
         segments.forEach { (bytes, color) ->
             if (bytes > 0L) {
@@ -560,6 +465,14 @@ private fun StorageUsageBar(
     }
 }
 
+private fun formatStorageLimitMb(mb: Long): String =
+    if (mb >= 1024L) {
+        val gb = mb / 1024f
+        if (gb == gb.toLong().toFloat()) "${gb.toLong()} GB" else String.format(Locale.US, "%.1f GB", gb)
+    } else {
+        "$mb MB"
+    }
+
 private fun formatStorageBytes(bytes: Long): String =
     when {
         bytes >= 1024L * 1024L * 1024L -> String.format(Locale.US, "%.1f GB", bytes / (1024.0 * 1024.0 * 1024.0))
@@ -569,7 +482,7 @@ private fun formatStorageBytes(bytes: Long): String =
     }
 
 @Composable
-private fun storagePresenter(context: Context) =
+private fun storagePresenter(context: android.content.Context) =
     run {
         val presenter = remember { StoragePresenter() }
         val state = presenter.invoke()
@@ -581,10 +494,7 @@ private fun storagePresenter(context: Context) =
         var isClearingStorageState by remember { mutableStateOf(false) }
         var cacheSizeBytesState by remember { mutableLongStateOf(0L) }
         var imageCacheBytesState by remember { mutableLongStateOf(0L) }
-        var attachmentsCountState by remember { mutableIntStateOf(0) }
-        var attachmentsBytesState by remember { mutableLongStateOf(0L) }
-        var refreshTick by remember { mutableIntStateOf(0) }
-        val attachmentsDir = remember { File(context.filesDir, "attachments") }
+        var refreshTick by remember { mutableStateOf(0) }
 
         var importJson by remember { mutableStateOf<String?>(null) }
         val importPresenter = remember(importJson) { importJson?.let { ImportDataPresenter(it) } }
@@ -617,19 +527,8 @@ private fun storagePresenter(context: Context) =
                     }
                 val diskSize = context.imageLoader.diskCache?.size ?: 0L
                 val mediaSize = runCatching { presenter.mediaCacheSize() }.getOrDefault(0L)
-                val (count, size) =
-                    withContext(Dispatchers.IO) {
-                        if (!attachmentsDir.exists()) {
-                            0 to 0L
-                        } else {
-                            val files = attachmentsDir.walkTopDown().filter { it.isFile }.toList()
-                            files.size to files.sumOf { it.length() }
-                        }
-                    }
                 cacheSizeBytesState = newCacheSize
                 imageCacheBytesState = diskSize + mediaSize
-                attachmentsCountState = count
-                attachmentsBytesState = size
             }
         }
 
@@ -638,7 +537,7 @@ private fun storagePresenter(context: Context) =
             scope.launch {
                 isClearingStorageState = true
                 try {
-                    presenter.clearCacheSuspend()
+                    presenter.clearPostCacheSuspend()
                 } finally {
                     isClearingStorageState = false
                 }
@@ -679,11 +578,14 @@ private fun storagePresenter(context: Context) =
             }
         }
 
-        fun clearAttachmentsAction() {
+        fun clearHistoryAction() {
             if (isClearingStorageState) return
             scope.launch {
-                withContext(Dispatchers.IO) {
-                    attachmentsDir.deleteRecursively()
+                isClearingStorageState = true
+                try {
+                    presenter.clearHistorySuspend()
+                } finally {
+                    isClearingStorageState = false
                 }
                 refreshTick += 1
             }
@@ -696,14 +598,12 @@ private fun storagePresenter(context: Context) =
         object : StorageState by state {
             val cacheSizeBytes: Long = cacheSizeBytesState
             val imageCacheBytes: Long = imageCacheBytesState
-            val attachmentsCount: Int = attachmentsCountState
-            val attachmentsBytes: Long = attachmentsBytesState
             val isClearingStorage: Boolean = isClearingStorageState
 
             fun clearPostCache() = clearPostCacheAction()
             fun clearImageCache() = clearImageCacheAction()
             fun clearAllCache() = clearAllCacheAction()
-            fun clearAttachments() = clearAttachmentsAction()
+            override fun clearHistory() = clearHistoryAction()
 
             fun export(uri: android.net.Uri) {
                 scope.launch {
