@@ -1,8 +1,10 @@
 package dev.dimension.flare.ui.screen.settings
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -21,6 +23,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.itos.coui.layout.CouiPageDefaults
 import com.itos.coui.layout.Divider
@@ -46,15 +50,71 @@ internal fun CouiSettingsGroup(
     modifier: Modifier = Modifier,
     title: String? = null,
     footer: String? = null,
+    inset: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    Group(
-        modifier = modifier.fillMaxWidth(),
-        title = title,
-        footer = footer,
-        colors = CouiPageDefaults.themeColors(),
-        content = content,
-    )
+    if (!inset) {
+        Group(
+            modifier = modifier.fillMaxWidth(),
+            title = title,
+            footer = footer,
+            colors = CouiPageDefaults.themeColors(),
+            content = content,
+        )
+    } else {
+        val colors = CouiPageDefaults.themeColors()
+        Column(modifier = modifier.fillMaxWidth()) {
+            title?.let {
+                CouiText(
+                    text = it,
+                    kind = CouiTextKind.GroupTitle,
+                    color = colors.summary,
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                )
+            }
+            Column(
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(CouiPageDefaults.shape)
+                        .background(colors.card),
+                content = content,
+            )
+            footer?.let {
+                CouiText(
+                    text = it,
+                    kind = CouiTextKind.ItemSummary,
+                    color = colors.summary,
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                )
+            }
+        }
+    }
+}
+
+/** 连续大卡片的分段形状：首尾段保留 COUI Group 圆角，中间段为直角。 */
+internal fun couiCardShape(
+    index: Int,
+    count: Int,
+    radius: Dp = CouiPageDefaults.shape.radius,
+): Shape {
+    val top = if (index <= 0) radius else 0.dp
+    val bottom = if (index >= count - 1) radius else 0.dp
+    return RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom)
+}
+
+/** 模拟 COUI Group 卡片的单段背景：16dp 页边距 + 卡片底色 + 24dp 圆角。 */
+@Composable
+internal fun Modifier.couiCardSegment(
+    index: Int,
+    count: Int,
+    horizontalMargin: Dp = CouiPageDefaults.horizontalMargin,
+): Modifier {
+    val colors = CouiPageDefaults.themeColors()
+    return this
+        .padding(horizontal = horizontalMargin)
+        .clip(couiCardShape(index, count))
+        .background(colors.card)
 }
 
 /** 与 COUI Group title 同款的模块名排版，用于无法直接传入 Group(title) 的分段页面。 */
@@ -296,7 +356,7 @@ internal fun <T> SingleChoiceSettingsItem(
                     CouiText(
                         text = selectedLabel ?: items[selected] ?: "",
                         kind = CouiTextKind.ItemValue,
-                        color = if (enabled) colors.title else colors.disabled,
+                        color = if (enabled) colors.summary else colors.disabled,
                     )
                     FAIcon(
                         imageVector = CouiSelectArrowIcon,

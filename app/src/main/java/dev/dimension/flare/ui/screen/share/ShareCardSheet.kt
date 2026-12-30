@@ -596,7 +596,10 @@ private fun <T> SharePreviewOptionRow(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Text(text = label(selected))
+                Text(
+                    text = label(selected),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
                 dev.dimension.flare.ui.component.FAIcon(
                     imageVector = dev.dimension.flare.ui.component.CouiSelectArrowIcon,
                     contentDescription = null,

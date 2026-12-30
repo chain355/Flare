@@ -1,5 +1,6 @@
 package dev.dimension.flare.ui.screen.home
 
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -26,6 +27,8 @@ import dev.dimension.flare.ui.presenter.TimelinePagePresenter
 import dev.dimension.flare.ui.presenter.invoke
 import dev.dimension.flare.ui.route.DeeplinkRoute
 import moe.tlaster.precompose.molecule.producePresenter
+import dev.dimension.flare.ui.common.plus
+import androidx.compose.ui.unit.dp
 
 internal data class AndroidTimelinePageLayoutConfig(
     val appearance: TimelineAppearance,
@@ -77,7 +80,7 @@ internal fun TimelinePageScreen(
                 content = {
                     LazyStatusVerticalStaggeredGrid(
                         columns = StaggeredGridCells.Fixed(1),
-                        contentPadding = padding,
+                        contentPadding = padding + PaddingValues(bottom = 16.dp),
                         allowGalleryMode = layoutConfig.allowGalleryMode,
                         modifier = Modifier.fillMaxSize(),
                     ) { status(state.listState, detailStatusKey = page.detailStatusKey) }

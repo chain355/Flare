@@ -183,12 +183,8 @@ private fun PluginRowIcon(
 internal fun pluginCardShape(
     index: Int,
     count: Int,
-    radius: Dp = 20.dp,
-): Shape {
-    val top = if (index <= 0) radius else 0.dp
-    val bottom = if (index >= count - 1) radius else 0.dp
-    return RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom)
-}
+    radius: Dp = com.itos.coui.layout.CouiPageDefaults.shape.radius,
+): Shape = couiCardShape(index, count, radius)
 
 @Composable
 private fun PluginTextBlock(

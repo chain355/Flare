@@ -608,6 +608,7 @@ internal fun ProfileScreen(
                             .fillMaxSize()
                             .verticalScroll(rememberScrollState())
                             .padding(padding)
+                            .padding(bottom = 16.dp)
                             .padding(
                                 horizontal = 16.dp,
                                 vertical = if (mode is SplitPaneMode.VerticalSplit) 4.dp else 0.dp,

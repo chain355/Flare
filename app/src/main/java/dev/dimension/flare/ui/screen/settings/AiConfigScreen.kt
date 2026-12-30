@@ -6,6 +6,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.input.TextFieldState
@@ -38,6 +40,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -1081,7 +1084,7 @@ private fun ExcludedLanguagesDialog(
                 LazyColumn(
                     modifier = Modifier.fillMaxWidth().heightIn(max = dev.dimension.flare.ui.component.couiDialogContentMaxHeight(reserved = 260.dp)),
                     state = rememberLazyListState(),
-                    verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
+                    verticalArrangement = Arrangement.spacedBy(0.dp),
                 ) {
                     if (filteredOptions.isEmpty()) {
                         item {
@@ -1092,11 +1095,18 @@ private fun ExcludedLanguagesDialog(
                             )
                         }
                     }
-                    items(
+                    itemsIndexed(
                         items = filteredOptions,
-                        key = { it.tag },
-                    ) { option ->
-                        CouiSettingsGroup {
+                        key = { _, item -> item.tag },
+                    ) { index, option ->
+                        Column(
+                            modifier =
+                                Modifier
+                                    .animateItem()
+                                    .clip(couiCardShape(index, filteredOptions.size))
+                                    .background(com.itos.coui.layout.CouiPageDefaults.themeColors().card),
+                        ) {
+                            if (index > 0) CouiSettingsDivider()
                             CouiSettingsRawItem(
                                 title = { Text(text = option.label) },
                                 summary = if (option.label != option.tag) {

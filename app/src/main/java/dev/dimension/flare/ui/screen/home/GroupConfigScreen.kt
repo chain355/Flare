@@ -151,6 +151,7 @@ internal fun GroupConfigScreen(
         LazyColumn(
             state = lazyListState,
             contentPadding = padding,
+            modifier = Modifier.padding(bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(0.dp),
         ) {
             item {

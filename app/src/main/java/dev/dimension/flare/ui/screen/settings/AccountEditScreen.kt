@@ -1227,14 +1227,13 @@ private fun ImageActionBottomSheet(
                 Modifier
                     .fillMaxWidth()
                     .navigationBarsPadding()
-                    .padding(horizontal = screenHorizontalPadding)
                     .padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleLargeEmphasized,
-                modifier = Modifier.padding(horizontal = 4.dp),
+                modifier = Modifier.padding(horizontal = screenHorizontalPadding),
             )
             CouiSettingsGroup {
                 actions.forEachIndexed { index, action ->

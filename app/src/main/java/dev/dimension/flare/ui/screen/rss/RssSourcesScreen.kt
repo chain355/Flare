@@ -41,6 +41,7 @@ import moe.tlaster.precompose.molecule.producePresenter
 import org.koin.compose.koinInject
 import java.io.OutputStream
 import java.nio.charset.StandardCharsets
+import androidx.compose.ui.unit.dp
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -106,7 +107,8 @@ internal fun RssSourcesScreen(
         LazyColumn(
             modifier =
                 Modifier
-                    .padding(horizontal = screenHorizontalPadding),
+                    .padding(horizontal = screenHorizontalPadding)
+                    .padding(bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
             contentPadding = contentPadding,
         ) {

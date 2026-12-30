@@ -104,7 +104,8 @@ internal fun AgentChatHistoryScreen(
                 modifier =
                     Modifier
                         .fillMaxSize()
-                        .padding(horizontal = screenHorizontalPadding),
+                        .padding(horizontal = screenHorizontalPadding)
+                        .padding(bottom = 16.dp),
                 contentPadding = contentPadding,
                 verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
             ) {

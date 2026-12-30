@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -56,6 +57,7 @@ import dev.dimension.flare.ui.presenter.invoke
 import dev.dimension.flare.ui.theme.screenHorizontalPadding
 import kotlinx.coroutines.launch
 import moe.tlaster.precompose.molecule.producePresenter
+import dev.dimension.flare.ui.common.plus
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -103,7 +105,7 @@ internal fun BlueskyFeedScreen(
             onRefresh = state::refresh,
             content = {
                 LazyStatusVerticalStaggeredGrid(
-                    contentPadding = contentPadding,
+                    contentPadding = contentPadding + PaddingValues(bottom = 16.dp),
                 ) {
                     item(
                         span = StaggeredGridItemSpan.FullLine,

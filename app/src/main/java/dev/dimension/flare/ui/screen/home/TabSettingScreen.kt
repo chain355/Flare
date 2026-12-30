@@ -143,6 +143,13 @@ internal fun TabSettingScreen(
                 .nestedScroll(topAppBarScrollBehavior.nestedScrollConnection),
     ) {
         val lazyListState = rememberLazyListState()
+        // 每次进入选项卡设置页都从顶部开始显示（避免恢复上次滚动位置）。
+        LaunchedEffect(Unit) {
+            lazyListState.scrollToItem(0)
+        }
+        LaunchedEffect(state.loadedTabs) {
+            if (state.loadedTabs) lazyListState.scrollToItem(0)
+        }
         val reorderableLazyColumnState =
             rememberReorderableLazyListState(lazyListState) { from, to ->
                 state.moveTab(from.key, to.key)
@@ -151,6 +158,7 @@ internal fun TabSettingScreen(
         LazyColumn(
             state = lazyListState,
             contentPadding = it,
+            modifier = Modifier.padding(bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(0.dp),
         ) {
             if (state.loadedTabs && state.currentTabs.isEmpty()) {

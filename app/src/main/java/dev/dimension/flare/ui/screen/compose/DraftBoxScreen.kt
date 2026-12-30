@@ -85,7 +85,8 @@ internal fun DraftBoxScreen(
             modifier =
                 Modifier
                     .fillMaxSize()
-                    .padding(horizontal = screenHorizontalPadding),
+                    .padding(horizontal = screenHorizontalPadding)
+                    .padding(bottom = 16.dp),
             contentPadding = paddingValues,
             verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
         ) {

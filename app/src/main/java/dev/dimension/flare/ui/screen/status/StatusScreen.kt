@@ -1,6 +1,7 @@
 package dev.dimension.flare.ui.screen.status
 
 import dev.dimension.flare.ui.component.resolveText
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
@@ -51,6 +52,7 @@ import dev.dimension.flare.ui.theme.isLightTheme
 import kotlinx.coroutines.launch
 import moe.tlaster.precompose.molecule.producePresenter
 import dev.dimension.flare.ui.component.Text as FlareText
+import dev.dimension.flare.ui.common.plus
 
 @Composable
 internal fun StatusScreen(
@@ -146,7 +148,7 @@ internal fun StatusDetailScreenContent(
                             columns = StaggeredGridCells.Fixed(1),
                             modifier = Modifier.fillMaxSize(),
                             state = replyListState,
-                            contentPadding = padding,
+                            contentPadding = padding + PaddingValues(bottom = 16.dp),
                         ) {
                             statusDetail(
                                 state = state,
@@ -163,7 +165,7 @@ internal fun StatusDetailScreenContent(
                 LazyStatusVerticalStaggeredGrid(
                     columns = StaggeredGridCells.Fixed(1),
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = padding,
+                    contentPadding = padding + PaddingValues(bottom = 16.dp),
                 ) {
                     statusDetailHeaderItems(
                         state = state,
@@ -183,7 +185,7 @@ internal fun StatusDetailScreenContent(
                         LazyStatusVerticalStaggeredGrid(
                             modifier = Modifier.fillMaxSize(),
                             state = replyListState,
-                            contentPadding = padding,
+                            contentPadding = padding + PaddingValues(bottom = 16.dp),
                         ) {
                             statusDetailBodyItems(
                                 state = state,

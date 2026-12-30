@@ -254,7 +254,7 @@ internal fun TabAddBottomSheet(
                 when {
                     page == 0 -> {
                         LazyColumn(
-                            contentPadding = PaddingValues(vertical = 8.dp),
+                            contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             if (allTabs.rssTabs.isNotEmpty()) {
@@ -304,7 +304,7 @@ internal fun TabAddBottomSheet(
                     page in 1..guestGroups.size -> {
                         val group = guestGroups[page - 1]
                         LazyColumn(
-                            contentPadding = PaddingValues(vertical = 8.dp),
+                            contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             if (group.tabs.isNotEmpty()) {
@@ -354,7 +354,7 @@ internal fun TabAddBottomSheet(
                                     in accountTabs.tabs.indices -> {
                                         val section = accountTabs.tabs[selectedIndex]
                                         LazyColumn(
-                                            contentPadding = PaddingValues(vertical = 8.dp),
+                                            contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp),
                                             verticalArrangement = Arrangement.spacedBy(0.dp),
                                         ) {
                                             itemsIndexed(
@@ -386,11 +386,7 @@ internal fun TabAddBottomSheet(
                                                 },
                                             ) { index, count, item ->
                                                 Column(
-                                                    modifier =
-                                                        Modifier
-                                                            .animateItem()
-                                                            .clip(tabCardShape(index, count))
-                                                            .background(MaterialTheme.colorScheme.surfaceContainerLow),
+                                                    modifier = Modifier.animateItem().couiCardSegment(index, count),
                                                 ) {
                                                     if (index > 0) CouiSettingsDivider()
                                                     TabItem(item)
@@ -412,12 +408,8 @@ internal fun TabAddBottomSheet(
 internal fun tabCardShape(
     index: Int,
     count: Int,
-    radius: Dp = 20.dp,
-): Shape {
-    val top = if (index <= 0) radius else 0.dp
-    val bottom = if (index >= count - 1) radius else 0.dp
-    return RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom)
-}
+    radius: Dp = com.itos.coui.layout.CouiPageDefaults.shape.radius,
+): Shape = couiCardShape(index, count, radius)
 
 @Composable
 internal fun ListTabItem(
@@ -457,7 +449,7 @@ internal fun LazyItemScope.TabCustomItem(
     reorderableLazyColumnState: ReorderableLazyListState,
     canSwipeToDelete: Boolean,
     modifier: Modifier = Modifier,
-    cardShape: Shape = RoundedCornerShape(20.dp),
+    cardShape: Shape = couiCardShape(0, 1),
     showDivider: Boolean = false,
 ) {
     val haptics = LocalHapticFeedback.current
@@ -474,9 +466,9 @@ internal fun LazyItemScope.TabCustomItem(
         Column(
             modifier =
                 Modifier
-                    .fillMaxWidth()
+                    .padding(horizontal = com.itos.coui.layout.CouiPageDefaults.horizontalMargin)
                     .clip(cardShape)
-                    .background(MaterialTheme.colorScheme.surfaceContainerLow),
+                    .background(com.itos.coui.layout.CouiPageDefaults.themeColors().card),
         ) {
             if (showDivider) {
                 CouiSettingsDivider()

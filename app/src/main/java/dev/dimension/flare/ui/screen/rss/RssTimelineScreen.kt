@@ -1,5 +1,6 @@
 package dev.dimension.flare.ui.screen.rss
 
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
@@ -25,6 +26,8 @@ import dev.dimension.flare.ui.presenter.home.rss.RssSourcePresenter
 import dev.dimension.flare.ui.presenter.invoke
 import kotlinx.coroutines.launch
 import moe.tlaster.precompose.molecule.producePresenter
+import dev.dimension.flare.ui.common.plus
+import androidx.compose.ui.unit.dp
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -69,7 +72,7 @@ internal fun RssTimelineScreen(
                 indicatorPadding = contentPadding,
                 content = {
                     LazyStatusVerticalStaggeredGrid(
-                        contentPadding = contentPadding,
+                        contentPadding = contentPadding + PaddingValues(bottom = 16.dp),
                         modifier = Modifier.fillMaxSize(),
                     ) {
                         status(state.listState)

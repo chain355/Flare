@@ -86,6 +86,7 @@ internal fun TimelinePresentationEditor(
     modifier: Modifier = Modifier,
     showEnabled: Boolean = true,
     showAppearanceOverrides: Boolean = true,
+    inset: Boolean = false,
     behaviorContent: (@Composable ColumnScope.() -> Unit)? = null,
     label: @Composable (() -> Unit)? = { Text(text = stringResource(id = R.string.edit_tab_name)) },
     placeholder: @Composable (() -> Unit)? = { Text(text = stringResource(id = R.string.edit_tab_name_placeholder)) },
@@ -128,10 +129,11 @@ internal fun TimelinePresentationEditor(
             onIconChange = onIconChange,
             label = label,
             placeholder = placeholder,
+            modifier = if (inset) Modifier else Modifier.padding(horizontal = 16.dp),
         )
 
         if (canUseAvatar || showEnabled) {
-            CouiSettingsGroup {
+            CouiSettingsGroup(inset = inset) {
                 if (canUseAvatar) {
                     CouiSettingsSwitchItem(
                         title = stringResource(id = R.string.edit_tab_with_avatar),
@@ -160,7 +162,7 @@ internal fun TimelinePresentationEditor(
             }
         } else {
             if (behaviorContent != null) {
-                CouiSettingsGroup {
+                CouiSettingsGroup(inset = inset) {
                     behaviorContent()
                     CouiSettingsDivider()
                     TimelineFilterSettingsItem(
@@ -169,7 +171,7 @@ internal fun TimelinePresentationEditor(
                     )
                 }
             } else {
-                CouiSettingsGroup {
+                CouiSettingsGroup(inset = inset) {
                     TimelineFilterSettingsItem(
                         filterConfig = filterConfig,
                         onClick = { showFilterDialog = true },
@@ -185,6 +187,7 @@ internal fun TimelinePresentationEditor(
                     title = stringResource(id = R.string.settings_appearance_layout_group_title),
                     shapes = ListItemDefaults.first(),
                     overridesEnabled = layoutOverridesEnabled,
+                    inset = inset,
                     onOverridesEnabledChange = {
                         onAppearancePatchChange(
                             if (it) {
@@ -351,6 +354,7 @@ internal fun TimelinePresentationEditor(
                     title = stringResource(id = R.string.settings_appearance_display_group_title),
                     shapes = ListItemDefaults.item(),
                     overridesEnabled = displayOverridesEnabled,
+                    inset = inset,
                     onOverridesEnabledChange = {
                         onAppearancePatchChange(
                             if (it) {
@@ -461,6 +465,7 @@ internal fun TimelinePresentationEditor(
                     title = stringResource(id = R.string.settings_appearance_media_group_title),
                     shapes = ListItemDefaults.item(),
                     overridesEnabled = mediaOverridesEnabled,
+                    inset = inset,
                     onOverridesEnabledChange = {
                         onAppearancePatchChange(
                             if (it) {
@@ -641,6 +646,7 @@ internal fun TimelinePresentationEditor(
                     title = stringResource(id = R.string.settings_appearance_theme_group_title),
                     shapes = ListItemDefaults.last(),
                     overridesEnabled = themeOverridesEnabled,
+                    inset = inset,
                     onOverridesEnabledChange = {
                         onAppearancePatchChange(
                             if (it) {
@@ -765,13 +771,14 @@ private fun AppearanceExpander(
     shapes: ListItemShapes,
     overridesEnabled: Boolean,
     onOverridesEnabledChange: (Boolean) -> Unit,
+    inset: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     var expanded by remember { mutableStateOf(false) }
     LaunchedEffect(overridesEnabled) {
         expanded = overridesEnabled
     }
-    CouiSettingsGroup {
+    CouiSettingsGroup(inset = inset) {
         CouiSettingsRawItem(
             title = { Text(text = title) },
             onClick = { expanded = !expanded },

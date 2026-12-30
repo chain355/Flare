@@ -91,6 +91,7 @@ internal fun EditTabDialog(
                     // COUI Dialog 的 content 槽本身已是 verticalScroll：这里不能再套一层，
                     // 否则「可滚动组件被无界高度测量」→ 闪退（用户反馈的选项卡编辑闪退根因）。
                     modifier = Modifier.fillMaxWidth(),
+                    inset = true,
                 )
             },
         )

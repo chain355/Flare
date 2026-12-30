@@ -152,7 +152,7 @@ internal fun PluginExtensionContent(
         },
     ) { padding ->
         LazyColumn(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.fillMaxSize().padding(bottom = 16.dp),
             contentPadding = padding,
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {

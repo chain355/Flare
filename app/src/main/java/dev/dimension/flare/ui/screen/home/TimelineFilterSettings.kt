@@ -2,6 +2,7 @@ package dev.dimension.flare.ui.screen.home
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -10,14 +11,17 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.unit.dp
 import dev.dimension.flare.R
 import dev.dimension.flare.data.model.tab.TimelineFilterConfig
 import dev.dimension.flare.data.model.tab.TimelinePostContent
 import dev.dimension.flare.data.model.tab.TimelinePostKind
-import dev.dimension.flare.ui.component.CouiSelectArrowIcon
 import dev.dimension.flare.ui.component.FAIcon
+import compose.icons.FontAwesomeIcons
+import compose.icons.fontawesomeicons.Solid
+import compose.icons.fontawesomeicons.solid.ChevronRight
 import dev.dimension.flare.ui.screen.settings.CouiSettingsGroup
 import dev.dimension.flare.ui.screen.settings.CouiSettingsRawItem
 import dev.dimension.flare.ui.screen.settings.CouiSettingsSectionTitle
@@ -34,11 +38,17 @@ internal fun TimelineFilterSettingsItem(
         summary = { androidx.compose.material3.Text(text = stringResource(id = R.string.tab_settings_filter_desc)) },
         onClick = onClick,
         trailing = {
-            FAIcon(
-                imageVector = CouiSelectArrowIcon,
-                contentDescription = null,
-                modifier = Modifier.size(width = 12.dp, height = 20.dp),
-            )
+            Row(
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+            ) {
+                FAIcon(
+                    imageVector = FontAwesomeIcons.Solid.ChevronRight,
+                    contentDescription = null,
+                    modifier = Modifier.size(14.dp),
+                    tint = com.itos.coui.layout.CouiPageDefaults.themeColors().summary,
+                )
+            }
         },
     )
 }
@@ -136,7 +146,7 @@ private fun <T> FilterSection(
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         CouiSettingsSectionTitle(title = title)
-        CouiSettingsGroup {
+        CouiSettingsGroup(inset = true) {
             options.forEach { option ->
                 CouiSettingsSwitchItem(
                     title = label(option),

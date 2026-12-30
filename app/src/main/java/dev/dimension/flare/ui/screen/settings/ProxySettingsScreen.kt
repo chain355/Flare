@@ -272,7 +272,12 @@ private fun ProxyPolicyDropdown(
             modifier = Modifier.widthIn(max = 160.dp).couiMenuAnchor(menuAnchor).semantics { contentDescription = label },
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(policy.label(settings), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    text = policy.label(settings),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
                 FAIcon(
                     imageVector = dev.dimension.flare.ui.component.CouiSelectArrowIcon,
                     contentDescription = null,
@@ -388,9 +393,7 @@ private fun ProxyEditor(
                     Text(
                         protocol.name,
                         style = MaterialTheme.typography.bodyMedium,
-                        color =
-                            if (isLoading) MaterialTheme.colorScheme.onSurfaceVariant
-                            else MaterialTheme.colorScheme.onSurface,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     dev.dimension.flare.ui.component.FAIcon(
                         imageVector = dev.dimension.flare.ui.component.CouiSelectArrowIcon,

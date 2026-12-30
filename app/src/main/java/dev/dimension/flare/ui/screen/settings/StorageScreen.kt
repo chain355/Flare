@@ -340,7 +340,10 @@ private fun StorageLimitRow(
         },
         trailing = {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(text = formatStorageLimitMb(storageLimitMb))
+                Text(
+                    text = formatStorageLimitMb(storageLimitMb),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
                 FAIcon(
                     imageVector = CouiSelectArrowIcon,
                     contentDescription = null,

@@ -180,7 +180,8 @@ internal fun RssDetailScreen(
                     Modifier
                         .widthIn(max = 600.dp)
                         .padding(contentPadding)
-                        .padding(horizontal = screenHorizontalPadding),
+                        .padding(horizontal = screenHorizontalPadding)
+                        .padding(bottom = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {

@@ -81,7 +81,8 @@ internal fun EditListMemberScreen(
                 contentPadding = contentPadding,
                 modifier =
                     Modifier
-                        .padding(horizontal = screenHorizontalPadding),
+                        .padding(horizontal = screenHorizontalPadding)
+                        .padding(bottom = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 stickyHeader {

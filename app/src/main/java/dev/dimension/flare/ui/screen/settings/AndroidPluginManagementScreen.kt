@@ -383,7 +383,7 @@ internal fun InstalledPluginsScreen(
                         Modifier
                             .fillMaxSize()
                             .padding(padding)
-                            .padding(horizontal = screenHorizontalPadding),
+                            .padding(bottom = 16.dp),
                 )
             },
         )
@@ -413,7 +413,7 @@ internal fun PluginMarketplaceScreen(
                 }
             },
             onManage = onManage,
-            modifier = Modifier.fillMaxSize().imePadding().padding(horizontal = screenHorizontalPadding),
+            modifier = Modifier.fillMaxSize().imePadding(),
         )
     }
     FlareScaffold(
@@ -527,11 +527,7 @@ internal fun PluginMarketplaceList(
                     },
                 ) { index, itemCount, entry ->
                     Column(
-                        modifier =
-                            Modifier
-                                .animateItem()
-                                .clip(pluginCardShape(index, itemCount))
-                                .background(MaterialTheme.colorScheme.surfaceContainerLow),
+                        modifier = Modifier.animateItem().couiCardSegment(index, itemCount),
                     ) {
                         if (index > 0) CouiSettingsDivider()
                         MarketplacePluginEntryRow(

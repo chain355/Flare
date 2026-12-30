@@ -267,7 +267,10 @@ internal fun AppearanceMediaScreen(onBack: () -> Unit) {
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
-                                Text(text = mediaSaveLocationText)
+                                Text(
+                                    text = mediaSaveLocationText,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
                                 FAIcon(
                                     imageVector = CouiSelectArrowIcon,
                                     contentDescription = null,
