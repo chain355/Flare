@@ -407,6 +407,7 @@ internal fun TabAddBottomSheet(
         }
     }
 }
+}
 
 internal fun tabCardShape(
     index: Int,
