@@ -47,6 +47,9 @@ import dev.dimension.flare.ui.presenter.invoke
 import dev.dimension.flare.ui.presenter.list.EditListMemberPresenter
 import dev.dimension.flare.ui.presenter.list.EditListMemberState
 import dev.dimension.flare.ui.screen.settings.AccountItem
+import dev.dimension.flare.ui.screen.settings.CouiSettingsDivider
+import dev.dimension.flare.ui.screen.settings.CouiSettingsGroup
+import dev.dimension.flare.ui.screen.settings.CouiSettingsRawItem
 import dev.dimension.flare.ui.theme.screenHorizontalPadding
 import moe.tlaster.precompose.molecule.producePresenter
 
@@ -83,7 +86,7 @@ internal fun EditListMemberScreen(
                     Modifier
                         .padding(horizontal = screenHorizontalPadding)
                         .padding(bottom = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
+                verticalArrangement = Arrangement.spacedBy(0.dp),
             ) {
                 stickyHeader {
                     dev.dimension.flare.ui.component.CouiInputField(
@@ -112,91 +115,78 @@ internal fun EditListMemberScreen(
                         singleLine = true,
                     )
                 }
-                item {
-                    Spacer(modifier = Modifier.height(12.dp))
-                }
                 state.users
                     .onSuccess {
-                        items(itemCount) { index ->
-                            val item = get(index)
-                            val userState =
-                                item?.first?.let {
-                                    UiState.Success(it)
-                                } ?: UiState.Loading()
-                            AccountItem(
-                                modifier =
-                                    Modifier
-                                        .listCard(
-                                            index = index,
-                                            totalCount = itemCount,
-                                        ),
-                                userState = userState,
-                                onClick = { },
-                                toLogin = { },
-                                trailingContent = {
-                                    val isMember = item?.second
-                                    if (isMember != null) {
-                                        IconButton(onClick = {
-                                            if (isMember) {
-                                                state.removeMember(item.first.key)
-                                            } else {
-                                                state.addMember(item.first.key)
+                        item(key = "users") {
+                            CouiSettingsGroup(inset = true) {
+                                for (index in 0 until itemCount) {
+                                    if (index > 0) CouiSettingsDivider()
+                                    val item = get(index)
+                                    val userState =
+                                        item?.first?.let {
+                                            UiState.Success(it)
+                                        } ?: UiState.Loading()
+                                    AccountItem(
+                                        userState = userState,
+                                        onClick = { },
+                                        toLogin = { },
+                                        trailingContent = {
+                                            val isMember = item?.second
+                                            if (isMember != null) {
+                                                IconButton(onClick = {
+                                                    if (isMember) {
+                                                        state.removeMember(item.first.key)
+                                                    } else {
+                                                        state.addMember(item.first.key)
+                                                    }
+                                                }) {
+                                                    if (isMember) {
+                                                        FAIcon(
+                                                            FontAwesomeIcons.Solid.Trash,
+                                                            contentDescription = stringResource(id = R.string.edit_list_member_remove),
+                                                            tint = MaterialTheme.colorScheme.error,
+                                                        )
+                                                    } else {
+                                                        FAIcon(
+                                                            FontAwesomeIcons.Solid.Plus,
+                                                            contentDescription = stringResource(id = R.string.edit_list_member_add),
+                                                        )
+                                                    }
+                                                }
                                             }
-                                        }) {
-                                            if (isMember) {
-                                                FAIcon(
-                                                    FontAwesomeIcons.Solid.Trash,
-                                                    contentDescription = stringResource(id = R.string.edit_list_member_remove),
-                                                    tint = MaterialTheme.colorScheme.error,
-                                                )
-                                            } else {
-                                                FAIcon(
-                                                    FontAwesomeIcons.Solid.Plus,
-                                                    contentDescription = stringResource(id = R.string.edit_list_member_add),
-                                                )
-                                            }
-                                        }
-                                    }
-                                },
-                            )
+                                        },
+                                    )
+                                }
+                            }
                         }
                     }.onLoading {
-                        items(10) {
-                            AccountItem(
-                                userState = UiState.Loading(),
-                                onClick = {},
-                                toLogin = { },
-                                modifier =
-                                    Modifier
-                                        .listCard(
-                                            index = it,
-                                            totalCount = 10,
-                                        ),
-                            )
+                        item(key = "users-loading") {
+                            CouiSettingsGroup(inset = true) {
+                                repeat(10) { index ->
+                                    if (index > 0) CouiSettingsDivider()
+                                    AccountItem(
+                                        userState = UiState.Loading(),
+                                        onClick = {},
+                                        toLogin = { },
+                                    )
+                                }
+                            }
                         }
                     }.onEmpty {
                         item {
-                            ListItem(
-                                modifier =
-                                    Modifier
-                                        .listCard(),
-                                elevation = ListItemDefaults.elevation(),
-                                content = {
-                                    Text(text = stringResource(id = R.string.edit_list_member_search_empty))
-                                },
-                            )
+                            CouiSettingsGroup(inset = true) {
+                                CouiSettingsRawItem(
+                                    title = { Text(text = stringResource(id = R.string.edit_list_member_search_empty)) },
+                                )
+                            }
                         }
                     }.onError {
                         item {
-                            ListItem(
-                                modifier =
-                                    Modifier
-                                        .listCard(),
-                                elevation = ListItemDefaults.elevation(),
-                                content = {
-                                    Text(text = stringResource(id = R.string.edit_list_member_search_error))
-                                },
-                            )
+                            CouiSettingsGroup(inset = true) {
+                                CouiSettingsRawItem(
+                                    title = { Text(text = stringResource(id = R.string.edit_list_member_search_error)) },
+                                )
+                            }
                         }
                     }
             }

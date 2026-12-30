@@ -466,7 +466,7 @@ internal fun PluginMarketplaceList(
                 verticalArrangement = Arrangement.spacedBy(0.dp),
                 contentPadding =
                     androidx.compose.foundation.layout
-                        .PaddingValues(vertical = 16.dp),
+                        .PaddingValues(bottom = 16.dp),
             ) {
                 if (state.query.isBlank() && state.items.isSuccess()) {
                     item(key = "marketplace-community-notice") {
@@ -1000,7 +1000,7 @@ internal fun PluginManagementList(
 ) {
     LazyColumn(
         modifier = modifier,
-        verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
+        verticalArrangement = Arrangement.spacedBy(0.dp),
     ) {
         item(key = "beta-notice") {
             CouiSettingsGroup {

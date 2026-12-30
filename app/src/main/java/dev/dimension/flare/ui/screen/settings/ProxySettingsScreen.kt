@@ -112,7 +112,7 @@ internal fun ProxySettingsContent(
                 .verticalScroll(rememberScrollState())
                 .padding(padding)
                 .padding(bottom = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(0.dp),
         ) {
             if (settings != null) {
                 val globalTitle = stringResource(R.string.proxy_global)

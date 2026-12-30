@@ -69,6 +69,9 @@ import dev.dimension.flare.ui.presenter.home.rss.CheckRssSourcePresenter
 import dev.dimension.flare.ui.presenter.home.rss.EditRssSourcePresenter
 import dev.dimension.flare.ui.presenter.home.rss.RssReadingMode
 import dev.dimension.flare.ui.presenter.invoke
+import dev.dimension.flare.ui.screen.settings.CouiSettingsDivider
+import dev.dimension.flare.ui.screen.settings.CouiSettingsGroup
+import dev.dimension.flare.ui.screen.settings.CouiSettingsRawItem
 import dev.dimension.flare.ui.theme.screenHorizontalPadding
 import dev.dimension.flare.ui.theme.segmentedShapes2
 import dev.dimension.flare.ui.theme.single
@@ -196,25 +199,16 @@ internal fun RssSourceEditSheet(
                             Text(text = stringResource(id = R.string.rss_sources_rss_hub_host_hint))
                         },
                     )
-                    Column(
-                        verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
-                    ) {
-                        publicRssHubServer.forEachIndexed { index, it ->
-                            SegmentedListItem(
-                                selected = false,
+                    CouiSettingsGroup(inset = true) {
+                        publicRssHubServer.forEachIndexed { index, server ->
+                            if (index > 0) CouiSettingsDivider()
+                            CouiSettingsRawItem(
+                                title = { Text(text = server) },
                                 onClick = {
                                     state.rssHubHostText.edit {
                                         delete(0, state.rssHubHostText.text.length)
-                                        append(it)
+                                        append(server)
                                     }
-                                },
-                                shapes =
-                                    ListItemDefaults.segmentedShapes2(
-                                        index,
-                                        publicRssHubServer.size,
-                                    ),
-                                content = {
-                                    Text(text = it)
                                 },
                             )
                         }
@@ -223,21 +217,11 @@ internal fun RssSourceEditSheet(
 
                 is CheckRssSourcePresenter.State.RssState.RssSources -> {
                     Text(stringResource(R.string.rss_sources_discovered_rss_sources))
-                    Column(
-                        verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
-                    ) {
+                    CouiSettingsGroup(inset = true) {
                         rssState.sources.forEachIndexed { index, source ->
-                            SegmentedListItem(
-                                selected = state.selectedSource.contains(source),
-                                onClick = {
-                                    state.selectSource(source)
-                                },
-                                shapes =
-                                    ListItemDefaults.segmentedShapes2(
-                                        index,
-                                        rssState.sources.size,
-                                    ),
-                                leadingContent = {
+                            if (index > 0) CouiSettingsDivider()
+                            CouiSettingsRawItem(
+                                icon = {
                                     NetworkImage(
                                         source.favIcon.toUiImage(proxy = ProxyRef.Global),
                                         contentDescription = null,
@@ -247,13 +231,12 @@ internal fun RssSourceEditSheet(
                                                 .clip(RoundedCornerShape(4.dp)),
                                     )
                                 },
-                                content = {
-                                    Text(text = source.title.orEmpty())
+                                title = { Text(text = source.title.orEmpty()) },
+                                summary = { Text(text = source.url) },
+                                onClick = {
+                                    state.selectSource(source)
                                 },
-                                supportingContent = {
-                                    Text(text = source.url)
-                                },
-                                trailingContent = {
+                                trailing = {
                                     Checkbox(
                                         checked = state.selectedSource.contains(source),
                                         onCheckedChange = {
@@ -264,6 +247,7 @@ internal fun RssSourceEditSheet(
                             )
                             if (state.selectedSource.contains(source)) {
                                 state.readingModes.firstOrNull { it.url == source.url }?.let { mode ->
+                                    CouiSettingsDivider()
                                     RssReadingModePicker(mode) { state.setSourceDisplayMode(source.url, it) }
                                 }
                             }
@@ -276,10 +260,9 @@ internal fun RssSourceEditSheet(
                         text = stringResource(id = R.string.mastodon_available_timelines),
                         style = MaterialTheme.typography.labelMedium,
                     )
-                    Column(
-                        verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
-                    ) {
+                    CouiSettingsGroup(inset = true) {
                         rssState.availableTimelines.forEachIndexed { index, type ->
+                            if (index > 0) CouiSettingsDivider()
                             val label =
                                 when (type) {
                                     SubscriptionType.MASTODON_TRENDS -> stringResource(id = R.string.mastodon_trending_statuses)
@@ -287,33 +270,24 @@ internal fun RssSourceEditSheet(
                                     SubscriptionType.MASTODON_LOCAL -> stringResource(id = R.string.mastodon_local_timeline)
                                     else -> type.name
                                 }
-                            SegmentedListItem(
-                                selected = state.selectedMastodonTypes.contains(type),
+                            CouiSettingsRawItem(
+                                icon = rssState.icon?.let {
+                                    {
+                                        NetworkImage(
+                                            it.toUiImage(proxy = ProxyRef.Global),
+                                            contentDescription = null,
+                                            modifier =
+                                                Modifier
+                                                    .size(24.dp)
+                                                    .clip(RoundedCornerShape(4.dp)),
+                                        )
+                                    }
+                                },
+                                title = { Text(text = label) },
                                 onClick = {
                                     state.toggleMastodonType(type)
                                 },
-                                shapes =
-                                    ListItemDefaults.segmentedShapes2(
-                                        index,
-                                        rssState.availableTimelines.size,
-                                    ),
-                                leadingContent =
-                                    rssState.icon?.let {
-                                        {
-                                            NetworkImage(
-                                                it.toUiImage(proxy = ProxyRef.Global),
-                                                contentDescription = null,
-                                                modifier =
-                                                    Modifier
-                                                        .size(24.dp)
-                                                        .clip(RoundedCornerShape(4.dp)),
-                                            )
-                                        }
-                                    },
-                                content = {
-                                    Text(text = label)
-                                },
-                                trailingContent = {
+                                trailing = {
                                     Checkbox(
                                         checked = state.selectedMastodonTypes.contains(type),
                                         onCheckedChange = {

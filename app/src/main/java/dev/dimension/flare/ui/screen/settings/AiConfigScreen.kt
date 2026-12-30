@@ -111,7 +111,7 @@ internal fun AiConfigScreen(onBack: () -> Unit) {
                     .verticalScroll(rememberScrollState())
                     .padding(it)
                     .padding(bottom = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(0.dp),
         ) {
             states.forEach { state ->
                 val serverTitle = stringResource(id = R.string.settings_ai_config_server)
@@ -170,7 +170,6 @@ internal fun AiConfigScreen(onBack: () -> Unit) {
                             onSelected = state::setAgentOpenAIApi,
                         )
                     }
-                    Spacer(modifier = Modifier.height(4.dp))
                 }
                 if (!state.isAgentConfig || !state.useSharedConfig) {
                     CouiSettingsGroup(title = if (!state.isAgentConfig) sectionTitle else null) {
@@ -349,7 +348,6 @@ internal fun AiConfigScreen(onBack: () -> Unit) {
                     }
                 }
                 if (!state.isAgentConfig) {
-                    Spacer(modifier = Modifier.height(4.dp))
                     CouiSettingsGroup {
                         CouiSettingsSwitchItem(
                             title = stringResource(id = R.string.settings_ai_config_enable_tldr),
@@ -644,7 +642,7 @@ internal fun TranslationConfigScreen(onBack: () -> Unit) {
                     .verticalScroll(rememberScrollState())
                     .padding(it)
                     .padding(bottom = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(0.dp),
         ) {
             val translatePromptTitle = stringResource(id = R.string.settings_ai_config_translate_prompt)
             val deepLApiKeyTitle = stringResource(id = R.string.settings_ai_config_translate_provider_deepl_api_key)

@@ -73,6 +73,9 @@ import dev.dimension.flare.ui.model.toUiImage
 import dev.dimension.flare.ui.presenter.invoke
 import dev.dimension.flare.ui.presenter.list.ListEditPresenter
 import dev.dimension.flare.ui.screen.settings.AccountItem
+import dev.dimension.flare.ui.screen.settings.CouiSettingsDivider
+import dev.dimension.flare.ui.screen.settings.CouiSettingsGroup
+import dev.dimension.flare.ui.screen.settings.CouiSettingsRawItem
 import dev.dimension.flare.ui.theme.screenHorizontalPadding
 import kotlinx.coroutines.launch
 import moe.tlaster.precompose.molecule.producePresenter
@@ -133,7 +136,7 @@ internal fun EditListScreen(
                 Modifier
                     .padding(horizontal = screenHorizontalPadding)
                     .padding(bottom = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+            verticalArrangement = Arrangement.spacedBy(0.dp),
         ) {
             item {
                 Column(
@@ -233,127 +236,110 @@ internal fun EditListScreen(
                 }
             }
             stickyHeader {
-                ListItem(
+                Column(
                     modifier =
                         Modifier
-                            .listCard(
-                                index = 0,
-                                totalCount = 2,
-                            ),
-                    trailingContent = {
-                        IconButton(onClick = {
-                            toEditUser.invoke()
-                        }) {
-                            FAIcon(
-                                FontAwesomeIcons.Solid.UserPen,
-                                contentDescription = stringResource(id = R.string.list_edit_edit_members),
-                            )
-                        }
-                    },
-                    elevation = ListItemDefaults.elevation(),
-                    content = {
-                        Text(text = stringResource(id = R.string.list_edit_members))
-                    },
-                )
+                            .fillMaxWidth()
+                            .clip(dev.dimension.flare.ui.screen.settings.couiCardShape(0, 1))
+                            .background(com.itos.coui.layout.CouiPageDefaults.themeColors().card),
+                ) {
+                    CouiSettingsRawItem(
+                        title = { Text(text = stringResource(id = R.string.list_edit_members)) },
+                        trailing = {
+                            IconButton(onClick = {
+                                toEditUser.invoke()
+                            }) {
+                                FAIcon(
+                                    FontAwesomeIcons.Solid.UserPen,
+                                    contentDescription = stringResource(id = R.string.list_edit_edit_members),
+                                )
+                            }
+                        },
+                    )
+                }
             }
             state.memberInfo
                 .onSuccess {
-                    items(itemCount) { index ->
-                        val item = get(index)
-                        val userState =
-                            item?.let {
-                                UiState.Success(item)
-                            } ?: UiState.Loading()
-                        AccountItem(
-                            modifier =
-                                Modifier
-                                    .listCard(
-                                        index = index + 1,
-                                        totalCount = itemCount + 1,
-                                    ),
-                            userState = userState,
-                            onClick = {},
-                            toLogin = { },
-                            trailingContent = {
-                                var showMenu by remember {
-                                    mutableStateOf(false)
-                                }
-                                IconButton(onClick = {
-                                    showMenu = true
-                                }) {
-                                    FAIcon(
-                                        FontAwesomeIcons.Solid.EllipsisVertical,
-                                        contentDescription = stringResource(id = R.string.more),
-                                    )
-                                }
-                                val deleteLabel = stringResource(id = R.string.delete)
-                                dev.dimension.flare.ui.component.CouiDropdownMenu(
-                                    expanded = showMenu,
-                                    onDismissRequest = {
-                                        showMenu = false
-                                    },
-                                    items =
-                                        listOf(
-                                            dev.dimension.flare.ui.component.CouiDropdownItem(
-                                                value = Unit,
-                                                label = deleteLabel,
-                                                icon = FontAwesomeIcons.Solid.Trash,
-                                                danger = true,
-                                            ),
-                                        ),
-                                    onItemClick = {
-                                        showMenu = false
-                                        if (item != null) {
-                                            state.removeMember(item.key)
+                    item(key = "members") {
+                        CouiSettingsGroup(inset = true) {
+                            for (index in 0 until itemCount) {
+                                if (index > 0) CouiSettingsDivider()
+                                val item = get(index)
+                                val userState =
+                                    item?.let {
+                                        UiState.Success(it)
+                                    } ?: UiState.Loading()
+                                AccountItem(
+                                    userState = userState,
+                                    onClick = {},
+                                    toLogin = { },
+                                    trailingContent = {
+                                        var showMenu by remember {
+                                            mutableStateOf(false)
                                         }
+                                        IconButton(onClick = {
+                                            showMenu = true
+                                        }) {
+                                            FAIcon(
+                                                FontAwesomeIcons.Solid.EllipsisVertical,
+                                                contentDescription = stringResource(id = R.string.more),
+                                            )
+                                        }
+                                        val deleteLabel = stringResource(id = R.string.delete)
+                                        dev.dimension.flare.ui.component.CouiDropdownMenu(
+                                            expanded = showMenu,
+                                            onDismissRequest = {
+                                                showMenu = false
+                                            },
+                                            items =
+                                                listOf(
+                                                    dev.dimension.flare.ui.component.CouiDropdownItem(
+                                                        value = Unit,
+                                                        label = deleteLabel,
+                                                        icon = FontAwesomeIcons.Solid.Trash,
+                                                        danger = true,
+                                                    ),
+                                                ),
+                                            onItemClick = {
+                                                showMenu = false
+                                                if (item != null) {
+                                                    state.removeMember(item.key)
+                                                }
+                                            },
+                                        )
                                     },
                                 )
-                            },
-                        )
+                            }
+                        }
                     }
                 }.onLoading {
-                    items(10) {
-                        AccountItem(
-                            userState = UiState.Loading(),
-                            onClick = {},
-                            toLogin = { },
-                            modifier =
-                                Modifier
-                                    .listCard(
-                                        index = it + 1,
-                                        totalCount = 11,
-                                    ),
-                        )
+                    item(key = "members-loading") {
+                        CouiSettingsGroup(inset = true) {
+                            repeat(10) { index ->
+                                if (index > 0) CouiSettingsDivider()
+                                AccountItem(
+                                    userState = UiState.Loading(),
+                                    onClick = {},
+                                    toLogin = { },
+                                )
+                            }
+                        }
                     }
                 }.onEmpty {
                     item {
-                        ListItem(
-                            modifier =
-                                Modifier
-                                    .listCard(
-                                        index = 1,
-                                        totalCount = 2,
-                                    ),
-                            elevation = ListItemDefaults.elevation(),
-                            content = {
-                                Text(text = stringResource(id = R.string.list_edit_no_members))
-                            },
-                        )
+                        CouiSettingsGroup(inset = true) {
+                            CouiSettingsRawItem(
+                                title = { Text(text = stringResource(id = R.string.list_edit_no_members)) },
+                            )
+                        }
                     }
                 }.onError {
                     item {
-                        ListItem(
-                            modifier =
-                                Modifier
-                                    .listCard(
-                                        index = 1,
-                                        totalCount = 2,
-                                    ),
-                            elevation = ListItemDefaults.elevation(),
-                            content = {
-                                Text(text = stringResource(id = R.string.list_edit_members_error))
-                            },
-                        )
+                        CouiSettingsGroup(inset = true) {
+                            CouiSettingsRawItem(
+                                title = { Text(text = stringResource(id = R.string.list_edit_members_error)) },
+                            )
+                        }
                     }
                 }
         }

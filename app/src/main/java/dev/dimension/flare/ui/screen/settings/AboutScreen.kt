@@ -270,7 +270,7 @@ internal fun ColorSpaceScreen(onBack: () -> Unit) {
                     .padding(bottom = 16.dp),
             verticalArrangement =
                 androidx.compose.foundation.layout.Arrangement
-                    .spacedBy(8.dp),
+                    .spacedBy(0.dp),
         ) {
             CouiSettingsGroup {
                 colors.entries.forEachIndexed { index, (name, color) ->

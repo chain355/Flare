@@ -67,7 +67,7 @@ internal fun AppearanceLayoutScreen(
                     .verticalScroll(rememberScrollState())
                     .padding(it)
                     .padding(bottom = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(0.dp),
         ) {
             CouiSettingsGroup {
                 CouiSettingsSwitchItem(

@@ -109,7 +109,7 @@ internal fun RssSourcesScreen(
                 Modifier
                     .padding(horizontal = screenHorizontalPadding)
                     .padding(bottom = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
+            verticalArrangement = Arrangement.spacedBy(0.dp),
             contentPadding = contentPadding,
         ) {
             rssListWithTabs(

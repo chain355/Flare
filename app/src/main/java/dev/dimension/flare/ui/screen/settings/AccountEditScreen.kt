@@ -1573,7 +1573,7 @@ private fun EditableToggleItem(
     enabled: Boolean,
     onToggle: (Boolean) -> Unit,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
         CouiSettingsGroup {
             CouiSettingsSwitchItem(
                 title = field.label.resolveText(),
@@ -1989,7 +1989,7 @@ private fun EditableSingleSelectField(
                     ?.resolveText()
             }
             ?: noneLabel
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
         CouiSettingsGroup {
         CouiSettingsRawItem(
             enabled = enabled,
@@ -2078,7 +2078,7 @@ private fun AccountSettingEntriesSection(
 ) {
     Column(
         modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
+        verticalArrangement = Arrangement.spacedBy(0.dp),
     ) {
         CouiSettingsGroup(
             title =

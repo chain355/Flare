@@ -158,7 +158,7 @@ internal fun StorageScreen(
                         .verticalScroll(rememberScrollState())
                         .padding(it)
                         .padding(bottom = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(0.dp),
             ) {
                 CouiSettingsGroup(title = stringResource(id = R.string.settings_storage_manage_data_title)) {
                     CouiSettingsRawItem(

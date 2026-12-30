@@ -1,7 +1,9 @@
 package dev.dimension.flare.ui.screen.profile
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -37,6 +39,8 @@ import dev.dimension.flare.ui.presenter.profile.FansPresenter
 import dev.dimension.flare.ui.presenter.profile.FollowingPresenter
 import dev.dimension.flare.ui.presenter.profile.UserListPresenter
 import dev.dimension.flare.ui.screen.settings.AccountItem
+import dev.dimension.flare.ui.screen.settings.CouiSettingsDivider
+import dev.dimension.flare.ui.screen.settings.couiCardSegment
 import dev.dimension.flare.ui.theme.screenHorizontalPadding
 import kotlinx.coroutines.launch
 import moe.tlaster.precompose.molecule.producePresenter
@@ -153,7 +157,7 @@ internal fun UserListScreen(
                         Modifier
                             .padding(horizontal = screenHorizontalPadding)
                             .padding(bottom = 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                    verticalArrangement = Arrangement.spacedBy(0.dp),
                 ) {
                     itemsIndexed(
                         data,
@@ -165,30 +169,35 @@ internal fun UserListScreen(
                             )
                         },
                         loadingContent = { index, itemCount ->
-                            AccountItem(
+                            Column(
                                 modifier =
                                     Modifier
-                                        .listCard(
-                                            index = index,
-                                            totalCount = itemCount,
-                                        ),
-                                userState = UiState.Loading(),
+                                        .fillMaxWidth()
+                                        .couiCardSegment(index, itemCount, horizontalMargin = 0.dp),
+                            ) {
+                                if (index > 0) CouiSettingsDivider()
+                                AccountItem(
+                                    userState = UiState.Loading(),
+                                    onClick = { onUserClick(it) },
+                                    toLogin = {},
+                                )
+                            }
+                        },
+                    ) { index, itemCount, it ->
+                        Column(
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .animateItem()
+                                    .couiCardSegment(index, itemCount, horizontalMargin = 0.dp),
+                        ) {
+                            if (index > 0) CouiSettingsDivider()
+                            AccountItem(
+                                userState = UiState.Success(it),
                                 onClick = { onUserClick(it) },
                                 toLogin = {},
                             )
-                        },
-                    ) { index, itemCount, it ->
-                        AccountItem(
-                            modifier =
-                                Modifier
-                                    .listCard(
-                                        index = index,
-                                        totalCount = itemCount,
-                                    ),
-                            userState = UiState.Success(it),
-                            onClick = { onUserClick(it) },
-                            toLogin = {},
-                        )
+                        }
                     }
                 }
             },

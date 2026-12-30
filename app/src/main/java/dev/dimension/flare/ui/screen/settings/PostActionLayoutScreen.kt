@@ -138,12 +138,12 @@ internal fun PostActionLayoutScreen(onBack: () -> Unit) {
         LazyColumn(
             state = lazyListState,
             contentPadding = contentPadding,
-            verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
+            verticalArrangement = Arrangement.spacedBy(0.dp),
             modifier = Modifier.padding(bottom = 16.dp),
         ) {
             item(key = "preview_and_enabled") {
                 Column(
-                    verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
+                    verticalArrangement = Arrangement.spacedBy(0.dp),
                 ) {
                     val hasPreview = state.sampleStatus.isSuccess
                     state.sampleStatus.onSuccess { sample ->
@@ -249,6 +249,12 @@ private fun LazyListScope.postActionSection(
             }
         }
     } else {
+        item(key = "${placement.name}_header") {
+            CouiSettingsSectionTitle(
+                title = stringResource(id = titleRes),
+                modifier = Modifier.padding(top = 12.dp, bottom = 8.dp),
+            )
+        }
         itemsIndexed(
             items = families,
             key = { _, family -> family.saveableKey },
@@ -263,7 +269,6 @@ private fun LazyListScope.postActionSection(
                 onDragStarted = onDragStarted,
                 onDragStopped = onDragStopped,
                 reorderableState = reorderableState,
-                title = if (index == 0) stringResource(id = titleRes) else null,
             )
         }
     }
@@ -281,15 +286,20 @@ private fun LazyItemScope.PostActionFamilyRow(
     onDragStarted: () -> Unit,
     onDragStopped: () -> Unit,
     reorderableState: sh.calvin.reorderable.ReorderableLazyListState,
-    title: String? = null,
 ) {
     val haptics = LocalHapticFeedback.current
     val key = family.saveableKey
     ReorderableItem(reorderableState, key = key) { isDragging ->
-        val elevation by animateDpAsState(if (isDragging) 4.dp else 0.dp)
         var showMenu by remember { mutableStateOf(false) }
-        CouiSettingsGroup(title = title) {
+        Column(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .couiCardSegment(index, totalCount),
+        ) {
+            if (index > 0) CouiSettingsDivider()
             CouiSettingsRawItem(
+                modifier = Modifier.fillMaxWidth(),
                 onClick = {
                     showMenu = true
                 },

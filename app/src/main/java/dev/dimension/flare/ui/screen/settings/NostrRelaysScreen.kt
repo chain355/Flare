@@ -112,7 +112,7 @@ internal fun NostrRelaysScreen(
                     .verticalScroll(rememberScrollState())
                     .padding(it)
                     .padding(bottom = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+            verticalArrangement = Arrangement.spacedBy(0.dp),
         ) {
             if (relays.isNullOrEmpty()) {
                 CouiSettingsGroup {

@@ -514,56 +514,26 @@ fun AccountItem(
     Box(modifier = modifier) {
         userState
             .onSuccess { data ->
-                SegmentedListItem(
-                    selected = selected,
-                    elevation = elevation,
-                    onClick = {
-                        onClick.invoke(data.key)
-                    },
-                    onLongClick = onLongClick,
-                    onLongClickLabel = onLongClickLabel,
-                    shapes = shapes,
-                    content = {
-                        headlineContent.invoke(data)
-                    },
-//                    modifier =
-//                        modifier
-//                            .clickable {
-//                                onClick.invoke(data.key)
-//                            },
-                    leadingContent = {
-                        AvatarComponent(data = data.avatar, size = avatarSize)
-                    },
-                    trailingContent = {
-                        trailingContent.invoke(data)
-                    },
-                    supportingContent = {
-                        supportingContent.invoke(data)
-                    },
-                    colors = colors,
+                CouiSettingsRawItem(
+                    modifier = Modifier.fillMaxWidth(),
+                    icon = { AvatarComponent(data = data.avatar, size = avatarSize) },
+                    title = { headlineContent.invoke(data) },
+                    summary = { supportingContent.invoke(data) },
+                    onClick = { onClick.invoke(data.key) },
+                    trailing = { trailingContent.invoke(data) },
                 )
             }.onLoading {
-                SegmentedListItem(
-                    selected = selected,
-                    onClick = {},
-                    onLongClick = onLongClick,
-                    onLongClickLabel = onLongClickLabel,
-                    elevation = elevation,
-                    shapes = shapes,
-                    content = {
-                        Text(text = "Loading...", modifier = Modifier.placeholder(true))
-                    },
-                    leadingContent = {
+                CouiSettingsRawItem(
+                    modifier = Modifier.fillMaxWidth(),
+                    icon = {
                         AvatarComponent(
                             data = null,
                             modifier = Modifier.placeholder(true, shape = CircleShape),
                             size = avatarSize,
                         )
                     },
-                    supportingContent = {
-                        Text(text = "Loading...", modifier = Modifier.placeholder(true))
-                    },
-                    colors = colors,
+                    title = { Text(text = "Loading...", modifier = Modifier.placeholder(true)) },
+                    summary = { Text(text = "Loading...", modifier = Modifier.placeholder(true)) },
                 )
             }.onError { throwable ->
                 val reloginTarget =
@@ -572,29 +542,32 @@ fun AccountItem(
                         is RequireReLoginException -> ReloginTarget(throwable.accountKey, throwable.platformId)
                         else -> null
                     }
-                SegmentedListItem(
-                    selected = selected,
-                    onClick = {},
-                    onLongClick = onLongClick,
-                    onLongClickLabel = onLongClickLabel,
-                    elevation = elevation,
-                    shapes = shapes,
-                    content = {
-                        if (throwable is UnsupportedPlatformException) {
-                            Text(text = unavailableAccount?.platformDisplayNameText?.resolveText() ?: throwable.platformId)
-                        } else if (reloginTarget != null) {
-                            Text(
-                                text =
-                                    stringResource(
-                                        id = R.string.login_expired,
-                                        reloginTarget.accountKey.toString(),
-                                    ),
-                            )
-                        } else {
-                            Text(text = stringResource(id = R.string.account_item_error_title))
-                        }
-                    },
-                    leadingContent = {
+                val titleText =
+                    if (throwable is UnsupportedPlatformException) {
+                        unavailableAccount?.platformDisplayNameText?.resolveText() ?: throwable.platformId
+                    } else if (reloginTarget != null) {
+                        stringResource(
+                            id = R.string.login_expired,
+                            reloginTarget.accountKey.toString(),
+                        )
+                    } else {
+                        stringResource(id = R.string.account_item_error_title)
+                    }
+                val summaryText =
+                    if (throwable is UnsupportedPlatformException) {
+                        throwable.accountKey?.toString() ?: throwable.platformId
+                    } else if (reloginTarget != null) {
+                        reloginTarget.accountKey.toString()
+                    } else {
+                        stringResource(id = R.string.account_item_error_message)
+                    }
+                val hasActions =
+                    (throwable is UnsupportedPlatformException && toPlugins != null) ||
+                        reloginTarget != null ||
+                        errorTrailingContent != null
+                CouiSettingsRawItem(
+                    modifier = Modifier.fillMaxWidth(),
+                    icon = {
                         if (throwable is UnsupportedPlatformException) {
                             TabIcon(
                                 icon = unavailableAccount?.platformIcon ?: UiIcon.World.asType(),
@@ -610,43 +583,31 @@ fun AccountItem(
                             )
                         }
                     },
-                    supportingContent = {
-                        if (throwable is UnsupportedPlatformException) {
-                            Text(text = throwable.accountKey?.toString() ?: throwable.platformId)
-                        } else if (reloginTarget != null) {
-                            Text(text = reloginTarget.accountKey.toString())
-                        } else {
-                            Text(text = stringResource(id = R.string.account_item_error_message))
-                        }
-                    },
-                    trailingContent =
-                        if ((throwable is UnsupportedPlatformException && toPlugins != null) ||
-                            reloginTarget != null ||
-                            errorTrailingContent != null
-                        ) {
-                            {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                ) {
-                                    if (throwable is UnsupportedPlatformException && toPlugins != null) {
-                                        TextButton(onClick = toPlugins) {
-                                            Text(text = stringResource(id = R.string.settings_plugins_title))
-                                        }
-                                    } else if (reloginTarget != null) {
-                                        TextButton(
-                                            onClick = { toRelogin(reloginTarget) },
-                                        ) {
-                                            Text(text = stringResource(id = R.string.login_expired_relogin))
-                                        }
+                    title = { Text(text = titleText) },
+                    summary = { Text(text = summaryText) },
+                    trailing = if (hasActions) {
+                        {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                if (throwable is UnsupportedPlatformException && toPlugins != null) {
+                                    TextButton(onClick = toPlugins) {
+                                        Text(text = stringResource(id = R.string.settings_plugins_title))
                                     }
-                                    errorTrailingContent?.invoke()
+                                } else if (reloginTarget != null) {
+                                    TextButton(
+                                        onClick = { toRelogin(reloginTarget) },
+                                    ) {
+                                        Text(text = stringResource(id = R.string.login_expired_relogin))
+                                    }
                                 }
+                                errorTrailingContent?.invoke()
                             }
-                        } else {
-                            null
-                        },
-                    colors = colors,
+                        }
+                    } else {
+                        null
+                    },
                 )
             }
     }

@@ -1,11 +1,18 @@
 package dev.dimension.flare.ui.component.platform
 
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
-import androidx.compose.material3.SegmentedListItem
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import dev.dimension.flare.ui.theme.segmentedShapes2
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.unit.dp
+import com.itos.coui.layout.CouiPageDefaults
+import com.itos.coui.layout.Divider
+import com.itos.coui.layout.Item
 
 @Composable
 internal actual fun PlatformListItem(
@@ -15,13 +22,18 @@ internal actual fun PlatformListItem(
     supportingContent: @Composable (() -> Unit),
     trailingContent: @Composable (() -> Unit),
 ) {
-    ListItem(
-        modifier = modifier,
-        leadingContent = leadingContent,
-        trailingContent = trailingContent,
-        supportingContent = supportingContent,
-        elevation = ListItemDefaults.elevation(),
-        content = headlineContent,
+    Item(
+        modifier = modifier.fillMaxWidth(),
+        title = headlineContent,
+        summary = supportingContent,
+        icon = leadingContent,
+        trailing = trailingContent,
+        onClick = {},
+        contentPadding =
+            PaddingValues(
+                horizontal = CouiPageDefaults.rowPadding,
+                vertical = CouiPageDefaults.contentPadding,
+            ),
     )
 }
 
@@ -38,15 +50,41 @@ internal actual fun PlatformSegmentedListItem(
     onLongClick: (() -> Unit)?,
     onLongClickLabel: String?,
 ) {
-    SegmentedListItem(
-        content = headlineContent,
-        shapes = ListItemDefaults.segmentedShapes2(index, totalCount),
-        modifier = modifier,
-        leadingContent = leadingContent,
-        supportingContent = supportingContent,
-        trailingContent = trailingContent,
-        onClick = onClick,
-        onLongClick = onLongClick,
-        onLongClickLabel = onLongClickLabel,
-    )
+    val colors = CouiPageDefaults.themeColors()
+    val radius = CouiPageDefaults.shape.radius
+    val top = if (index <= 0) radius else 0.dp
+    val bottom = if (index >= totalCount - 1) radius else 0.dp
+    val shape =
+        RoundedCornerShape(
+            topStart = top,
+            topEnd = top,
+            bottomStart = bottom,
+            bottomEnd = bottom,
+        )
+    Box(
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .clip(shape)
+                .background(colors.card),
+    ) {
+        Column(Modifier.fillMaxWidth()) {
+            if (index > 0) {
+                Divider()
+            }
+            Item(
+                modifier = Modifier.fillMaxWidth(),
+                title = headlineContent,
+                summary = supportingContent,
+                icon = leadingContent,
+                trailing = trailingContent,
+                onClick = onClick,
+                contentPadding =
+                    PaddingValues(
+                        horizontal = CouiPageDefaults.rowPadding,
+                        vertical = CouiPageDefaults.contentPadding,
+                    ),
+            )
+        }
+    }
 }

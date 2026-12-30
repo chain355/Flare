@@ -154,10 +154,10 @@ internal fun PluginExtensionContent(
         LazyColumn(
             modifier = Modifier.fillMaxSize().padding(bottom = 16.dp),
             contentPadding = padding,
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(0.dp),
         ) {
             item {
-                Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(state.name.resolveText(), style = MaterialTheme.typography.titleMedium)
                     Text(
                         stringResource(R.string.plugin_extension_foreground_notice),
@@ -176,164 +176,159 @@ internal fun PluginExtensionContent(
                         TextButton(onClick = onLogin) { Text(stringResource(R.string.quick_menu_add_account)) }
                     }
                 }
-            }
-            items(state.accounts, key = { it.accountKey }) { account ->
-                val id = account.accountId
-                val busy = id in state.runningAccounts
-                val actions = state.actions.filter { it.platformIds.isEmpty() || account.platformId in it.platformIds }
-                val platform = account.account?.platformDisplayNameText?.resolveText() ?: account.platformId
-                val controls: @Composable () -> Unit = {
-                    val access = "${stringResource(
-                        R.string.plugin_extension_authorize,
-                    )}: ${account.profile?.handle?.display ?: account.accountKey}"
-                    Switch(
-                        checked = id != null,
-                        onCheckedChange = { enabled -> if (enabled) authorization = account else revocation = account },
-                        modifier = Modifier.semantics { contentDescription = access },
-                    )
-                }
-                CouiSettingsGroup {
-                    val profile = account.profile
-                    if (profile != null) {
-                        CouiAccountItem(
-                            userState = UiState.Success(profile),
-                            onClick = { if (id == null) authorization = account else revocation = account },
-                            toLogin = onLogin,
-                            trailingContent = { controls() },
-                        )
-                    } else {
-                        CouiSettingsRawItem(
-                            title = { Text(platform) },
-                            summary = { Text(account.accountKey) },
-                            icon = {
-                                TabIcon(
-                                    icon = account.account?.platformIcon ?: UiIcon.World.asType(),
-                                    contentDescription = null,
-                                    size = 40.dp,
+            } else {
+                item(key = "extension-accounts") {
+                    CouiSettingsGroup {
+                        state.accounts.forEachIndexed { accountIndex, account ->
+                            if (accountIndex > 0) CouiSettingsDivider()
+                            val id = account.accountId
+                            val busy = id in state.runningAccounts
+                            val actions = state.actions.filter { it.platformIds.isEmpty() || account.platformId in it.platformIds }
+                            val platform = account.account?.platformDisplayNameText?.resolveText() ?: account.platformId
+                            val controls: @Composable () -> Unit = {
+                                val access = "${stringResource(
+                                    R.string.plugin_extension_authorize,
+                                )}: ${account.profile?.handle?.display ?: account.accountKey}"
+                                Switch(
+                                    checked = id != null,
+                                    onCheckedChange = { enabled -> if (enabled) authorization = account else revocation = account },
+                                    modifier = Modifier.semantics { contentDescription = access },
                                 )
-                            },
-                            onClick = { if (id == null) authorization = account else revocation = account },
-                            trailing = controls,
-                        )
-                    }
-                    actions.forEach { operation ->
-                        val running =
-                            busy && state.runs.any { it.accountId == id && it.actionId == operation.id && it.finishedAtMillis == null }
-                        CouiSettingsDivider()
-                        CouiSettingsRawItem(
-                            title = { Text(operation.title.resolveText()) },
-                            summary = operation.description?.let { description -> { Text(description.resolveText()) } },
-                            onClick = {},
-                            trailing = {
-                                if (running && id != null) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    ) {
-                                        CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
-                                        Text(stringResource(R.string.plugin_extension_running), style = MaterialTheme.typography.labelSmall)
-                                        TextButton(onClick = { onCancel(id) }) { Text(stringResource(android.R.string.cancel)) }
-                                    }
-                                } else {
-                                    TextButton(enabled = id != null && !busy, onClick = {
-                                        id?.let { onRun(it, operation.id) }
-                                    }) { Text(stringResource(R.string.plugin_extension_run)) }
+                            }
+                            val profile = account.profile
+                            if (profile != null) {
+                                CouiAccountItem(
+                                    userState = UiState.Success(profile),
+                                    onClick = { if (id == null) authorization = account else revocation = account },
+                                    toLogin = onLogin,
+                                    trailingContent = { controls() },
+                                )
+                            } else {
+                                CouiSettingsRawItem(
+                                    title = { Text(platform) },
+                                    summary = { Text(account.accountKey) },
+                                    icon = {
+                                        TabIcon(
+                                            icon = account.account?.platformIcon ?: UiIcon.World.asType(),
+                                            contentDescription = null,
+                                            size = 40.dp,
+                                        )
+                                    },
+                                    onClick = { if (id == null) authorization = account else revocation = account },
+                                    trailing = controls,
+                                )
+                            }
+                            actions.forEach { operation ->
+                                val running =
+                                    busy && state.runs.any { it.accountId == id && it.actionId == operation.id && it.finishedAtMillis == null }
+                                CouiSettingsDivider()
+                                CouiSettingsRawItem(
+                                    title = { Text(operation.title.resolveText()) },
+                                    summary = operation.description?.let { description -> { Text(description.resolveText()) } },
+                                    onClick = {},
+                                    trailing = {
+                                        if (running && id != null) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            ) {
+                                                CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                                                Text(stringResource(R.string.plugin_extension_running), style = MaterialTheme.typography.labelSmall)
+                                                TextButton(onClick = { onCancel(id) }) { Text(stringResource(android.R.string.cancel)) }
+                                            }
+                                        } else {
+                                            TextButton(enabled = id != null && !busy, onClick = {
+                                                id?.let { onRun(it, operation.id) }
+                                            }) { Text(stringResource(R.string.plugin_extension_run)) }
+                                        }
+                                    },
+                                )
+                                operation.dailyTimeZone?.let { zone ->
+                                    val automatic = stringResource(R.string.plugin_extension_automatic)
+                                    CouiSettingsDivider()
+                                    CouiSettingsSwitchItem(
+                                        title = automatic,
+                                        summary = stringResource(R.string.plugin_extension_automatic_description, zone),
+                                        checked = operation.id in account.automaticActions,
+                                        enabled = id != null && !busy,
+                                        onCheckedChange = { enabled ->
+                                            if (id != null && !busy) onAutomatic(id, operation.id, enabled)
+                                        },
+                                    )
                                 }
-                            },
-                        )
-                        operation.dailyTimeZone?.let { zone ->
-                            val automatic = stringResource(R.string.plugin_extension_automatic)
-                            CouiSettingsDivider()
-                            CouiSettingsSwitchItem(
-                                title = automatic,
-                                summary = stringResource(R.string.plugin_extension_automatic_description, zone),
-                                checked = operation.id in account.automaticActions,
-                                enabled = id != null && !busy,
-                                onCheckedChange = { enabled ->
-                                    if (id != null && !busy) onAutomatic(id, operation.id, enabled)
-                                },
-                            )
+                            }
                         }
                     }
                 }
-            }
-            if (state.accounts.isNotEmpty()) {
-                item {
-                    CouiSettingsSectionTitle(
-                        title = stringResource(R.string.plugin_extension_history),
-                        modifier = Modifier.padding(top = 8.dp),
-                    )
-                }
-                if (state.runs.isEmpty()) {
-                    item {
-                        Text(
-                            stringResource(R.string.plugin_extension_no_history),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-            }
-            itemsIndexed(state.runs, key = { _, it -> it.id }) { _, run ->
-                val account = state.accounts.firstOrNull { it.accountId == run.accountId }
-                val operation = state.actions.firstOrNull { it.id == run.actionId }
-                val running = run.accountId in state.runningAccounts && run.finishedAtMillis == null
-                val status = run.result.status
-                CouiSettingsGroup {
-                    CouiSettingsRawItem(
-                        icon = {
-                            if (running) {
-                                CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-                            } else {
-                                FAIcon(
-                                    when (status) {
-                                        PluginExtensionResultStatusV1.Completed,
-                                        PluginExtensionResultStatusV1.AlreadyCompleted,
-                                        -> FontAwesomeIcons.Solid.Check
-
-                                        PluginExtensionResultStatusV1.Skipped -> FontAwesomeIcons.Solid.CircleInfo
-
-                                        else -> FontAwesomeIcons.Solid.CircleExclamation
-                                    },
-                                    contentDescription = null,
-                                    tint =
-                                        if (status ==
-                                            PluginExtensionResultStatusV1.Failed
-                                        ) {
-                                            MaterialTheme.colorScheme.error
+                item(key = "extension-history") {
+                    CouiSettingsGroup(title = stringResource(R.string.plugin_extension_history)) {
+                        val runs = state.runs
+                        if (runs.isEmpty()) {
+                            CouiSettingsItem(title = stringResource(R.string.plugin_extension_no_history))
+                        } else {
+                            runs.forEachIndexed { index, run ->
+                                if (index > 0) CouiSettingsDivider()
+                                val account = state.accounts.firstOrNull { it.accountId == run.accountId }
+                                val operation = state.actions.firstOrNull { it.id == run.actionId }
+                                val running = run.accountId in state.runningAccounts && run.finishedAtMillis == null
+                                val status = run.result.status
+                                CouiSettingsRawItem(
+                                    icon = {
+                                        if (running) {
+                                            CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
                                         } else {
-                                            MaterialTheme.colorScheme.onSurfaceVariant
-                                        },
+                                            FAIcon(
+                                                when (status) {
+                                                    PluginExtensionResultStatusV1.Completed,
+                                                    PluginExtensionResultStatusV1.AlreadyCompleted,
+                                                    -> FontAwesomeIcons.Solid.Check
+
+                                                    PluginExtensionResultStatusV1.Skipped -> FontAwesomeIcons.Solid.CircleInfo
+
+                                                    else -> FontAwesomeIcons.Solid.CircleExclamation
+                                                },
+                                                contentDescription = null,
+                                                tint =
+                                                    if (status ==
+                                                        PluginExtensionResultStatusV1.Failed
+                                                    ) {
+                                                        MaterialTheme.colorScheme.error
+                                                    } else {
+                                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                                    },
+                                            )
+                                        }
+                                    },
+                                    title = { Text(operation?.title?.resolveText() ?: run.actionId) },
+                                    summary = {
+                                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                            Text(if (running) stringResource(R.string.plugin_extension_running) else extensionResultText(status))
+                                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                Text(
+                                                    account?.profile?.name?.innerText ?: account?.accountKey.orEmpty(),
+                                                    modifier = Modifier.weight(1f),
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
+                                                DateTimeText(data = run.startedAt, style = MaterialTheme.typography.bodySmall)
+                                            }
+                                            Text(
+                                                stringResource(
+                                                    R.string.plugin_extension_counts,
+                                                    run.result.succeeded,
+                                                    run.result.skipped,
+                                                    run.result.failed,
+                                                ),
+                                                style = MaterialTheme.typography.bodySmall,
+                                            )
+                                        }
+                                    },
+                                    onClick = {},
                                 )
                             }
-                        },
-                        title = { Text(operation?.title?.resolveText() ?: run.actionId) },
-                        summary = {
-                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text(if (running) stringResource(R.string.plugin_extension_running) else extensionResultText(status))
-                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Text(
-                                        account?.profile?.name?.innerText ?: account?.accountKey.orEmpty(),
-                                        modifier = Modifier.weight(1f),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                    DateTimeText(data = run.startedAt, style = MaterialTheme.typography.bodySmall)
-                                }
-                                Text(
-                                    stringResource(
-                                        R.string.plugin_extension_counts,
-                                        run.result.succeeded,
-                                        run.result.skipped,
-                                        run.result.failed,
-                                    ),
-                                    style = MaterialTheme.typography.bodySmall,
-                                )
-                            }
-                        },
-                        onClick = {},
-                    )
+                        }
+                    }
                 }
             }
         }

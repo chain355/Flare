@@ -100,7 +100,7 @@ internal fun LocalFilterEditDialog(
             modifier =
                 Modifier
                     .padding(contentPadding),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            verticalArrangement = Arrangement.spacedBy(0.dp),
         ) {
             // COUI 输入框（图五胶囊样式）：玻璃底 + 占位提示 + 聚焦清除按钮。
             dev.dimension.flare.ui.component.CouiInputField(

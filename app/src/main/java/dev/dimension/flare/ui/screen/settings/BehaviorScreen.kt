@@ -79,7 +79,7 @@ internal fun BehaviorScreen(
                     .verticalScroll(rememberScrollState())
                     .padding(it)
                     .padding(bottom = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+            verticalArrangement = Arrangement.spacedBy(0.dp),
         ) {
             CouiSettingsGroup {
                 CouiSettingsSwitchItem(
@@ -171,7 +171,7 @@ internal fun LinkOpenDefaultsScreen(onBack: () -> Unit) {
                     .verticalScroll(rememberScrollState())
                     .padding(it)
                     .padding(bottom = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+            verticalArrangement = Arrangement.spacedBy(0.dp),
         ) {
             if (linkOpenDefaultsState.targets.takeSuccess()?.isEmpty() == true) {
                 ListEmptyView(

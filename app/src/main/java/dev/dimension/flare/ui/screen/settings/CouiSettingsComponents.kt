@@ -63,7 +63,13 @@ internal fun CouiSettingsGroup(
         )
     } else {
         val colors = CouiPageDefaults.themeColors()
-        Column(modifier = modifier.fillMaxWidth()) {
+        val topSpacing =
+            if (title != null) {
+                CouiPageDefaults.categoryTopSpacing
+            } else {
+                CouiPageDefaults.groupSpacing
+            }
+        Column(modifier = modifier.fillMaxWidth().padding(top = topSpacing)) {
             title?.let {
                 CouiText(
                     text = it,

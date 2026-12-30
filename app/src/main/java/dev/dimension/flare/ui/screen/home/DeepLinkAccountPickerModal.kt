@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import dev.dimension.flare.ui.component.FlareCheckbox as Checkbox
@@ -65,95 +66,78 @@ internal fun DeepLinkAccountPickerModal(
             PaddingValues(
                 horizontal = screenHorizontalPadding,
             ),
-        verticalArrangement = Arrangement.spacedBy(2.dp),
+        verticalArrangement = Arrangement.spacedBy(0.dp),
     ) {
-        stickyHeader {
-            Text(stringResource(R.string.deeplink_account_selection_message))
-        }
         item {
-            Spacer(modifier = Modifier.height(12.dp))
-        }
-        itemsIndexed(accounts) { index, item ->
-            AccountItem(
-                item.userState.user,
-                onClick = {
-                    if (saveAsDefault) {
-                        defaultsActions.setAccountDefault(item.accountKey)
-                    }
-                    onDismissRequest()
-                    onNavigate(item.route)
-                },
-                toLogin = {},
-                toRelogin = {
-                    onDismissRequest()
-                    onNavigate(Route.ServiceSelect.Relogin(it))
-                },
-                modifier =
-                    Modifier
-                        .listCard(
-                            index = index,
-                            totalCount = accounts.size + 1,
-                        ),
+            Text(
+                text = stringResource(R.string.deeplink_account_selection_message),
+                modifier = Modifier.padding(bottom = 0.dp),
             )
+        }
+        if (accounts.isNotEmpty()) {
+            item {
+                dev.dimension.flare.ui.screen.settings.CouiSettingsGroup(inset = true) {
+                    accounts.forEachIndexed { index, item ->
+                        if (index > 0) dev.dimension.flare.ui.screen.settings.CouiSettingsDivider()
+                        AccountItem(
+                            item.userState.user,
+                            onClick = {
+                                if (saveAsDefault) {
+                                    defaultsActions.setAccountDefault(item.accountKey)
+                                }
+                                onDismissRequest()
+                                onNavigate(item.route)
+                            },
+                            toLogin = {},
+                            toRelogin = {
+                                onDismissRequest()
+                                onNavigate(Route.ServiceSelect.Relogin(it))
+                            },
+                        )
+                    }
+                }
+            }
         }
         item {
             val text = stringResource(R.string.media_menu_copy_link)
-            ListItem(
-                modifier =
-                    Modifier
-                        .listCard(
-                            index = accounts.size,
-                            totalCount = accounts.size + 1,
-                        ).clickable {
-                            scope.launch {
-                                clipboard.setClipEntry(
-                                    ClipEntry(
-                                        clipData =
-                                            ClipData.newPlainText(
-                                                text,
-                                                originalUrl,
-                                            ),
-                                    ),
-                                )
-                                onDismissRequest.invoke()
-                            }
-                        },
-                leadingContent = {
-                    FAIcon(
-                        FontAwesomeIcons.Solid.Globe,
-                        contentDescription = text,
-                    )
-                },
-                elevation = ListItemDefaults.elevation(),
-                content = {
-                    Text(text)
-                },
-            )
-        }
-        item {
-            ListItem(
-                modifier =
-                    Modifier
-                        .clickable {
-                            saveAsDefault = !saveAsDefault
-                        },
-                trailingContent = {
-                    Checkbox(
-                        checked = saveAsDefault,
-                        onCheckedChange = {
-                            saveAsDefault = it
-                        },
-                    )
-                },
-                colors =
-                    ListItemDefaults.colors(
-                        containerColor = Color.Transparent,
-                    ),
-                elevation = ListItemDefaults.elevation(),
-                content = {
-                    Text(stringResource(R.string.deeplink_account_selection_save_default))
-                },
-            )
+            dev.dimension.flare.ui.screen.settings.CouiSettingsGroup(inset = true) {
+                dev.dimension.flare.ui.screen.settings.CouiSettingsRawItem(
+                    icon = {
+                        FAIcon(
+                            FontAwesomeIcons.Solid.Globe,
+                            contentDescription = text,
+                        )
+                    },
+                    title = { Text(text) },
+                    onClick = {
+                        scope.launch {
+                            clipboard.setClipEntry(
+                                ClipEntry(
+                                    clipData =
+                                        ClipData.newPlainText(
+                                            text,
+                                            originalUrl,
+                                        ),
+                                ),
+                            )
+                            onDismissRequest.invoke()
+                        }
+                    },
+                )
+                dev.dimension.flare.ui.screen.settings.CouiSettingsDivider()
+                dev.dimension.flare.ui.screen.settings.CouiSettingsRawItem(
+                    title = { Text(stringResource(R.string.deeplink_account_selection_save_default)) },
+                    onClick = { saveAsDefault = !saveAsDefault },
+                    trailing = {
+                        Checkbox(
+                            checked = saveAsDefault,
+                            onCheckedChange = {
+                                saveAsDefault = it
+                            },
+                        )
+                    },
+                )
+            }
         }
         item {
             Spacer(modifier = Modifier.height(14.dp))

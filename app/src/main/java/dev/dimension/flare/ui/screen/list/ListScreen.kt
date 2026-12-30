@@ -111,7 +111,7 @@ internal fun ListScreen(
                         Modifier
                             .padding(horizontal = screenHorizontalPadding)
                             .padding(bottom = 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
+                    verticalArrangement = Arrangement.spacedBy(0.dp),
                 ) {
                     uiListWithTabs(
                         state = state,

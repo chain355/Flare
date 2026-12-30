@@ -20,6 +20,9 @@ import dev.dimension.flare.ui.presenter.invoke
 import dev.dimension.flare.ui.presenter.settings.AccountsPresenter
 import dev.dimension.flare.ui.route.Route
 import dev.dimension.flare.ui.screen.settings.AccountItem
+import dev.dimension.flare.ui.screen.settings.CouiSettingsDivider
+import dev.dimension.flare.ui.screen.settings.couiCardSegment
+import androidx.compose.foundation.layout.ColumnScope
 import dev.dimension.flare.ui.theme.screenHorizontalPadding
 import dev.dimension.flare.ui.theme.segmentedShapes2
 import moe.tlaster.precompose.molecule.producePresenter
@@ -37,40 +40,45 @@ internal fun AccountSelectionModal(
     ) {
         val state by producePresenter { presenter() }
         state.accounts.onSuccess {
-            Column(
-                verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
-            ) {
+            Column {
                 for (index in 0 until it.size) {
                     val accountItem = it[index]
                     val accountKey = accountItem.account.accountKey
                     val data = accountItem.profile
-                    AccountItem(
-                        userState = data,
-                        shapes = ListItemDefaults.segmentedShapes2(index, it.size),
-                        onClick = {
-                            state.setActiveAccount(accountKey)
-                            onBack.invoke()
-                        },
-                        toLogin = {
-                            navigate(Route.ServiceSelect.Selection)
-                        },
-                        toRelogin = {
-                            navigate(Route.ServiceSelect.Relogin(it))
-                        },
-                        trailingContent = { user ->
-                            state.activeAccount.onSuccess {
-                                RadioButton(
-                                    selected = it.accountKey == user.key,
-                                    onClick = {
-                                        state.setActiveAccount(
-                                            user.key,
-                                        )
-                                        onBack.invoke()
-                                    },
-                                )
-                            }
-                        },
-                    )
+                    Column(
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .couiCardSegment(index, it.size, horizontalMargin = 0.dp),
+                    ) {
+                        if (index > 0) CouiSettingsDivider()
+                        AccountItem(
+                            userState = data,
+                            onClick = {
+                                state.setActiveAccount(accountKey)
+                                onBack.invoke()
+                            },
+                            toLogin = {
+                                navigate(Route.ServiceSelect.Selection)
+                            },
+                            toRelogin = {
+                                navigate(Route.ServiceSelect.Relogin(it))
+                            },
+                            trailingContent = { user ->
+                                state.activeAccount.onSuccess {
+                                    RadioButton(
+                                        selected = it.accountKey == user.key,
+                                        onClick = {
+                                            state.setActiveAccount(
+                                                user.key,
+                                            )
+                                            onBack.invoke()
+                                        },
+                                    )
+                                }
+                            },
+                        )
+                    }
                 }
             }
         }

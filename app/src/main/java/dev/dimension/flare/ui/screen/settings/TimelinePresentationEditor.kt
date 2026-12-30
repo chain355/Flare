@@ -117,7 +117,7 @@ internal fun TimelinePresentationEditor(
     var showFilterDialog by remember { mutableStateOf(false) }
     Column(
         modifier = modifier,
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+        verticalArrangement = Arrangement.spacedBy(0.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         TimelinePresentationHeaderEditor(
@@ -181,7 +181,7 @@ internal fun TimelinePresentationEditor(
         }
         if (showAppearanceOverrides) {
             Column(
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(0.dp),
             ) {
                 AppearanceExpander(
                     title = stringResource(id = R.string.settings_appearance_layout_group_title),
@@ -316,7 +316,7 @@ internal fun TimelinePresentationEditor(
                         // AnimatedVisibility 会把多个子项都放在同一位置（无 Column 时文字互相重叠），
                         // 必须用 Column 显式纵向排列。
                         Column(
-                            verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
+                            verticalArrangement = Arrangement.spacedBy(0.dp),
                         ) {
                         SwitchSettingsItem(
                             title = stringResource(id = R.string.settings_appearance_show_numbers),
@@ -521,7 +521,7 @@ internal fun TimelinePresentationEditor(
                     )
                     AnimatedVisibility(timelineAppearance.showMedia) {
                         Column(
-                            verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
+                            verticalArrangement = Arrangement.spacedBy(0.dp),
                         ) {
                             SwitchSettingsItem(
                                 title = stringResource(id = R.string.settings_appearance_show_cw_img),

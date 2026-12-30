@@ -118,7 +118,7 @@ internal fun ChannelListScreen(
                                 vertical = 16.dp,
                                 horizontal = screenHorizontalPadding,
                             ),
-                    verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
+                    verticalArrangement = Arrangement.spacedBy(0.dp),
                 ) {
                     uiListItemComponent(
                         items = state.data,

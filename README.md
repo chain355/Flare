@@ -1,6 +1,6 @@
 # Flare（COUI 定制版）
 
-基于 [flaresocialapp/Flare](https://github.com/flaresocialapp/Flare) 的个人定制分支，当前版本 **1.15.6（versionCode 1922）**，包名 `dev.dimension.flare.coui2`。
+基于 [flaresocialapp/Flare](https://github.com/flaresocialapp/Flare) 的个人定制分支，当前版本 **1.15.7（versionCode 1923）**，包名 `dev.dimension.flare.coui2`。
 
 以下仅列出当前版本相对上游官方版仍然有效的功能新增、增强与移除项。
 
@@ -66,6 +66,8 @@
 - 选项卡设置页每次进入自动回到顶部；选项卡 / 分组平台列表与插件云端仓库列表统一为 COUI Group 卡片外观（16dp 页边距、卡片底色、24dp 圆角），时间轴过滤器入口改为右箭头并与合并策略箭头对齐。
 - 全局排查并补齐页面列表底部 16dp 留白；筛选弹窗、选项卡编辑弹窗、语言选择弹窗、账号图片操作半屏面板与插件页面移除重复的左右边距。
 - 设置下拉选择器与分享面板中当前选中值文本统一为说明文本颜色。
+- 全局排查并补齐遗留的 Material 列表：设置日志、插件扩展账号与运行历史、动态操作布局、账号选择与管理、列表成员、RSS 源编辑等统一为 COUI Group / Item 大卡片；卡片间距统一由 COUI Group 控制，修正页面叠加间距导致的一处宽一处窄。
+- 云端插件仓库移除插件列表上方多余边距。
 - COUI NavigationBar 支持拖动切换标签触感反馈、纯图标模式。
 - 应用内所有 COUI 组件跟随系统主题色。
 

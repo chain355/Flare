@@ -85,7 +85,7 @@ internal fun LocalFilterScreen(
                 Modifier
                     // 列表最后一项与屏幕底缘留 16dp。
                     .padding(bottom = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+            verticalArrangement = Arrangement.spacedBy(0.dp),
         ) {
             if (state.mxgaState.hasXQtAccount) {
                 item {
@@ -136,7 +136,7 @@ internal fun LocalFilterScreen(
 @Composable
 private fun MxgaSettingsSection(state: MxgaSettingsState) {
     val uriHandler = LocalUriHandler.current
-    Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
+    Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
         CouiSettingsGroup {
             CouiSettingsSwitchItem(
                 title = stringResource(id = R.string.settings_mxga_filter_title),

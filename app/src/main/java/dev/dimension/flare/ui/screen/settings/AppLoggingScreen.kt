@@ -82,7 +82,7 @@ internal fun AppLoggingScreen(onBack: () -> Unit) {
         LazyColumn(
             contentPadding = it,
             modifier = Modifier.padding(bottom = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(0.dp),
         ) {
             item {
                 CouiSettingsGroup {
@@ -103,15 +103,19 @@ internal fun AppLoggingScreen(onBack: () -> Unit) {
                         icon = FontAwesomeIcons.Solid.FileLines,
                     )
                 }
-            }
-            itemsIndexed(state.messages) { _, message ->
-                CouiSettingsGroup {
-                    CouiSettingsRawItem(
-                        title = {
-                            Text(message, maxLines = 6)
-                        },
-                        onClick = { selectedMessage = message },
-                    )
+            } else {
+                item {
+                    CouiSettingsGroup {
+                        state.messages.forEachIndexed { index, message ->
+                            if (index > 0) CouiSettingsDivider()
+                            CouiSettingsRawItem(
+                                title = {
+                                    Text(message, maxLines = 6)
+                                },
+                                onClick = { selectedMessage = message },
+                            )
+                        }
+                    }
                 }
             }
         }
