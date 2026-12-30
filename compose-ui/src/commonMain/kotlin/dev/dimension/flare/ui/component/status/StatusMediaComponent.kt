@@ -755,6 +755,7 @@ private fun UiTimelineV2.Post.isVideoLinkPost(): Boolean {
     return link.contains("youtube.com/watch") ||
         link.contains("youtu.be/") ||
         link.contains("bilibili.com/video/") ||
+        link.contains("bilibili.com/bangumi/play/") ||
         link.contains("b23.tv/")
 }
 

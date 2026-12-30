@@ -182,7 +182,7 @@ internal fun GroupConfigScreen(
                     modifier =
                         Modifier
                             .fillMaxWidth()
-                            .padding(vertical = 8.dp),
+                            .padding(top = 8.dp, bottom = 16.dp),
                 )
             }
 

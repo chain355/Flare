@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import dev.dimension.flare.ui.component.CouiIconButton as IconButton
@@ -13,9 +14,10 @@ import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.SegmentedListItem
 import com.itos.coui.switch.Switch
 import androidx.compose.material3.Text
-import dev.dimension.flare.ui.component.CouiPrimaryButton as TextButton
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -79,7 +81,16 @@ internal fun LocalFilterScreen(
             Modifier
                 .nestedScroll(topAppBarScrollBehavior.nestedScrollConnection),
     ) { contentPadding ->
+        val lazyListState = rememberLazyListState()
+        // 每次进入本地过滤器页都从顶部开始显示，避免恢复上次滚动位置。
+        LaunchedEffect(Unit) {
+            lazyListState.scrollToItem(0)
+        }
+        LaunchedEffect(state.mxgaState.hasXQtAccount, state.items) {
+            lazyListState.scrollToItem(0)
+        }
         LazyColumn(
+            state = lazyListState,
             contentPadding = contentPadding,
             modifier =
                 Modifier
@@ -165,6 +176,7 @@ private fun MxgaSettingsSection(state: MxgaSettingsState) {
             onClick = {
                 uriHandler.openUri("https://github.com/foru17/make-x-great-again")
             },
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
         ) {
             Text(text = stringResource(id = R.string.settings_mxga_learn_more))
         }

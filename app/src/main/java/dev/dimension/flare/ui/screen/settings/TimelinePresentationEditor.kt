@@ -180,9 +180,7 @@ internal fun TimelinePresentationEditor(
             }
         }
         if (showAppearanceOverrides) {
-            Column(
-                verticalArrangement = Arrangement.spacedBy(0.dp),
-            ) {
+            CouiSettingsGroup(inset = inset) {
                 AppearanceExpander(
                     title = stringResource(id = R.string.settings_appearance_layout_group_title),
                     shapes = ListItemDefaults.first(),
@@ -349,7 +347,7 @@ internal fun TimelinePresentationEditor(
                         }
                     }
                 }
-
+                CouiSettingsDivider()
                 AppearanceExpander(
                     title = stringResource(id = R.string.settings_appearance_display_group_title),
                     shapes = ListItemDefaults.item(),
@@ -460,7 +458,7 @@ internal fun TimelinePresentationEditor(
                         )
                     }
                 }
-
+                CouiSettingsDivider()
                 AppearanceExpander(
                     title = stringResource(id = R.string.settings_appearance_media_group_title),
                     shapes = ListItemDefaults.item(),
@@ -641,7 +639,7 @@ internal fun TimelinePresentationEditor(
                         }
                     }
                 }
-
+                CouiSettingsDivider()
                 AppearanceExpander(
                     title = stringResource(id = R.string.settings_appearance_theme_group_title),
                     shapes = ListItemDefaults.last(),
@@ -778,7 +776,7 @@ private fun AppearanceExpander(
     LaunchedEffect(overridesEnabled) {
         expanded = overridesEnabled
     }
-    CouiSettingsGroup(inset = inset) {
+    Column {
         CouiSettingsRawItem(
             title = { Text(text = title) },
             onClick = { expanded = !expanded },

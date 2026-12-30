@@ -117,7 +117,7 @@ internal fun AppearanceLayoutScreen(
                 Column(
                     modifier =
                         Modifier
-                            .padding(horizontal = 16.dp)
+                            .padding(top = 16.dp, start = 16.dp, end = 16.dp)
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(16.dp))
                             .background(MaterialTheme.colorScheme.surface),

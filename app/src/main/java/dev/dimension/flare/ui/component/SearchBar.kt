@@ -836,7 +836,6 @@ internal fun SearchTabBar(
     if (!shouldShowSearchTabBar(state.tabs.size, state.selectedTabFilters.size)) return
     val showsTabStrip = shouldShowSearchTabStrip(state.tabs.size)
     val showsFilter = shouldShowSearchFilterMenu(state.selectedTabFilters.size)
-    val selectedIndex = state.tabs.indexOfFirst { it.id == state.selectedTabId }
     val selectedFilter = resolveSelectedSearchFilter(state.selectedTabFilters, state.selectedFilterId)
     val containerColor = searchTabBarContainerColor()
     Column(
@@ -851,53 +850,14 @@ internal fun SearchTabBar(
         ) {
             Box(modifier = Modifier.weight(1f)) {
                 if (showsTabStrip) {
-                    SecondaryScrollableTabRow(
-                        selectedTabIndex = selectedIndex.coerceAtLeast(0),
-                        modifier = if (pillTabs) Modifier.padding(vertical = 8.dp) else Modifier,
-                        containerColor = Color.Transparent,
-                        edgePadding = if (pillTabs) screenHorizontalPadding else 4.dp,
-                        minTabWidth = 48.dp,
-                        divider = {},
-                        indicator = {
-                            if (selectedIndex >= 0) {
-                                if (pillTabs) {
-                                    TabRowIndicator(selectedIndex)
-                                } else {
-                                    TabRowDefaults.SecondaryIndicator(
-                                        modifier = Modifier.tabIndicatorOffset(selectedIndex),
-                                        height = 2.dp,
-                                    )
-                                }
-                            }
+                    CouiChipTabRow(
+                        items = state.tabs.map { it.id as Any to it.title.resolveText() },
+                        selectedKey = state.selectedTabId,
+                        onSelectedKeyChange = { key ->
+                            state.tabs.firstOrNull { it.id == key }?.let { state.selectTab(it.id) }
                         },
-                    ) {
-                        state.tabs.forEachIndexed { index, tab ->
-                            val selected = index == selectedIndex
-                            if (pillTabs) {
-                                PillTab(
-                                    title = tab.title,
-                                    selected = selected,
-                                    onClick = { state.selectTab(tab.id) },
-                                )
-                            } else {
-                                Tab(
-                                    selected = selected,
-                                    onClick = { state.selectTab(tab.id) },
-                                    selectedContentColor = MaterialTheme.colorScheme.onSurface,
-                                    unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    text = {
-                                        FlareText(
-                                            text = tab.title,
-                                            style =
-                                                MaterialTheme.typography.bodyMedium.copy(
-                                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                                                ),
-                                        )
-                                    },
-                                )
-                            }
-                        }
-                    }
+                        backgroundColor = containerColor,
+                    )
                 }
             }
             if (showsFilter && selectedFilter != null) {
@@ -937,9 +897,6 @@ internal fun SearchTabBar(
                     )
                 }
             }
-        }
-        if (!pillTabs) {
-            HorizontalDivider()
         }
     }
 }

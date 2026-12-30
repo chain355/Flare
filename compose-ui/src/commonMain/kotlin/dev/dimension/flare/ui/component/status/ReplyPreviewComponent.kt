@@ -148,11 +148,6 @@ private fun ReplyPreviewRow(
                 val subtitle = reply.authorSubtitle
                 val showSubtitle = subtitle.isNotBlank()
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    AvatarComponent(
-                        data = user.avatar,
-                        size = scaledAvatarSize(AvatarScaleRole.Inline),
-                        modifier = Modifier.background(PlatformTheme.colorScheme.outline),
-                    )
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         RichText(
                             user.name,
