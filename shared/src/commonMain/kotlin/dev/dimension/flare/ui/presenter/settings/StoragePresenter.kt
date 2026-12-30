@@ -13,6 +13,7 @@ import androidx.sqlite.async.step
 import dev.dimension.flare.data.database.app.AppDatabase
 import dev.dimension.flare.data.database.cache.CacheDatabase
 import dev.dimension.flare.data.plugin.timelineProcessorServiceOrNull
+import dev.dimension.flare.data.repository.STATUS_HISTORY_PAGING_KEY
 import dev.dimension.flare.data.repository.UgoiraRepository
 import dev.dimension.flare.di.koinInject
 import dev.dimension.flare.ui.presenter.PresenterBase
@@ -75,13 +76,25 @@ public class StoragePresenter : PresenterBase<StorageState>() {
                 .userDao()
                 .count()
         }.collectAsState(0L)
+        val historyCount by remember {
+            cacheDatabase
+                .pagingTimelineDao()
+                .countByPagingKey(STATUS_HISTORY_PAGING_KEY)
+        }.collectAsState(0L)
         return object : StorageState {
             override val userCount: Long = userCount
             override val statusCount: Long = statusCount
+            override val historyCount: Long = historyCount
 
             override fun clearCache() {
                 scope.launch {
                     clearCacheSuspend()
+                }
+            }
+
+            override fun clearHistory() {
+                scope.launch {
+                    cacheDatabase.pagingTimelineDao().deleteByPagingKey(STATUS_HISTORY_PAGING_KEY)
                 }
             }
         }
@@ -114,6 +127,9 @@ private suspend fun RoomDatabase.vacuumQuietly(): Boolean =
 public interface StorageState {
     public val userCount: Long
     public val statusCount: Long
+    public val historyCount: Long
 
     public fun clearCache()
+
+    public fun clearHistory()
 }

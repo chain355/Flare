@@ -5,7 +5,9 @@ import androidx.navigation3.runtime.EntryProviderScope
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.scene.DialogSceneStrategy
 import dev.dimension.flare.ui.component.BottomSheetSceneStrategy
+import dev.dimension.flare.ui.model.UiMedia
 import dev.dimension.flare.ui.route.Route
+import kotlinx.collections.immutable.toImmutableList
 
 @OptIn(ExperimentalMaterial3Api::class)
 internal fun EntryProviderScope<NavKey>.profileEntryBuilder(
@@ -18,11 +20,10 @@ internal fun EntryProviderScope<NavKey>.profileEntryBuilder(
             host = args.host,
             accountType = args.accountType,
             onBack = onBack,
-            onMediaClick = { statusKey, index, preview ->
+            onMediaClick = { medias, index, preview ->
                 navigate(
-                    Route.Media.StatusMedia(
-                        statusKey = statusKey,
-                        accountType = args.accountType,
+                    Route.Media.RawMedia(
+                        medias = medias.toImmutableList(),
                         index = index,
                         preview = preview,
                     )
@@ -91,11 +92,10 @@ internal fun EntryProviderScope<NavKey>.profileEntryBuilder(
             userKey = args.userKey,
             onBack = onBack,
             showBackButton = true,
-            onMediaClick = { statusKey, index, preview ->
+            onMediaClick = { medias, index, preview ->
                 navigate(
-                    Route.Media.StatusMedia(
-                        statusKey = statusKey,
-                        accountType = args.accountType,
+                    Route.Media.RawMedia(
+                        medias = medias.toImmutableList(),
                         index = index,
                         preview = preview,
                     )
@@ -166,11 +166,10 @@ internal fun EntryProviderScope<NavKey>.profileEntryBuilder(
             userKey = null,
             onBack = onBack,
             showBackButton = false,
-            onMediaClick = { statusKey, index, preview ->
+            onMediaClick = { medias, index, preview ->
                 navigate(
-                    Route.Media.StatusMedia(
-                        statusKey = statusKey,
-                        accountType = args.accountType,
+                    Route.Media.RawMedia(
+                        medias = medias.toImmutableList(),
                         index = index,
                         preview = preview,
                     )

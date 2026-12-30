@@ -107,6 +107,7 @@ import dev.dimension.flare.ui.model.UiIcon
 import dev.dimension.flare.ui.model.UiMedia
 import dev.dimension.flare.ui.model.UiState
 import dev.dimension.flare.ui.model.UiTimelineV2
+import dev.dimension.flare.ui.model.contentPostOrNull
 import dev.dimension.flare.ui.model.onError
 import dev.dimension.flare.ui.model.onLoading
 import dev.dimension.flare.ui.model.onSuccess
@@ -114,6 +115,7 @@ import dev.dimension.flare.ui.presenter.gallery.GalleryDetailPresenter
 import dev.dimension.flare.ui.presenter.invoke
 import dev.dimension.flare.ui.route.Route
 import dev.dimension.flare.ui.theme.screenHorizontalPadding
+import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.launch
 import moe.tlaster.precompose.molecule.producePresenter
 
@@ -339,7 +341,7 @@ internal fun CompactGalleryContent(
                     GalleryImage(
                         image = image,
                         onClick = {
-                            navigate(detail.galleryMediaRoute(image))
+                            navigate(detail.galleryMediaRoute(image, recommendations))
                         },
                         modifier =
                             Modifier
@@ -375,7 +377,7 @@ internal fun CompactGalleryContent(
                                     Modifier
                                         .fillMaxSize()
                                         .clickable {
-                                            navigate(detail.galleryMediaRoute(image))
+                                            navigate(detail.galleryMediaRoute(image, recommendations))
                                         },
                             )
                         }
@@ -433,7 +435,7 @@ private fun BigScreenGalleryContent(
                         GalleryImage(
                             image = image,
                             onClick = {
-                                navigate(detail.galleryMediaRoute(image))
+                                navigate(detail.galleryMediaRoute(image, recommendations))
                             },
                         )
                     }
@@ -456,7 +458,7 @@ private fun BigScreenGalleryContent(
                                 Modifier
                                     .fillMaxSize()
                                     .clickable {
-                                        navigate(detail.galleryMediaRoute(image))
+                                        navigate(detail.galleryMediaRoute(image, recommendations))
                                     },
                         )
                     }
@@ -1207,10 +1209,22 @@ private fun GalleryDetail.shareRoute(): Route.Status.ShareSheet =
         shareUrl = url,
     )
 
-private fun GalleryDetail.galleryMediaRoute(media: UiMedia): Route.Media.RawMedia =
-    Route.Media.RawMedia(
-        medias = images,
-        index = images.indexOfFirst { it.url == media.url }.coerceAtLeast(0),
+private fun GalleryDetail.galleryMediaRoute(
+    media: UiMedia,
+    recommendations: PagingState<UiTimelineV2>,
+): Route.Media.RawMedia {
+    val allMedias = buildList {
+        addAll(images)
+        val success = recommendations as? PagingState.Success<UiTimelineV2>
+        if (success != null) {
+            for (i in 0 until success.itemCount) {
+                success.peek(i)?.contentPostOrNull()?.images?.let(::addAll)
+            }
+        }
+    }
+    return Route.Media.RawMedia(
+        medias = allMedias.toImmutableList(),
+        index = allMedias.indexOfFirst { it.url == media.url }.coerceAtLeast(0),
         preview =
             when (media) {
                 is UiMedia.Image -> media.previewUrl
@@ -1218,3 +1232,4 @@ private fun GalleryDetail.galleryMediaRoute(media: UiMedia): Route.Media.RawMedi
                 else -> null
             },
     )
+}

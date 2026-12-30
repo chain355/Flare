@@ -126,12 +126,7 @@ internal fun ProxySettingsContent(
                         },
                     )
                 }
-                Text(
-                    stringResource(R.string.proxy_profiles),
-                    style = MaterialTheme.typography.titleSmall,
-                    modifier = Modifier.padding(horizontal = 16.dp),
-                )
-                CouiSettingsGroup {
+                CouiSettingsGroup(title = stringResource(R.string.proxy_profiles)) {
                     settings.profiles.forEachIndexed { index, profile ->
                         var showMenu by remember(profile.id) { mutableStateOf(false) }
                         val menuAnchor = com.itos.coui.menu.rememberCouiMenuAnchor()
@@ -195,12 +190,7 @@ internal fun ProxySettingsContent(
                 }
                 val accounts = state.accounts.filter { it.accountKey.host != "nostr" }
                 if (accounts.isNotEmpty()) {
-                    Text(
-                        stringResource(R.string.proxy_accounts),
-                        style = MaterialTheme.typography.titleSmall,
-                        modifier = Modifier.padding(horizontal = 16.dp),
-                    )
-                    CouiSettingsGroup {
+                    CouiSettingsGroup(title = stringResource(R.string.proxy_accounts)) {
                         accounts.forEachIndexed { index, account ->
                             val profile = state.accountProfiles[account.accountKey]
                             var expanded by remember(account.accountKey) { mutableStateOf(false) }

@@ -1126,4 +1126,22 @@
     <string name="notification_empty_like_title">暂无点赞</string>
     <string name="notification_empty_like_subtitle">对你帖子的点赞和回应会显示在这里。</string>
     <string name="notification_empty_refresh">刷新</string>
+    <string name="settings_storage_manage_data_title">数据管理</string>
+    <string name="settings_storage_used_space">已用空间</string>
+    <string name="settings_storage_clear_all_cache">清除全部缓存</string>
+    <string name="settings_storage_post_cache">帖子缓存</string>
+    <string name="settings_storage_post_cache_description">%1$d 篇帖子</string>
+    <string name="settings_storage_image_cache">图片缓存</string>
+    <string name="settings_storage_image_cache_description">帖子正文与头像图片</string>
+    <string name="settings_storage_browsing_history">浏览记录</string>
+    <string name="settings_storage_browsing_history_description">历史浏览的帖子</string>
+    <string name="settings_storage_attachments">附件</string>
+    <string name="settings_storage_attachments_description">%1$d 个已下载附件</string>
+    <string name="settings_storage_limit">存储上限</string>
+    <string name="settings_storage_action_clear">清理</string>
+    <string name="settings_storage_action_manage">管理</string>
+    <string name="settings_storage_export_data_description_v2">关注、浏览记录、收藏、设置、附件等会打包备份，不含账号与帖子缓存。</string>
+    <string name="settings_storage_import_data_description_v2">从导出的备份 zip 恢复，会覆盖当前对应的数据</string>
+    <string name="settings_storage_export_diagnostics">导出诊断日志</string>
+    <string name="settings_storage_export_diagnostics_to_cache">导出到Cache</string>
 </resources>

@@ -246,7 +246,7 @@ internal fun AndroidPluginManagementScreen(
         onOpenMarketplace = onOpenMarketplace,
         onGitHubInstall = presenter::openGitHubInstall,
         onCreateWithAI = onCreateWithAI,
-        onFileInstall = { picker.launch(arrayOf("application/zip", "application/octet-stream")) },
+        onFileInstall = { picker.launch(arrayOf("*/*")) },
         onCheckUpdates = { checkUpdates() },
         onRebuildIndex = { scope.launchPresenterAction { presenter.rebuildIndex() } },
         onCleanup = { scope.launchPresenterAction { presenter.cleanup() } },

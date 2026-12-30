@@ -240,20 +240,9 @@ private fun LazyListScope.postActionSection(
     reorderableState: sh.calvin.reorderable.ReorderableLazyListState,
 ) {
     val families = config.familiesFor(placement)
-    item(key = "${placement.name}_title") {
-        Text(
-            text = stringResource(id = titleRes),
-            style = MaterialTheme.typography.titleSmall,
-            color = MaterialTheme.colorScheme.secondary,
-            modifier =
-                Modifier
-                    .padding(top = 16.dp)
-                    .padding(horizontal = 16.dp),
-        )
-    }
     if (families.isEmpty()) {
         item(key = "${placement.name}_empty") {
-            CouiSettingsGroup {
+            CouiSettingsGroup(title = stringResource(id = titleRes)) {
                 CouiSettingsItem(
                     title = stringResource(id = R.string.settings_post_action_layout_empty),
                 )
@@ -274,6 +263,7 @@ private fun LazyListScope.postActionSection(
                 onDragStarted = onDragStarted,
                 onDragStopped = onDragStopped,
                 reorderableState = reorderableState,
+                title = if (index == 0) stringResource(id = titleRes) else null,
             )
         }
     }
@@ -291,13 +281,14 @@ private fun LazyItemScope.PostActionFamilyRow(
     onDragStarted: () -> Unit,
     onDragStopped: () -> Unit,
     reorderableState: sh.calvin.reorderable.ReorderableLazyListState,
+    title: String? = null,
 ) {
     val haptics = LocalHapticFeedback.current
     val key = family.saveableKey
     ReorderableItem(reorderableState, key = key) { isDragging ->
         val elevation by animateDpAsState(if (isDragging) 4.dp else 0.dp)
         var showMenu by remember { mutableStateOf(false) }
-        CouiSettingsGroup {
+        CouiSettingsGroup(title = title) {
             CouiSettingsRawItem(
                 onClick = {
                     showMenu = true

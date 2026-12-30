@@ -259,9 +259,8 @@ internal fun PluginExtensionContent(
             }
             if (state.accounts.isNotEmpty()) {
                 item {
-                    Text(
-                        stringResource(R.string.plugin_extension_history),
-                        style = MaterialTheme.typography.titleSmall,
+                    CouiSettingsSectionTitle(
+                        title = stringResource(R.string.plugin_extension_history),
                         modifier = Modifier.padding(top = 8.dp),
                     )
                 }

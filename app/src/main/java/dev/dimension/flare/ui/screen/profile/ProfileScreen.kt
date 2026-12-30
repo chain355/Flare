@@ -133,6 +133,7 @@ import dev.dimension.flare.ui.presenter.profile.ProfileWithUserNameAndHostPresen
 import dev.dimension.flare.ui.screen.home.RegisterTabCallback
 import dev.dimension.flare.ui.theme.isLightTheme
 import dev.dimension.flare.ui.theme.screenHorizontalPadding
+import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.launch
 import moe.tlaster.nestedscrollview.VerticalNestedScrollView
 import moe.tlaster.nestedscrollview.rememberNestedScrollViewState
@@ -152,7 +153,7 @@ internal fun ProfileWithUserNameAndHostDeeplinkRoute(
     onProfileShareClick: (userKey: MicroBlogKey) -> Unit,
     onBack: () -> Unit = {},
     showBackButton: Boolean = true,
-    onMediaClick: (statusKey: MicroBlogKey, index: Int, preview: String?) -> Unit,
+    onMediaClick: (medias: List<UiMedia>, index: Int, preview: String?) -> Unit,
 ) {
     val state by producePresenter(key = "acct_${accountType}_$userName@$host") {
         profileWithUserNameAndHostPresenter(
@@ -282,7 +283,7 @@ internal fun ProfileScreen(
     userKey: MicroBlogKey? = null,
     onBack: () -> Unit = {},
     showBackButton: Boolean = true,
-    onMediaClick: (statusKey: MicroBlogKey, index: Int, preview: String?) -> Unit,
+    onMediaClick: (medias: List<UiMedia>, index: Int, preview: String?) -> Unit,
 ) {
     val state by producePresenter(key = "${accountType}_$userKey") {
         profilePresenter(userKey = userKey, accountType = accountType)
@@ -494,8 +495,8 @@ internal fun ProfileScreen(
                                         ProfileMediaTab(
                                             mediaState = data,
                                             state = gridState,
-                                            onItemClicked = { statusKey, mediaIndex, preview ->
-                                                onMediaClick(statusKey, mediaIndex, preview)
+                                            onItemClicked = { medias, mediaIndex, preview ->
+                                                onMediaClick(medias, mediaIndex, preview)
                                             },
                                             modifier = Modifier.fillMaxSize(),
                                         )
@@ -774,7 +775,7 @@ private fun ProfileShareAction(
 private fun ProfileMediaTab(
     mediaState: PagingState<ProfileMedia>,
     state: LazyStaggeredGridState,
-    onItemClicked: (statusKey: MicroBlogKey, index: Int, preview: String?) -> Unit,
+    onItemClicked: (medias: List<UiMedia>, index: Int, preview: String?) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val isBigScreen = isBigScreen()
@@ -828,9 +829,27 @@ private fun ProfileMediaTab(
                     item.status.contentPostOrNull()?.let { content ->
                         when (content.mediaClickPolicy) {
                             UiTimelineV2.Post.MediaClickPolicy.OpenStatusMedia -> {
+                                val success = mediaState as? PagingState.Success<ProfileMedia>
+                                val seenStatusKeys = mutableSetOf<MicroBlogKey>()
+                                val allMedias = mutableListOf<UiMedia>()
+                                if (success != null) {
+                                    for (i in 0 until success.itemCount) {
+                                        val loaded = success.peek(i) ?: continue
+                                        if (seenStatusKeys.add(loaded.statusKey)) {
+                                            loaded.status.contentPostOrNull()?.images?.let(allMedias::addAll)
+                                        }
+                                    }
+                                }
+                                if (allMedias.isEmpty()) {
+                                    allMedias.add(media)
+                                }
+                                val globalIndex =
+                                    allMedias
+                                        .indexOfFirst { it.url == media.url }
+                                        .takeIf { it >= 0 } ?: item.index.coerceIn(0, allMedias.lastIndex)
                                 onItemClicked(
-                                    item.statusKey,
-                                    item.index,
+                                    allMedias,
+                                    globalIndex,
                                     when (media) {
                                         is UiMedia.Image -> media.previewUrl
                                         is UiMedia.Video -> media.thumbnailUrl

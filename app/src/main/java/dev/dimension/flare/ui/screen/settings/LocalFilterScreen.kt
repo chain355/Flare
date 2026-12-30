@@ -100,29 +100,31 @@ internal fun LocalFilterScreen(
                         )
                     }
                 } else {
-                    items(list.size) { index ->
-                        val item = list[index]
+                    item(key = "local_filter_list_group") {
                         CouiSettingsGroup {
-                            CouiSettingsRawItem(
-                                title = { Text(text = item.keyword) },
-                                summary =
-                                    item.isRegex.takeIf { it }?.let {
-                                        {
-                                            Text(text = stringResource(id = R.string.local_filter_regex))
+                            list.forEachIndexed { index, item ->
+                                if (index > 0) CouiSettingsDivider()
+                                CouiSettingsRawItem(
+                                    title = { Text(text = item.keyword) },
+                                    summary =
+                                        item.isRegex.takeIf { it }?.let {
+                                            {
+                                                Text(text = stringResource(id = R.string.local_filter_regex))
+                                            }
+                                        },
+                                    onClick = { edit(item.keyword) },
+                                    trailing = {
+                                        IconButton(onClick = {
+                                            edit(item.keyword)
+                                        }) {
+                                            FAIcon(
+                                                FontAwesomeIcons.Solid.Pen,
+                                                contentDescription = stringResource(id = R.string.local_filter_edit_title),
+                                            )
                                         }
                                     },
-                                onClick = { edit(item.keyword) },
-                                trailing = {
-                                    IconButton(onClick = {
-                                        edit(item.keyword)
-                                    }) {
-                                        FAIcon(
-                                            FontAwesomeIcons.Solid.Pen,
-                                            contentDescription = stringResource(id = R.string.local_filter_edit_title),
-                                        )
-                                    }
-                                },
-                            )
+                                )
+                            }
                         }
                     }
                 }

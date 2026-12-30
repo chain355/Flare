@@ -136,15 +136,12 @@ internal fun AiConfigScreen(onBack: () -> Unit) {
                         is UiState.Success -> openAIModels.data.isEmpty()
                         is UiState.Loading -> false
                     }
-                Text(
+                val sectionTitle =
                     stringResource(
                         if (state.isAgentConfig) R.string.settings_ai_config_agent_title else R.string.settings_ai_config_basic_title,
-                    ),
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                    style = MaterialTheme.typography.titleMedium,
-                )
+                    )
                 if (state.isAgentConfig) {
-                    CouiSettingsGroup {
+                    CouiSettingsGroup(title = sectionTitle) {
                         CouiSettingsSwitchItem(
                             title = stringResource(id = R.string.settings_ai_config_enable_agent),
                             summary = stringResource(id = R.string.settings_ai_config_agent_description),
@@ -173,7 +170,7 @@ internal fun AiConfigScreen(onBack: () -> Unit) {
                     Spacer(modifier = Modifier.height(4.dp))
                 }
                 if (!state.isAgentConfig || !state.useSharedConfig) {
-                    CouiSettingsGroup {
+                    CouiSettingsGroup(title = if (!state.isAgentConfig) sectionTitle else null) {
                         SingleChoiceSettingsItem(
                             headline = { Text(text = stringResource(id = R.string.settings_ai_config_type)) },
                             supporting = {

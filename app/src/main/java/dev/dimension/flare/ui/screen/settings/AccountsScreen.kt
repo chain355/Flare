@@ -2,6 +2,7 @@ package dev.dimension.flare.ui.screen.settings
 
 import androidx.compose.animation.core.AnimationConstants
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,7 +12,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -32,6 +32,7 @@ import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -41,7 +42,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
@@ -97,8 +101,6 @@ import dev.dimension.flare.ui.theme.screenHorizontalPadding
 import dev.dimension.flare.ui.theme.segmentedShapes2
 import kotlinx.coroutines.delay
 import moe.tlaster.precompose.molecule.producePresenter
-import sh.calvin.reorderable.ReorderableItem
-import sh.calvin.reorderable.rememberReorderableLazyListState
 
 internal data class AccountMenuAction(
     val label: UiStrings,
@@ -133,11 +135,7 @@ internal fun AccountsScreen(
     var pendingDeleteAccountLabel by remember { mutableStateOf<String?>(null) }
     val lazyListState = rememberLazyListState()
     val haptics = LocalHapticFeedback.current
-    val reorderableLazyColumnState =
-        rememberReorderableLazyListState(lazyListState) { from, to ->
-            state.moveItem(from.key, to.key)
-            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-        }
+    val density = LocalDensity.current
     FlareScaffold(
         topBar = {
             FlareLargeFlexibleTopAppBar(
@@ -195,156 +193,182 @@ internal fun AccountsScreen(
                     }
                 }
             }
-            itemsIndexed(state.currentItems, key = { _, item -> item.account.accountKey.toString() }) { index, item ->
-                val account = item.account
-                val data = item.profile
-                val accountMenuAction = resolveAccountSettingsMenuAction(item)
-                val swipeState =
-                    rememberSwipeToDismissBoxState()
-                val shape = ListItemDefaults.segmentedShapes2(index, state.currentItems.size)
-                var showMenu by remember { mutableStateOf(false) }
-                val overflowMenu: @Composable () -> Unit = {
-                    IconButton(
-                        onClick = {
-                            showMenu = true
-                        },
-                    ) {
-                        FAIcon(
-                            FontAwesomeIcons.Solid.EllipsisVertical,
-                            contentDescription = stringResource(id = R.string.more),
-                        )
-                    }
-                    Box {
-                        dev.dimension.flare.ui.component.CouiDropdownMenu<() -> Unit>(
-                            expanded = showMenu,
-                            onDismissRequest = { showMenu = false },
-                            items = buildList {
-                                if (accountMenuAction != null) {
-                                    val actionLabel = UiText.Localized(accountMenuAction.label).resolveText()
-                                    add(
-                                        dev.dimension.flare.ui.component.CouiDropdownItem(
-                                            value = {
-                                                showMenu = false
-                                                toAccountEdit(account.accountKey)
-                                            },
-                                            label = actionLabel,
-                                            icon = accountMenuAction.icon.toImageVector(),
-                                        ),
+            if (state.currentItems.isNotEmpty()) {
+                item(key = "accounts_group") {
+                    CouiSettingsGroup {
+                        state.currentItems.forEachIndexed { index, item ->
+                            val account = item.account
+                            val data = item.profile
+                            val accountMenuAction = resolveAccountSettingsMenuAction(item)
+                            val swipeState = rememberSwipeToDismissBoxState()
+                            var showMenu by remember { mutableStateOf(false) }
+                            val overflowMenu: @Composable () -> Unit = {
+                                IconButton(
+                                    onClick = {
+                                        showMenu = true
+                                    },
+                                ) {
+                                    FAIcon(
+                                        FontAwesomeIcons.Solid.EllipsisVertical,
+                                        contentDescription = stringResource(id = R.string.more),
                                     )
                                 }
-                                val removeLabel = stringResource(id = R.string.settings_accounts_remove)
-                                add(
-                                    dev.dimension.flare.ui.component.CouiDropdownItem(
-                                        value = {
-                                            showMenu = false
-                                            pendingDeleteAccountKey = account.accountKey
-                                            pendingDeleteAccountLabel =
-                                                when (val profile = data) {
-                                                    is UiState.Success -> profile.data.handle.display
-                                                    is UiState.Error, is UiState.Loading -> account.accountKey.toString()
-                                                }
+                                Box {
+                                    dev.dimension.flare.ui.component.CouiDropdownMenu<() -> Unit>(
+                                        expanded = showMenu,
+                                        onDismissRequest = { showMenu = false },
+                                        items = buildList {
+                                            if (accountMenuAction != null) {
+                                                val actionLabel = UiText.Localized(accountMenuAction.label).resolveText()
+                                                add(
+                                                    dev.dimension.flare.ui.component.CouiDropdownItem(
+                                                        value = {
+                                                            showMenu = false
+                                                            toAccountEdit(account.accountKey)
+                                                        },
+                                                        label = actionLabel,
+                                                        icon = accountMenuAction.icon.toImageVector(),
+                                                    ),
+                                                )
+                                            }
+                                            val removeLabel = stringResource(id = R.string.settings_accounts_remove)
+                                            add(
+                                                dev.dimension.flare.ui.component.CouiDropdownItem(
+                                                    value = {
+                                                        showMenu = false
+                                                        pendingDeleteAccountKey = account.accountKey
+                                                        pendingDeleteAccountLabel =
+                                                            when (val profile = data) {
+                                                                is UiState.Success -> profile.data.handle.display
+                                                                is UiState.Error, is UiState.Loading -> account.accountKey.toString()
+                                                            }
+                                                    },
+                                                    label = removeLabel,
+                                                    danger = true,
+                                                ),
+                                            )
                                         },
-                                        label = removeLabel,
-                                        danger = true,
-                                    ),
-                                )
-                            },
-                            onItemClick = { action -> action() },
-                        )
-                    }
-                }
-                val isSwiping =
-                    swipeState.dismissDirection != SwipeToDismissBoxValue.Settled
-                LaunchedEffect(swipeState.settledValue) {
-                    if (swipeState.settledValue != SwipeToDismissBoxValue.Settled) {
-                        delay(AnimationConstants.DefaultDurationMillis.toLong())
-                        pendingDeleteAccountKey = account.accountKey
-                        pendingDeleteAccountLabel =
-                            when (val profile = data) {
-                                is UiState.Success -> profile.data.handle.display
-                                is UiState.Error, is UiState.Loading -> account.accountKey.toString()
-                            }
-                        swipeState.snapTo(SwipeToDismissBoxValue.Settled)
-                    }
-                }
-                ReorderableItem(
-                    reorderableLazyColumnState,
-                    key = account.accountKey.toString(),
-                ) { isDragging ->
-                    SwipeToDismissBox(
-                        state = swipeState,
-                        backgroundContent = {
-                            if (swipeState.dismissDirection != SwipeToDismissBoxValue.Settled) {
-                                Box(
-                                    modifier =
-                                        Modifier
-                                            .fillMaxSize()
-                                            .background(
-                                                color = MaterialTheme.colorScheme.error,
-                                                shape = shape.draggedShape,
-                                            ).padding(16.dp),
-                                    contentAlignment = Alignment.CenterEnd,
-                                ) {
-                                    Text(
-                                        text = stringResource(id = R.string.settings_accounts_remove),
-                                        color = MaterialTheme.colorScheme.onError,
+                                        onItemClick = { action -> action() },
                                     )
                                 }
                             }
-                        },
-                        enableDismissFromStartToEnd = false,
-                        enableDismissFromEndToStart = data.isSuccess || data.isError,
-                    ) {
-                        CouiSettingsGroup {
-                        CouiAccountItem(
-                            userState = data,
-                            onClick = {
-                                state.setActiveAccount(it)
-                            },
-                            toLogin = toLogin,
-                            toRelogin = toRelogin,
-                            unavailableAccount = account.takeUnless { it.platformAvailable },
-                            errorTrailingContent = overflowMenu,
-                            trailingContent = { user ->
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                ) {
-                                    state.activeAccount.onSuccess {
-                                        RadioButton(
-                                            selected = it.accountKey == user.key,
-                                            onClick = {
-                                                state.setActiveAccount(user.key)
-                                            },
-                                        )
-                                    }
-
-                                    IconButton(
-                                        modifier =
-                                            Modifier.draggableHandle(
-                                                onDragStarted = {
-                                                    haptics.performHapticFeedback(
-                                                        HapticFeedbackType.Confirm,
-                                                    )
-                                                },
-                                                onDragStopped = {
-                                                    haptics.performHapticFeedback(
-                                                        HapticFeedbackType.Confirm,
-                                                    )
-                                                },
-                                            ),
-                                        onClick = {},
-                                    ) {
-                                        FAIcon(
-                                            FontAwesomeIcons.Solid.Bars,
-                                            contentDescription = stringResource(id = R.string.tab_settings_drag),
-                                        )
-                                    }
-
-                                    overflowMenu()
+                            val isSwiping =
+                                swipeState.dismissDirection != SwipeToDismissBoxValue.Settled
+                            LaunchedEffect(swipeState.settledValue) {
+                                if (swipeState.settledValue != SwipeToDismissBoxValue.Settled) {
+                                    delay(AnimationConstants.DefaultDurationMillis.toLong())
+                                    pendingDeleteAccountKey = account.accountKey
+                                    pendingDeleteAccountLabel =
+                                        when (val profile = data) {
+                                            is UiState.Success -> profile.data.handle.display
+                                            is UiState.Error, is UiState.Loading -> account.accountKey.toString()
+                                        }
+                                    swipeState.snapTo(SwipeToDismissBoxValue.Settled)
                                 }
-                            },
-                        )
+                            }
+                            if (index > 0) CouiSettingsDivider()
+                            SwipeToDismissBox(
+                                state = swipeState,
+                                backgroundContent = {
+                                    if (swipeState.dismissDirection != SwipeToDismissBoxValue.Settled) {
+                                        Box(
+                                            modifier =
+                                                Modifier
+                                                    .fillMaxSize()
+                                                    .background(color = MaterialTheme.colorScheme.error)
+                                                    .padding(16.dp),
+                                            contentAlignment = Alignment.CenterEnd,
+                                        ) {
+                                            Text(
+                                                text = stringResource(id = R.string.settings_accounts_remove),
+                                                color = MaterialTheme.colorScheme.onError,
+                                            )
+                                        }
+                                    }
+                                },
+                                enableDismissFromStartToEnd = false,
+                                enableDismissFromEndToStart = data.isSuccess || data.isError,
+                            ) {
+                                CouiAccountItem(
+                                    userState = data,
+                                    onClick = {
+                                        state.setActiveAccount(it)
+                                    },
+                                    toLogin = toLogin,
+                                    toRelogin = toRelogin,
+                                    unavailableAccount = account.takeUnless { it.platformAvailable },
+                                    errorTrailingContent = overflowMenu,
+                                    trailingContent = { user ->
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        ) {
+                                            state.activeAccount.onSuccess {
+                                                RadioButton(
+                                                    selected = it.accountKey == user.key,
+                                                    onClick = {
+                                                        state.setActiveAccount(user.key)
+                                                    },
+                                                )
+                                            }
+
+                                            var dragRemainder by remember { mutableFloatStateOf(0f) }
+                                            val rowHeightPx = with(density) { 64.dp.toPx() }
+                                            IconButton(
+                                                modifier =
+                                                    Modifier.pointerInput(account.accountKey) {
+                                                        detectDragGestures(
+                                                            onDragStart = {
+                                                                dragRemainder = 0f
+                                                                haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+                                                            },
+                                                            onDragEnd = {
+                                                                dragRemainder = 0f
+                                                                haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+                                                            },
+                                                            onDragCancel = {
+                                                                dragRemainder = 0f
+                                                            },
+                                                        ) { change, dragAmount ->
+                                                            change.consume()
+                                                            dragRemainder += dragAmount.y
+                                                            val currentItems = state.currentItems
+                                                            val currentIndex =
+                                                                currentItems.indexOfFirst {
+                                                                    it.account.accountKey == account.accountKey
+                                                                }
+                                                            if (currentIndex >= 0) {
+                                                                if (dragRemainder > rowHeightPx &&
+                                                                    currentIndex < currentItems.lastIndex
+                                                                ) {
+                                                                    state.moveItem(
+                                                                        account.accountKey,
+                                                                        currentItems[currentIndex + 1].account.accountKey,
+                                                                    )
+                                                                    dragRemainder -= rowHeightPx
+                                                                } else if (dragRemainder < -rowHeightPx && currentIndex > 0) {
+                                                                    state.moveItem(
+                                                                        account.accountKey,
+                                                                        currentItems[currentIndex - 1].account.accountKey,
+                                                                    )
+                                                                    dragRemainder += rowHeightPx
+                                                                }
+                                                            }
+                                                        }
+                                                    },
+                                                onClick = {},
+                                            ) {
+                                                FAIcon(
+                                                    FontAwesomeIcons.Solid.Bars,
+                                                    contentDescription = stringResource(id = R.string.tab_settings_drag),
+                                                )
+                                            }
+
+                                            overflowMenu()
+                                        }
+                                    },
+                                )
+                            }
                         }
                     }
                 }

@@ -57,6 +57,21 @@ internal fun CouiSettingsGroup(
     )
 }
 
+/** 与 COUI Group title 同款的模块名排版，用于无法直接传入 Group(title) 的分段页面。 */
+@Composable
+internal fun CouiSettingsSectionTitle(
+    title: String,
+    modifier: Modifier = Modifier,
+) {
+    val colors = CouiPageDefaults.themeColors()
+    CouiText(
+        text = title,
+        kind = CouiTextKind.GroupTitle,
+        color = colors.summary,
+        modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp),
+    )
+}
+
 @Composable
 internal fun CouiSettingsDivider() {
     Divider()

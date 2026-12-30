@@ -1484,12 +1484,7 @@ private fun EditableSectionBlock(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         section.title?.let { title ->
-            Text(
-                text = title.resolveText(),
-                style = MaterialTheme.typography.titleSmallEmphasized,
-                color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.padding(start = 12.dp),
-            )
+            CouiSettingsSectionTitle(title = title.resolveText())
         }
         chunks.forEach { chunk ->
             when (chunk) {
@@ -2086,15 +2081,14 @@ private fun AccountSettingEntriesSection(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
     ) {
-        if (showHeader) {
-            Text(
-                text = UiText.Localized(UiStrings.AccountEditSectionAccountSettings).resolveText(),
-                style = MaterialTheme.typography.titleSmallEmphasized,
-                color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.padding(start = 12.dp, bottom = 6.dp),
-            )
-        }
-        CouiSettingsGroup {
+        CouiSettingsGroup(
+            title =
+                if (showHeader) {
+                    UiText.Localized(UiStrings.AccountEditSectionAccountSettings).resolveText()
+                } else {
+                    null
+                },
+        ) {
             entries.forEachIndexed { index, entry ->
                 if (index > 0) CouiSettingsDivider()
                 CouiSettingsRawItem(

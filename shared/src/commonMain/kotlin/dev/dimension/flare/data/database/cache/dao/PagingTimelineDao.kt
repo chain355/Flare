@@ -424,6 +424,12 @@ internal interface PagingTimelineDao {
     @Query("SELECT revision FROM DbTimelineRevision WHERE pagingKey = :pagingKey")
     suspend fun getTimelineRevision(pagingKey: String): Long?
 
+    @Query("SELECT COUNT(*) FROM DbPagingTimeline WHERE pagingKey = :pagingKey")
+    fun countByPagingKey(pagingKey: String): Flow<Long>
+
+    @Query("DELETE FROM DbPagingTimeline WHERE pagingKey = :pagingKey")
+    suspend fun deleteByPagingKey(pagingKey: String)
+
     @Query(
         "SELECT COUNT(*) FROM DbPagingTimeline " +
             "INNER JOIN DbStatus ON DbStatus.id = DbPagingTimeline.statusId " +

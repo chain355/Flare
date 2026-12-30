@@ -11,6 +11,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton as MaterialOutlinedButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.dp
 
@@ -34,6 +35,7 @@ fun CouiPrimaryButton(
     border: BorderStroke? = null,
     contentPadding: PaddingValues = PaddingValues(horizontal = 20.dp, vertical = 10.dp),
     interactionSource: MutableInteractionSource? = null,
+    accentColor: Color? = null,
     content: @Composable RowScope.() -> Unit,
 ) {
     CouiCompatButton(
@@ -42,6 +44,7 @@ fun CouiPrimaryButton(
         enabled = enabled,
         contentPadding = contentPadding,
         style = com.itos.coui.button.CouiButtonStyle.Primary,
+        accentColor = accentColor,
         content = content,
     ) {
         MaterialButton(
@@ -127,6 +130,7 @@ private fun CouiCompatButton(
     contentPadding: PaddingValues,
     style: com.itos.coui.button.CouiButtonStyle,
     content: @Composable RowScope.() -> Unit,
+    accentColor: Color? = null,
     fallback: @Composable () -> Unit,
 ) {
     val couiEnabled = CouiRuntime.enabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
@@ -135,7 +139,7 @@ private fun CouiCompatButton(
         return
     }
     val dark = com.itos.coui.theme.LocalCouiDarkTheme.current == true
-    val accent = MaterialTheme.colorScheme.primary
+    val accent = accentColor ?: MaterialTheme.colorScheme.primary
     com.itos.coui.button.Button(
         onClick = onClick,
         enabled = enabled,

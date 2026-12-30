@@ -31,6 +31,7 @@ import compose.icons.fontawesomeicons.solid.Check
 import compose.icons.fontawesomeicons.solid.Trash
 import dev.dimension.flare.R
 import dev.dimension.flare.ui.component.BackButton
+import dev.dimension.flare.ui.component.CouiPrimaryButton
 import dev.dimension.flare.ui.component.FAIcon
 import dev.dimension.flare.ui.component.FlareLargeFlexibleTopAppBar
 import dev.dimension.flare.ui.component.FlareScaffold
@@ -138,18 +139,21 @@ internal fun LocalFilterEditDialog(
             }
             Spacer(modifier = Modifier.weight(1f))
             if (keyword != null) {
-                CouiSettingsGroup {
-                    CouiSettingsRawItem(
-                        title = {
-                            Text(
-                                text = stringResource(id = R.string.local_filter_delete),
-                                color = MaterialTheme.colorScheme.error,
-                            )
-                        },
-                        onClick = {
-                            state.delete()
-                            onBack()
-                        },
+                CouiPrimaryButton(
+                    onClick = {
+                        state.delete()
+                        onBack()
+                    },
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = screenHorizontalPadding)
+                            .padding(bottom = 24.dp),
+                    accentColor = MaterialTheme.colorScheme.error,
+                ) {
+                    Text(
+                        text = stringResource(id = R.string.local_filter_delete),
+                        color = MaterialTheme.colorScheme.onError,
                     )
                 }
             }

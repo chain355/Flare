@@ -1194,4 +1194,22 @@
     <string name="notification_empty_like_title">No Likes Yet</string>
     <string name="notification_empty_like_subtitle">Likes and reactions to your posts will appear here.</string>
     <string name="notification_empty_refresh">Refresh</string>
+    <string name="settings_storage_manage_data_title">Data management</string>
+    <string name="settings_storage_used_space">Used space</string>
+    <string name="settings_storage_clear_all_cache">Clear all cache</string>
+    <string name="settings_storage_post_cache">Post cache</string>
+    <string name="settings_storage_post_cache_description">%1$d posts</string>
+    <string name="settings_storage_image_cache">Image cache</string>
+    <string name="settings_storage_image_cache_description">Post content and avatar images</string>
+    <string name="settings_storage_browsing_history">Browsing history</string>
+    <string name="settings_storage_browsing_history_description">Viewed posts</string>
+    <string name="settings_storage_attachments">Attachments</string>
+    <string name="settings_storage_attachments_description">%1$d downloaded attachments</string>
+    <string name="settings_storage_limit">Storage limit</string>
+    <string name="settings_storage_action_clear">Clear</string>
+    <string name="settings_storage_action_manage">Manage</string>
+    <string name="settings_storage_export_data_description_v2">Follows, history, favorites, settings and attachments are packed into a backup. Accounts and post cache are excluded.</string>
+    <string name="settings_storage_import_data_description_v2">Restore from an exported backup zip; matching current data will be overwritten.</string>
+    <string name="settings_storage_export_diagnostics">Export diagnostics</string>
+    <string name="settings_storage_export_diagnostics_to_cache">Export to Cache</string>
 </resources>
