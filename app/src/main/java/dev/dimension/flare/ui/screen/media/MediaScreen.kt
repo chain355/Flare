@@ -3,6 +3,7 @@ package dev.dimension.flare.ui.screen.media
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.UriHandler
+import dev.dimension.flare.ui.model.UiTimelineV2
 import dev.dimension.flare.common.MediaFileNamePolicy
 import dev.dimension.flare.data.model.ProxyRef
 import dev.dimension.flare.ui.model.UiMedia
