@@ -20,10 +20,11 @@ internal fun EntryProviderScope<NavKey>.profileEntryBuilder(
             host = args.host,
             accountType = args.accountType,
             onBack = onBack,
-            onMediaClick = { medias, index, preview ->
+            onMediaClick = { medias, postRefs, index, preview ->
                 navigate(
                     Route.Media.RawMedia(
                         medias = medias.toImmutableList(),
+                        postRefs = postRefs.toImmutableList(),
                         index = index,
                         preview = preview,
                     )
@@ -92,10 +93,11 @@ internal fun EntryProviderScope<NavKey>.profileEntryBuilder(
             userKey = args.userKey,
             onBack = onBack,
             showBackButton = true,
-            onMediaClick = { medias, index, preview ->
+            onMediaClick = { medias, postRefs, index, preview ->
                 navigate(
                     Route.Media.RawMedia(
                         medias = medias.toImmutableList(),
+                        postRefs = postRefs.toImmutableList(),
                         index = index,
                         preview = preview,
                     )
@@ -166,10 +168,11 @@ internal fun EntryProviderScope<NavKey>.profileEntryBuilder(
             userKey = null,
             onBack = onBack,
             showBackButton = false,
-            onMediaClick = { medias, index, preview ->
+            onMediaClick = { medias, postRefs, index, preview ->
                 navigate(
                     Route.Media.RawMedia(
                         medias = medias.toImmutableList(),
+                        postRefs = postRefs.toImmutableList(),
                         index = index,
                         preview = preview,
                     )

@@ -327,8 +327,8 @@ internal fun StatusMediaScreen(
         previewProxy = ProxyRef.forAccountType(accountType),
         preview = preview,
         onDismiss = onDismiss,
-        onShareCard = {
-            status?.shareSheetRoute()?.let(navigate)
+        onShareCard = { post ->
+            post.shareSheetRoute().let(navigate)
         },
         toAltText = toAltText,
         uriHandler = uriHandler,
@@ -374,13 +374,14 @@ internal fun MediaViewerScreen(
     preview: String?,
     previewProxy: ProxyRef,
     onDismiss: () -> Unit,
-    onShareCard: (() -> Unit)? = null,
+    onShareCard: ((UiTimelineV2.Post) -> Unit)? = null,
     toAltText: (UiMedia) -> Unit,
     uriHandler: UriHandler,
     fileName: (UiMedia) -> String,
     fileNames: (List<UiMedia>) -> Map<String, UiMedia>,
     status: UiTimelineV2.Post? = null,
     quotes: ImmutableList<UiTimelineV2.Post> = persistentListOf(),
+    pagePostRefs: ImmutableList<Route.Media.PostRef>? = null,
     surfaceBindingManager: SurfaceBindingManager = koinInject(),
 ) {
     val showPost = LocalGlobalAppearance.current.showPostInMediaViewer
@@ -401,7 +402,9 @@ internal fun MediaViewerScreen(
     val state by producePresenter(key = MEDIA_VIEWER_PRESENTER_KEY) {
         mediaViewerPresenter(initialIndex = initialIndex)
     }
-    val translation by producePresenter("image_translation_viewer") { remember { ImageTranslationPresenter(status?.accountType) }.invoke() }
+    val translation by producePresenter("image_translation_viewer") {
+        remember { ImageTranslationPresenter(pagePostRefs?.firstOrNull()?.accountType ?: status?.accountType) }.invoke()
+    }
 
     fun translatedFileName(
         media: UiMedia,
@@ -459,6 +462,20 @@ internal fun MediaViewerScreen(
                 }
             },
         )
+    val currentPostRef = pagePostRefs?.getOrNull(pagerState.currentPage)
+    val pageStatus = rememberViewerPostStatus(currentPostRef)
+    val usePagePost = pagePostRefs != null && currentPostRef != null
+    val currentStatus = if (usePagePost) pageStatus?.takeSuccess()?.contentPostOrNull() else status
+    val currentQuotes =
+        if (usePagePost) {
+            pageStatus
+                ?.takeSuccess()
+                ?.asTimelinePostItem()
+                ?.presentation
+                ?.quotes ?: persistentListOf()
+        } else {
+            quotes
+        }
     val playbackSettings = remember { VideoPlaybackSettingsPresenter() }.invoke()
     var isFastPlayback by remember { mutableStateOf(false) }
     // 新版查看器：不再使用顶部右侧按钮和底部抽屉，所有操作集中到底部 COUI 悬浮栏。
@@ -510,8 +527,8 @@ internal fun MediaViewerScreen(
                         .alpha(1 - swiperState.progress)
             ) {
             MediaPostSheet(
-                post = status,
-                quotes = quotes,
+                post = currentStatus,
+                quotes = currentQuotes,
                 // 旧底部帖子抽屉已删除，详情改由下方 COUI sheet 承载。
                 visible = false,
                 uriHandler = uriHandler,
@@ -597,7 +614,7 @@ internal fun MediaViewerScreen(
                                                         hapticFeedback.performHapticFeedback(
                                                             HapticFeedbackType.LongPress,
                                                         )
-                                                        if (status != null) showViewerDetails = true
+                                                        if (currentStatus != null) showViewerDetails = true
                                                     },
                                                 )
                                             } else if (media is UiMedia.Ugoira) {
@@ -714,7 +731,7 @@ internal fun MediaViewerScreen(
                                                         hapticFeedback.performHapticFeedback(
                                                             HapticFeedbackType.LongPress,
                                                         )
-                                                        if (status != null) showViewerDetails = true
+                                                        if (currentStatus != null) showViewerDetails = true
                                                     },
                                                 )
                                             }
@@ -872,8 +889,8 @@ internal fun MediaViewerScreen(
                                 ViewerFloatingActionBar(
                                     isVideo = viewerIsVideo,
                                     isImage = viewerIsImage,
-                                    hasPost = status != null,
-                                    onShareCard = { onShareCard?.invoke() },
+                                    hasPost = currentStatus != null,
+                                    onShareCard = { currentStatus?.let { onShareCard?.invoke(it) } },
                                     onShareImage = {
                                         (viewerCurrent as? UiMedia.Image)?.let(shareMedia)
                                     },
@@ -952,7 +969,8 @@ internal fun MediaViewerScreen(
         translationCurrent?.let { current ->
             ImageTranslationErrorDialog(translation, current)
         }
-        if (showViewerDetails && status != null) {
+        val detailsPost = currentStatus
+        if (showViewerDetails && detailsPost != null) {
             // 面板内点帖子会走 deeplink 直接跳详情页；先让面板完整收起再跳，
             // 避免「面板退场 + 页面切换」两层动画叠在一起。
             var pendingDetailUri by remember { mutableStateOf<String?>(null) }
@@ -996,8 +1014,8 @@ internal fun MediaViewerScreen(
                         LocalStatusBackgroundColor provides Color.Transparent,
                     ) {
                         CommonStatusComponent(
-                            item = status,
-                            quotes = quotes,
+                            item = detailsPost,
+                            quotes = currentQuotes,
                             showMedia = false,
                             modifier = Modifier.fillMaxWidth(),
                             maxLines = Int.MAX_VALUE,
@@ -1022,7 +1040,7 @@ internal fun MediaViewerScreen(
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         dev.dimension.flare.ui.component.DateTimeText(
-                            data = status.createdAt,
+                            data = detailsPost.createdAt,
                             fullTime = true,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             fontSize = MaterialTheme.typography.bodyMedium.fontSize,
@@ -2388,6 +2406,15 @@ internal fun ImageItem(
             )
         }
     }
+}
+
+@Composable
+private fun rememberViewerPostStatus(ref: Route.Media.PostRef?): UiState<UiTimelineV2>? {
+    if (ref == null) return null
+    val state by producePresenter(key = "viewer_post_${ref.accountType}_${ref.statusKey}") {
+        StatusPresenter(accountType = ref.accountType, statusKey = ref.statusKey).invoke()
+    }
+    return state.status
 }
 
 @Composable

@@ -41,6 +41,7 @@ internal fun EntryProviderScope<NavKey>.mediaEntryBuilder(
                 media.description?.let { navigate(Route.Status.AltText(it)) }
             },
             uriHandler = uriHandler,
+            postRefs = args.postRefs,
         )
     }
 

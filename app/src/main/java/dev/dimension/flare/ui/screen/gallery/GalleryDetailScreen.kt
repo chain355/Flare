@@ -1213,17 +1213,30 @@ private fun GalleryDetail.galleryMediaRoute(
     media: UiMedia,
     recommendations: PagingState<UiTimelineV2>,
 ): Route.Media.RawMedia {
-    val allMedias = buildList {
-        addAll(images)
-        val success = recommendations as? PagingState.Success<UiTimelineV2>
-        if (success != null) {
-            for (i in 0 until success.itemCount) {
-                success.peek(i)?.contentPostOrNull()?.images?.let(::addAll)
+    val allMedias = mutableListOf<UiMedia>()
+    val allPostRefs = mutableListOf<Route.Media.PostRef>()
+    fun addPost(
+        statusKey: dev.dimension.flare.model.MicroBlogKey,
+        accountType: dev.dimension.flare.model.AccountType,
+        images: List<UiMedia>,
+    ) {
+        if (images.isEmpty()) return
+        allMedias.addAll(images)
+        val ref = Route.Media.PostRef(statusKey, accountType)
+        repeat(images.size) { allPostRefs.add(ref) }
+    }
+    addPost(statusKey, accountType, images)
+    val success = recommendations as? PagingState.Success<UiTimelineV2>
+    if (success != null) {
+        for (i in 0 until success.itemCount) {
+            success.peek(i)?.contentPostOrNull()?.let { post ->
+                addPost(post.statusKey, post.accountType, post.images)
             }
         }
     }
     return Route.Media.RawMedia(
         medias = allMedias.toImmutableList(),
+        postRefs = allPostRefs.toImmutableList(),
         index = allMedias.indexOfFirst { it.url == media.url }.coerceAtLeast(0),
         preview =
             when (media) {

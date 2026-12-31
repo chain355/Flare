@@ -18,6 +18,7 @@ import dev.dimension.flare.ui.presenter.login.LoginCookieSnapshot
 import dev.dimension.flare.ui.presenter.login.LoginEffect
 import dev.dimension.flare.ui.presenter.login.ReloginTarget
 import kotlinx.collections.immutable.ImmutableMap
+import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableMap
 import kotlinx.serialization.Serializable
 import kotlin.uuid.Uuid
@@ -536,11 +537,18 @@ internal sealed interface Route : NavKey {
         ) : Media
 
         @Serializable
+        data class PostRef(
+            val statusKey: MicroBlogKey,
+            val accountType: AccountType,
+        )
+
+        @Serializable
         data class RawMedia(
             val medias: SerializableImmutableList<UiMedia>,
             val proxies: List<ProxyRef> = medias.map { it.proxy },
             val index: Int = 0,
             val preview: String? = null,
+            val postRefs: SerializableImmutableList<PostRef> = persistentListOf(),
         ) : Media
 
         @Serializable

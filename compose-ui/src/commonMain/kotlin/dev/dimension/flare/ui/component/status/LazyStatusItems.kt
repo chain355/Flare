@@ -84,8 +84,15 @@ public fun LazyStaggeredGridScope.status(
             // 记录每个格子对应图片在全局列表中的起始下标。
             val galleryPosts: List<UiTimelineV2.Post?> =
                 keepIndices.map { index -> peek(index)?.contentPostOrNull() }
+            val galleryEntries: List<Pair<dev.dimension.flare.ui.model.UiMedia, GalleryMediaPostRef>> =
+                galleryPosts.flatMap { post ->
+                    val ref = post?.let { GalleryMediaPostRef(it.statusKey, it.accountType) } ?: return@flatMap emptyList()
+                    post.images.map { it to ref }
+                }
             val galleryMedias: List<dev.dimension.flare.ui.model.UiMedia> =
-                galleryPosts.flatMap { it?.images.orEmpty() }
+                galleryEntries.map { it.first }
+            val galleryPostRefs: List<GalleryMediaPostRef> =
+                galleryEntries.map { it.second }
             val galleryStartIndices: List<Int?> =
                 run {
                     var offset = 0
@@ -121,7 +128,7 @@ public fun LazyStaggeredGridScope.status(
                     val startIndex = galleryStartIndices.getOrNull(position)
                     val mediaContext =
                         if (galleryOpener != null && startIndex != null) {
-                            GalleryMediaContext(galleryMedias, startIndex, galleryOpener)
+                            GalleryMediaContext(galleryMedias, galleryPostRefs, startIndex, galleryOpener)
                         } else {
                             null
                         }

@@ -130,6 +130,7 @@ import dev.dimension.flare.ui.presenter.profile.ProfileMediaState
 import dev.dimension.flare.ui.presenter.profile.ProfilePresenter
 import dev.dimension.flare.ui.presenter.profile.ProfileState
 import dev.dimension.flare.ui.presenter.profile.ProfileWithUserNameAndHostPresenter
+import dev.dimension.flare.ui.route.Route
 import dev.dimension.flare.ui.screen.home.RegisterTabCallback
 import dev.dimension.flare.ui.theme.isLightTheme
 import dev.dimension.flare.ui.theme.screenHorizontalPadding
@@ -153,7 +154,7 @@ internal fun ProfileWithUserNameAndHostDeeplinkRoute(
     onProfileShareClick: (userKey: MicroBlogKey) -> Unit,
     onBack: () -> Unit = {},
     showBackButton: Boolean = true,
-    onMediaClick: (medias: List<UiMedia>, index: Int, preview: String?) -> Unit,
+    onMediaClick: (medias: List<UiMedia>, postRefs: List<Route.Media.PostRef>, index: Int, preview: String?) -> Unit,
 ) {
     val state by producePresenter(key = "acct_${accountType}_$userName@$host") {
         profileWithUserNameAndHostPresenter(
@@ -283,7 +284,7 @@ internal fun ProfileScreen(
     userKey: MicroBlogKey? = null,
     onBack: () -> Unit = {},
     showBackButton: Boolean = true,
-    onMediaClick: (medias: List<UiMedia>, index: Int, preview: String?) -> Unit,
+    onMediaClick: (medias: List<UiMedia>, postRefs: List<Route.Media.PostRef>, index: Int, preview: String?) -> Unit,
 ) {
     val state by producePresenter(key = "${accountType}_$userKey") {
         profilePresenter(userKey = userKey, accountType = accountType)
@@ -495,8 +496,8 @@ internal fun ProfileScreen(
                                         ProfileMediaTab(
                                             mediaState = data,
                                             state = gridState,
-                                            onItemClicked = { medias, mediaIndex, preview ->
-                                                onMediaClick(medias, mediaIndex, preview)
+                                            onItemClicked = { medias, postRefs, mediaIndex, preview ->
+                                                onMediaClick(medias, postRefs, mediaIndex, preview)
                                             },
                                             modifier = Modifier.fillMaxSize(),
                                         )
@@ -776,7 +777,7 @@ private fun ProfileShareAction(
 private fun ProfileMediaTab(
     mediaState: PagingState<ProfileMedia>,
     state: LazyStaggeredGridState,
-    onItemClicked: (medias: List<UiMedia>, index: Int, preview: String?) -> Unit,
+    onItemClicked: (medias: List<UiMedia>, postRefs: List<Route.Media.PostRef>, index: Int, preview: String?) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val isBigScreen = isBigScreen()
@@ -833,16 +834,25 @@ private fun ProfileMediaTab(
                                 val success = mediaState as? PagingState.Success<ProfileMedia>
                                 val seenStatusKeys = mutableSetOf<MicroBlogKey>()
                                 val allMedias = mutableListOf<UiMedia>()
+                                val allPostRefs = mutableListOf<Route.Media.PostRef>()
                                 if (success != null) {
                                     for (i in 0 until success.itemCount) {
                                         val loaded = success.peek(i) ?: continue
                                         if (seenStatusKeys.add(loaded.statusKey)) {
-                                            loaded.status.contentPostOrNull()?.images?.let(allMedias::addAll)
+                                            loaded.status.contentPostOrNull()?.let { post ->
+                                                val images = post.images
+                                                if (images.isNotEmpty()) {
+                                                    allMedias.addAll(images)
+                                                    val ref = Route.Media.PostRef(post.statusKey, post.accountType)
+                                                    allPostRefs.addAll(List(images.size) { ref })
+                                                }
+                                            }
                                         }
                                     }
                                 }
                                 if (allMedias.isEmpty()) {
                                     allMedias.add(media)
+                                    allPostRefs.add(Route.Media.PostRef(content.statusKey, content.accountType))
                                 }
                                 val globalIndex =
                                     allMedias
@@ -850,6 +860,7 @@ private fun ProfileMediaTab(
                                         .takeIf { it >= 0 } ?: item.index.coerceIn(0, allMedias.lastIndex)
                                 onItemClicked(
                                     allMedias,
+                                    allPostRefs,
                                     globalIndex,
                                     when (media) {
                                         is UiMedia.Image -> media.previewUrl

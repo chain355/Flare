@@ -116,12 +116,16 @@ internal fun Router(
             if (layoutDirection == LayoutDirection.Ltr) 1 else -1
     val galleryMediaOpener =
         remember(stableNavigate) {
-            GalleryMediaOpener { medias, index, preview ->
+            GalleryMediaOpener { medias, postRefs, index, preview ->
                 stableNavigate(
                     Route.Media.RawMedia(
                         medias = medias.toImmutableList(),
                         index = index,
                         preview = preview,
+                        postRefs =
+                            postRefs.map {
+                                Route.Media.PostRef(it.statusKey, it.accountType)
+                            }.toImmutableList(),
                     ),
                 )
                 true

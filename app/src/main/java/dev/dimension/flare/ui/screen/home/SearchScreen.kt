@@ -109,7 +109,7 @@ internal fun SearchScreen(
                     Modifier
                         .fillMaxWidth()
                         .let {
-                            if (showSearchTabBar || showAccountChips) it.background(topBarContainerColor) else it
+                            if (showAccountChips && !showSearchTabBar) it.background(topBarContainerColor) else it
                         },
             ) {
                 SearchBar(

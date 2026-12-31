@@ -841,8 +841,7 @@ internal fun SearchTabBar(
     Column(
         modifier =
             modifier
-                .fillMaxWidth()
-                .background(containerColor),
+                .fillMaxWidth(),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),

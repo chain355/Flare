@@ -7,6 +7,7 @@ import dev.dimension.flare.common.MediaFileNamePolicy
 import dev.dimension.flare.data.model.ProxyRef
 import dev.dimension.flare.ui.model.UiMedia
 import dev.dimension.flare.ui.model.UiState
+import dev.dimension.flare.ui.route.Route
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableMap
@@ -50,6 +51,7 @@ internal fun RawMediaScreen(
     onDismiss: () -> Unit,
     toAltText: (UiMedia) -> Unit,
     uriHandler: UriHandler,
+    postRefs: ImmutableList<Route.Media.PostRef> = persistentListOf(),
 ) {
     MediaViewerScreen(
         medias = UiState.Success(medias),
@@ -61,5 +63,6 @@ internal fun RawMediaScreen(
         uriHandler = uriHandler,
         fileName = MediaFileNamePolicy::rawMediaFileName,
         fileNames = MediaFileNamePolicy::rawMediaFileNames,
+        pagePostRefs = postRefs.takeIf { it.isNotEmpty() },
     )
 }
