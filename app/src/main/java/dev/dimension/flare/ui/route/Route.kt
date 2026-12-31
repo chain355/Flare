@@ -350,6 +350,7 @@ internal sealed interface Route : NavKey {
     data class Search(
         val accountType: AccountType,
         val query: String,
+        val scopePrefix: String? = null,
     ) : Route
 
     @Serializable

@@ -280,7 +280,7 @@ private fun ActionMenu.flattenItems(): List<ActionMenu.Item> =
  * 从帖子 actions 中取出 Share 项，解析它自己的 ShareSheet 深链参数，
  * 再走同一条 [Route.Status.ShareSheet] 路由，交互和模糊材质才会完全一致。
  */
-private fun UiTimelineV2.Post.shareSheetRoute(): Route.Status.ShareSheet {
+internal fun UiTimelineV2.Post.shareSheetRoute(): Route.Status.ShareSheet {
     val shareItem =
         actions
             .flatMap { it.flattenItems() }
@@ -466,6 +466,12 @@ internal fun MediaViewerScreen(
     val pageStatus = rememberViewerPostStatus(currentPostRef)
     val usePagePost = pagePostRefs != null && currentPostRef != null
     val currentStatus = if (usePagePost) pageStatus?.takeSuccess()?.contentPostOrNull() else status
+    val currentPostMedias =
+        if (usePagePost) {
+            currentStatus?.images.orEmpty()
+        } else {
+            medias.takeSuccess().orEmpty()
+        }
     val currentQuotes =
         if (usePagePost) {
             pageStatus
@@ -898,7 +904,7 @@ internal fun MediaViewerScreen(
                                         state.setLandscapeViewing(!state.isLandscapeViewing)
                                     },
                                     onDownload = {
-                                        val mediaCount = medias.takeSuccess()?.size ?: 0
+                                        val mediaCount = currentPostMedias.size
                                         if (mediaCount > 1) {
                                             // 多图帖子：先弹菜单让用户选「当前 / 全部」。
                                             // 走 anchor.open，COUI 会把菜单锚定到这次按下的触点。
@@ -953,7 +959,7 @@ internal fun MediaViewerScreen(
                                 }
                             }
                         ViewerDownloadTarget.All ->
-                            medias.takeSuccess()?.let { list ->
+                            currentPostMedias.takeIf { it.isNotEmpty() }?.let { list ->
                                 if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q && !permissionState.status.isGranted) {
                                     permissionState.launchPermissionRequest()
                                 } else {

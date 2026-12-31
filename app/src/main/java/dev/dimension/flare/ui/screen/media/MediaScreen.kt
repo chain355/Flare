@@ -52,6 +52,7 @@ internal fun RawMediaScreen(
     toAltText: (UiMedia) -> Unit,
     uriHandler: UriHandler,
     postRefs: ImmutableList<Route.Media.PostRef> = persistentListOf(),
+    onShareCard: ((UiTimelineV2.Post) -> Unit)? = null,
 ) {
     MediaViewerScreen(
         medias = UiState.Success(medias),
@@ -64,5 +65,6 @@ internal fun RawMediaScreen(
         fileName = MediaFileNamePolicy::rawMediaFileName,
         fileNames = MediaFileNamePolicy::rawMediaFileNames,
         pagePostRefs = postRefs.takeIf { it.isNotEmpty() },
+        onShareCard = onShareCard,
     )
 }

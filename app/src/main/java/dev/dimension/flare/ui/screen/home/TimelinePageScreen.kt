@@ -15,7 +15,12 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import dev.dimension.flare.data.model.appearance.TimelineAppearance
+import compose.icons.FontAwesomeIcons
+import compose.icons.fontawesomeicons.Solid
+import compose.icons.fontawesomeicons.solid.MagnifyingGlass
 import dev.dimension.flare.ui.component.BackButton
+import dev.dimension.flare.ui.component.CouiIconButton
+import dev.dimension.flare.ui.component.FAIcon
 import dev.dimension.flare.ui.component.FlareScaffold
 import dev.dimension.flare.ui.component.FlareTopAppBar
 import dev.dimension.flare.ui.component.LocalTimelineAppearance
@@ -49,6 +54,7 @@ internal fun resolveAndroidTimelinePageLayoutConfig(
 internal fun TimelinePageScreen(
     page: DeeplinkRoute.Timeline.Page,
     onBack: () -> Unit,
+    onSearchForum: ((String) -> Unit)? = null,
 ) {
     val state by producePresenter(page.toString()) { remember(page) { TimelinePagePresenter(page) }.invoke() }
     val latest by rememberUpdatedState(state)
@@ -65,8 +71,27 @@ internal fun TimelinePageScreen(
             latest.setActive(false)
         }
     }
+    val forumName =
+        page.parameters["kw"]
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() && page.pageId == "forum" }
     FlareScaffold(
-        topBar = { FlareTopAppBar(title = { Text(text = page.title) }, navigationIcon = { BackButton(onBack) }) },
+        topBar = {
+            FlareTopAppBar(
+                title = { Text(text = page.title) },
+                navigationIcon = { BackButton(onBack) },
+                actions = {
+                    if (forumName != null && onSearchForum != null) {
+                        CouiIconButton(onClick = { onSearchForum(forumName) }) {
+                            FAIcon(
+                                imageVector = FontAwesomeIcons.Solid.MagnifyingGlass,
+                                contentDescription = "Search this forum",
+                            )
+                        }
+                    }
+                },
+            )
+        },
     ) { padding ->
         val layoutConfig = resolveAndroidTimelinePageLayoutConfig(page, LocalTimelineAppearance.current)
         CompositionLocalProvider(

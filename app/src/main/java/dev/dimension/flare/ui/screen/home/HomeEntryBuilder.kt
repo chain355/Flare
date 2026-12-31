@@ -46,7 +46,19 @@ internal fun EntryProviderScope<NavKey>.homeEntryBuilder(
         )
     }
     entry<Route.TimelinePage> { args ->
-        TimelinePageScreen(args.page, onBack)
+        TimelinePageScreen(
+            page = args.page,
+            onBack = onBack,
+            onSearchForum = { forum ->
+                navigate(
+                    Route.Search(
+                        accountType = args.page.accountType,
+                        query = "",
+                        scopePrefix = "吧：" + forum,
+                    ),
+                )
+            },
+        )
     }
     entry<Route.Timeline> { args ->
         TimelineScreen(
@@ -99,6 +111,7 @@ internal fun EntryProviderScope<NavKey>.homeEntryBuilder(
         SearchScreen(
             initialQuery = args.query,
             accountType = args.accountType,
+            scopePrefix = args.scopePrefix,
             onAskAiClick = { initialMessage ->
                 navigate(newGenericChatRoute(initialMessage))
             },

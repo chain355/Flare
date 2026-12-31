@@ -42,6 +42,7 @@ internal fun EntryProviderScope<NavKey>.mediaEntryBuilder(
             },
             uriHandler = uriHandler,
             postRefs = args.postRefs,
+            onShareCard = { post -> post.shareSheetRoute().let(navigate) },
         )
     }
 

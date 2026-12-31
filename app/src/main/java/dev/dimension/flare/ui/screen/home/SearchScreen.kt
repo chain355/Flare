@@ -70,11 +70,13 @@ internal fun SearchScreen(
     initialQuery: String,
     accountType: AccountType,
     onAskAiClick: (String?) -> Unit,
+    scopePrefix: String? = null,
 ) {
-    val state by producePresenter("search_${accountType}_$initialQuery") {
+    val state by producePresenter("search_${accountType}_${scopePrefix.orEmpty()}_$initialQuery") {
         presenter(
             accountType,
             initialQuery,
+            scopePrefix,
         )
     }
     val lazyListState = rememberLazyStaggeredGridState()
@@ -296,11 +298,16 @@ internal fun platformDisplayName(platformId: String): String {
 private fun presenter(
     accountType: AccountType,
     initialQuery: String,
+    scopePrefix: String?,
 ): SearchScreenState {
     val scope = rememberCoroutineScope()
+    val normalizedPrefix = normalizeSearchQuery(scopePrefix.orEmpty()).takeIf { it.isNotEmpty() }
+    val scopedInitialQuery =
+        listOfNotNull(normalizedPrefix, normalizeSearchQuery(initialQuery).takeIf { it.isNotEmpty() })
+            .joinToString(" ")
     val searchState =
-        remember(initialQuery, accountType) {
-            SearchPresenter(accountType = accountType, initialQuery)
+        remember(scopedInitialQuery, accountType) {
+            SearchPresenter(accountType = accountType, scopedInitialQuery)
         }.invoke()
     val searchBarState =
         searchBarPresenter(
@@ -311,6 +318,7 @@ private fun presenter(
         searchBarState = searchBarState,
         searchState = searchState,
         scope = scope,
+        scopePrefix = normalizedPrefix,
     )
 }
 
@@ -332,6 +340,7 @@ internal fun createSearchScreenState(
     searchBarState: SearchBarState,
     searchState: SearchState,
     scope: CoroutineScope,
+    scopePrefix: String? = null,
 ): SearchScreenState =
     object :
         SearchScreenState,
@@ -359,9 +368,11 @@ internal fun createSearchScreenState(
 
         override fun commitSearch(new: String) {
             val normalized = normalizeSearchQuery(new)
-            if (normalized.isEmpty()) return
+            val effective =
+                listOfNotNull(scopePrefix, normalized.takeIf { it.isNotEmpty() }).joinToString(" ")
+            if (effective.isEmpty()) return
             searchBarState.setQuery(normalized)
-            searchBarState.recordKeyword(normalized)
-            searchState.search(normalized)
+            if (normalized.isNotEmpty()) searchBarState.recordKeyword(normalized)
+            searchState.search(effective)
         }
     }
