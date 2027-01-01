@@ -25,6 +25,7 @@ import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.foundation.shape.ZeroCornerSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -113,6 +114,8 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlin.math.abs
 import kotlin.time.Duration.Companion.milliseconds
 
+private val LocalSingleMediaAspectRatioCallback = compositionLocalOf<((Float) -> Unit)?> { null }
+
 @Composable
 internal fun StatusMediaComponent(
     post: UiTimelineV2.Post,
@@ -130,9 +133,16 @@ internal fun StatusMediaComponent(
         data.singleOrNull()?.takeIf {
             post.images.size == 1 && appearanceSettings.expandMediaSize && appearanceSettings.limitSingleMediaHeight && it !is UiMedia.Audio
         }
+    var measuredSingleRatio by remember(data) { mutableStateOf<Float?>(null) }
     val singleMediaRatio =
         singleExpandedMedia?.let {
-            TimelineSingleMediaLayout.aspectRatio(it.carouselAspectRatio, cropTallMedia = it !is UiMedia.Video)
+            val ratio =
+                if (it is UiMedia.Image && (it.width <= 0f || it.height <= 0f) && measuredSingleRatio != null) {
+                    measuredSingleRatio!!
+                } else {
+                    it.carouselAspectRatio
+                }
+            TimelineSingleMediaLayout.aspectRatio(ratio, cropTallMedia = it !is UiMedia.Video)
         } ?: 1f
     val singleMediaMaxHeight =
         if (singleExpandedMedia != null) {
@@ -249,8 +259,16 @@ internal fun StatusMediaComponent(
                 }
             }
         } else {
-            AdaptiveGrid(
-                itemCount = visibleGridCount,
+            CompositionLocalProvider(
+                LocalSingleMediaAspectRatioCallback provides
+                    (if (data.size == 1 && singleExpandedMedia is UiMedia.Image) {
+                        { ratio: Float -> measuredSingleRatio = ratio }
+                    } else {
+                        null
+                    }),
+            ) {
+                AdaptiveGrid(
+                    itemCount = visibleGridCount,
                 itemContent = { index ->
                     CompositionLocalProvider(
                         LocalTimelineCarouselItem provides TimelineCarouselItem(carouselId, index, selected = true, isCarousel = false),
@@ -271,10 +289,11 @@ internal fun StatusMediaComponent(
                 },
                 maxItems = visibleGridCount,
                 modifier = mediaContentModifier,
-                expandedSize = appearanceSettings.expandMediaSize,
-                singleMediaAspectRatio = singleMediaRatio,
-                singleMediaMaxHeight = singleMediaMaxHeight,
-            )
+                    expandedSize = appearanceSettings.expandMediaSize,
+                    singleMediaAspectRatio = singleMediaRatio,
+                    singleMediaMaxHeight = singleMediaMaxHeight,
+                )
+            }
         }
         if (showSensitiveButton) {
             Box(
@@ -790,6 +809,7 @@ public fun MediaItem(
                 } else {
                     measuredRatio.takeIf { it > 0f } ?: 1f
                 }
+            val ratioCallback = LocalSingleMediaAspectRatioCallback.current
             NetworkImage(
                 model = media.preview,
                 contentDescription = accessibleDescription,
@@ -797,7 +817,9 @@ public fun MediaItem(
                 onSuccess = { state ->
                     val intrinsic = state.painter.intrinsicSize
                     if (intrinsic.width > 0f && intrinsic.height > 0f) {
-                        measuredRatio = intrinsic.width / intrinsic.height
+                        val ratio = intrinsic.width / intrinsic.height
+                        measuredRatio = ratio
+                        ratioCallback?.invoke(ratio)
                     }
                 },
                 modifier =

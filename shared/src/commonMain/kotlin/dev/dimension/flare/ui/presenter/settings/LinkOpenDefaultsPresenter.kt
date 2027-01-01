@@ -210,7 +210,6 @@ public class LinkOpenDefaultsPresenter : PresenterBase<LinkOpenDefaultsPresenter
                 buildList {
                     add(Option.Ask)
                     add(Option.Browser)
-                    add(Option.InApp)
                     accounts.forEach { account ->
                         add(Option.Account(account))
                     }
@@ -239,7 +238,7 @@ public class LinkOpenDefaultsPresenter : PresenterBase<LinkOpenDefaultsPresenter
                     null -> {
                         when (appSettings.linkOpenDefaults.globalMethod) {
                             AppSettings.LinkOpenDefaults.GlobalMethod.Browser -> Option.Browser
-                            AppSettings.LinkOpenDefaults.GlobalMethod.InApp -> Option.InApp
+                            AppSettings.LinkOpenDefaults.GlobalMethod.InApp -> Option.Ask
                             AppSettings.LinkOpenDefaults.GlobalMethod.Ask -> Option.Ask
                         }
                     }
@@ -293,6 +292,7 @@ public class LinkOpenDefaultsPresenter : PresenterBase<LinkOpenDefaultsPresenter
                 option: Option,
             ) {
                 when (option) {
+                    Option.InApp -> Unit
                     Option.Ask -> {
                         scope.setDefault(
                             settingsRepository = settingsRepository,
@@ -306,14 +306,6 @@ public class LinkOpenDefaultsPresenter : PresenterBase<LinkOpenDefaultsPresenter
                             settingsRepository = settingsRepository,
                             host = target.id,
                             method = LinkOpenDefaultMethod.Browser,
-                        )
-                    }
-
-                    Option.InApp -> {
-                        scope.setDefault(
-                            settingsRepository = settingsRepository,
-                            host = target.id,
-                            method = LinkOpenDefaultMethod.InApp,
                         )
                     }
 

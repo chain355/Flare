@@ -53,6 +53,7 @@ internal fun EntryProviderScope<NavKey>.mediaEntryBuilder(
             accountType = args.accountType,
             index = args.index,
             preview = args.preview,
+            preferVideo = args.preferVideo,
             onDismiss = onBack,
             navigate = navigate,
             toAltText = { media ->

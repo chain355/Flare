@@ -308,6 +308,7 @@ internal fun StatusMediaScreen(
     accountType: AccountType,
     index: Int,
     preview: String?,
+    preferVideo: Boolean = false,
     onDismiss: () -> Unit,
     navigate: (Route) -> Unit,
     toAltText: (UiMedia) -> Unit,
@@ -318,6 +319,7 @@ internal fun StatusMediaScreen(
         statusMediaPresenter(
             statusKey = statusKey,
             accountType = accountType,
+            preferVideo = preferVideo,
         )
     }
     val status = state.status.takeSuccess()?.contentPostOrNull()
@@ -2427,21 +2429,27 @@ private fun rememberViewerPostStatus(ref: Route.Media.PostRef?): UiState<UiTimel
 private fun statusMediaPresenter(
     statusKey: MicroBlogKey,
     accountType: AccountType,
+    preferVideo: Boolean = false,
 ) = run {
     val state =
-        remember(accountType, statusKey) {
-            StatusPresenter(accountType = accountType, statusKey = statusKey)
+        remember(accountType, statusKey, preferVideo) {
+            StatusPresenter(accountType = accountType, statusKey = statusKey, forceRefresh = preferVideo)
         }.invoke()
     // Prevent media changes after the first successful load so the visible page stays stable.
-    var firstMediaList by remember(accountType, statusKey) { mutableStateOf<UiState.Success<ImmutableList<UiMedia>>?>(null) }
-    val medias =
-        firstMediaList ?: state.status.map {
-            it
-                .contentPostOrNull()
-                ?.images
-                .orEmpty()
-                .toImmutableList()
+    var firstMediaList by remember(accountType, statusKey, preferVideo) { mutableStateOf<UiState.Success<ImmutableList<UiMedia>>?>(null) }
+    val computed: UiState<ImmutableList<UiMedia>> = when (val status = state.status) {
+        is UiState.Success -> {
+            val list = status.data.contentPostOrNull()?.images.orEmpty().toImmutableList()
+            if (preferVideo && list.none { it is UiMedia.Video }) {
+                UiState.Loading()
+            } else {
+                UiState.Success(list)
+            }
         }
+        is UiState.Error -> UiState.Error(status.throwable)
+        is UiState.Loading -> UiState.Loading()
+    }
+    val medias = firstMediaList ?: computed
     if (firstMediaList == null && medias is UiState.Success) {
         SideEffect { firstMediaList = medias }
     }

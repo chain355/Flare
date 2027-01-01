@@ -1,6 +1,7 @@
 package dev.dimension.flare.ui.presenter.status
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.remember
 import dev.dimension.flare.common.collectAsState
@@ -20,6 +21,7 @@ import dev.dimension.flare.ui.presenter.PresenterBase
 public class StatusPresenter(
     private val accountType: AccountType,
     private val statusKey: MicroBlogKey,
+    private val forceRefresh: Boolean = false,
 ) : PresenterBase<StatusState>() {
     private val accountRepository: AccountRepository by koinInject()
 
@@ -29,9 +31,11 @@ public class StatusPresenter(
         val postState = remember(serviceState) { serviceState.map { requireNotNull(it.capabilities.post) } }
         val accountServiceState =
             postState.flatMap { post ->
-                remember(post, statusKey) {
-                    post.postHandler.post(statusKey)
-                }.collectAsState().toUi()
+                val cacheable = remember(post, statusKey, forceRefresh) { post.postHandler.post(statusKey) }
+                LaunchedEffect(cacheable, forceRefresh) {
+                    if (forceRefresh) cacheable.refresh()
+                }
+                cacheable.collectAsState().toUi()
             }
         remember { LogStatusHistoryPresenter(accountType = accountType, statusKey = statusKey) }.body()
 

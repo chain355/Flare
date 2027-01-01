@@ -558,6 +558,7 @@ internal sealed interface Route : NavKey {
             val accountType: AccountType,
             val index: Int,
             val preview: String?,
+            val preferVideo: Boolean = false,
         ) : Media
 
         @Serializable
@@ -715,6 +716,7 @@ internal sealed interface Route : NavKey {
                         accountType = deeplinkRoute.accountType,
                         index = deeplinkRoute.index,
                         preview = deeplinkRoute.preview,
+                        preferVideo = !deeplinkRoute.previewIsImage,
                     )
                 }
 
