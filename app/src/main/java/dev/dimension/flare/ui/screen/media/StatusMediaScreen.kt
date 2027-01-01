@@ -151,10 +151,13 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.media3.common.C
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DataSpec
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.compose.state.rememberPlayPauseButtonState
 import androidx.window.core.layout.WindowSizeClass
+import coil3.SingletonImageLoader
 import coil3.annotation.ExperimentalCoilApi
+import coil3.compose.LocalPlatformContext
 import coil3.imageLoader
 import coil3.memory.MemoryCache
 import coil3.size.Size
@@ -198,6 +201,7 @@ import dev.dimension.flare.ui.component.FAIcon
 import dev.dimension.flare.ui.component.FlareDropdownMenu
 import dev.dimension.flare.ui.component.LocalGlobalAppearance
 import dev.dimension.flare.ui.component.LocalTimelineAppearance
+import dev.dimension.flare.ui.component.Media3VideoCacheManager
 import dev.dimension.flare.ui.component.MediaViewerPlayback
 import dev.dimension.flare.ui.component.MediaViewerSelection
 import dev.dimension.flare.ui.component.SurfaceBindingManager
@@ -509,6 +513,8 @@ internal fun MediaViewerScreen(
     MediaViewerPlaybackTheme {
         val motionScheme = MaterialTheme.motionScheme
         val mediaItems = medias.takeSuccess().orEmpty()
+        mediaItems.getOrNull(pagerState.currentPage - 1)?.let { PrefetchAdjacentMediaEffect(it) }
+        mediaItems.getOrNull(pagerState.currentPage + 1)?.let { PrefetchAdjacentMediaEffect(it) }
         MediaViewerSelection(mediaItems.map { it.url }, pagerState.currentPage)
         val swiperState =
             rememberSwiperState(
@@ -2265,6 +2271,63 @@ internal fun ImageLoadingIndicator(
         )
     }
 }
+
+@Composable
+private fun PrefetchAdjacentMediaEffect(media: UiMedia) {
+    val imageTarget = if (media is UiMedia.Video) media.preview else media
+    if (imageTarget != null) {
+        PrefetchViewerImage(imageTarget)
+    }
+    if (media is UiMedia.Video && media.kind == UiMedia.Video.Kind.Video) {
+        PrefetchViewerVideoHead(media)
+    }
+}
+
+@Composable
+private fun PrefetchViewerImage(media: UiMedia) {
+    val context = LocalPlatformContext.current
+    val request =
+        rememberMediaImageRequest(media, crossfade = false)
+            .newBuilder()
+            .size(Size.ORIGINAL)
+            .build()
+    LaunchedEffect(request) {
+        // 放进 Coil 的全局调度队列；切页时不主动取消，保证滑到相邻页时命中内存/磁盘缓存。
+        SingletonImageLoader.get(context).enqueue(request)
+    }
+}
+
+@Composable
+private fun PrefetchViewerVideoHead(media: UiMedia) {
+    val cacheManager: Media3VideoCacheManager = koinInject()
+    LaunchedEffect(media.url, media.downloadUrl, media.cacheKey, cacheManager) {
+        withContext(Dispatchers.IO) {
+            if (cacheManager.isFullyCached(media)) return@withContext
+            val dataSource =
+                try {
+                    cacheManager.downloadingDataSourceFactory(media).createDataSourceForDownloading()
+                } catch (_: Exception) {
+                    return@withContext
+                }
+            try {
+                dataSource.open(DataSpec.Builder().setUri(media.urlForDownload).build())
+                val buffer = ByteArray(64 * 1024)
+                var total = 0L
+                while (total < VIEWER_VIDEO_PREFETCH_BYTES) {
+                    val read = dataSource.read(buffer, 0, buffer.size)
+                    if (read <= 0) break
+                    total += read
+                }
+            } catch (_: Exception) {
+                // 预加载失败不打断查看器，真正播放时仍会正常请求。
+            } finally {
+                runCatching { dataSource.close() }
+            }
+        }
+    }
+}
+
+private const val VIEWER_VIDEO_PREFETCH_BYTES = 2L * 1024L * 1024L
 
 @Composable
 internal fun ImageItem(
