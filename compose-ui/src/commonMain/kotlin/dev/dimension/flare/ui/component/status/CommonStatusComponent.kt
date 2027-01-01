@@ -2058,6 +2058,8 @@ private fun UiTimelineV2.localFilterPlainText(): String =
 
 private fun UiTimelineV2.Post.statusPlatformIcon(): IconType =
     when {
+        platformId.contains("douyin", ignoreCase = true) -> UiIcon.Douyin.asType()
+        platformId.contains("kuaishou", ignoreCase = true) -> UiIcon.Kuaishou.asType()
         platformId.contains("coolapk", ignoreCase = true) -> UiIcon.Coolapk.asType()
         platformId.contains("bilibili", ignoreCase = true) -> UiIcon.Bilibili.asType()
         platformId.contains("youtube", ignoreCase = true) -> UiIcon.YouTube.asType()

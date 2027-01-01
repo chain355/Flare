@@ -57,6 +57,8 @@ import compose.icons.fontawesomeicons.solid.UserSlash
 import compose.icons.fontawesomeicons.solid.Users
 import compose.icons.fontawesomeicons.solid.VolumeXmark
 import dev.dimension.flare.ui.icons.Coolapk
+import dev.dimension.flare.ui.icons.Douyin
+import dev.dimension.flare.ui.icons.Kuaishou
 import dev.dimension.flare.ui.icons.Misskey
 import dev.dimension.flare.ui.icons.Nostr
 import dev.dimension.flare.ui.model.UiIcon
@@ -126,4 +128,6 @@ public fun UiIcon.toImageVector(): ImageVector =
         UiIcon.GameConsole -> FontAwesomeIcons.Solid.Gamepad
         UiIcon.Paw -> FontAwesomeIcons.Solid.Paw
         UiIcon.Android -> FontAwesomeIcons.Brands.Android
+        UiIcon.Douyin -> FontAwesomeIcons.Brands.Douyin
+        UiIcon.Kuaishou -> FontAwesomeIcons.Brands.Kuaishou
     }

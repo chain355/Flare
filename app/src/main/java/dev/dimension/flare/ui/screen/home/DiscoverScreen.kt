@@ -602,6 +602,10 @@ internal fun pluginPlatformIcon(platformId: String): androidx.compose.ui.graphic
             dev.dimension.flare.ui.model.UiIcon.Fanbox.toImageVector()
         platformId.contains("x.com", ignoreCase = true) ->
             dev.dimension.flare.ui.model.UiIcon.X.toImageVector()
+        platformId.contains("douyin", ignoreCase = true) ->
+            dev.dimension.flare.ui.model.UiIcon.Douyin.toImageVector()
+        platformId.contains("kuaishou", ignoreCase = true) ->
+            dev.dimension.flare.ui.model.UiIcon.Kuaishou.toImageVector()
         platformId.contains("coolapk", ignoreCase = true) ->
             dev.dimension.flare.ui.model.UiIcon.Coolapk.toImageVector()
         platformId.contains("bilibili", ignoreCase = true) ->

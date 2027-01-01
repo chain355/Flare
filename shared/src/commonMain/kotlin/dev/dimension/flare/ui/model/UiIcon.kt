@@ -74,6 +74,8 @@ public enum class UiIcon {
     GameConsole,
     Paw,
     Android,
+    Douyin,
+    Kuaishou,
 }
 
 /**
@@ -116,6 +118,8 @@ public val TabPickerUiIcons: List<UiIcon> =
         UiIcon.GameConsole,
         UiIcon.Paw,
         UiIcon.Android,
+        UiIcon.Douyin,
+        UiIcon.Kuaishou,
         UiIcon.Like,
         UiIcon.Retweet,
         UiIcon.Reply,

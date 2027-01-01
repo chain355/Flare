@@ -23,13 +23,18 @@ fun OnNewIntent(
     val context = LocalContext.current
     DisposableEffect(Unit) {
         val activity = (context.getActivity() as ComponentActivity)
-        val listener =
-            Consumer<Intent> {
-                onNewIntent(it)
+        fun consume(intent: Intent) {
+            onNewIntent(intent)
+            // 插件包/外链 intent 只处理一次；避免 Activity 因全屏旋转等重建时重放安装弹窗。
+            if (intent.action == Intent.ACTION_VIEW) {
+                intent.data = null
+                intent.type = null
             }
+        }
+        val listener = Consumer<Intent> { consume(it) }
         activity.addOnNewIntentListener(listener)
         if (withOnCreateIntent) {
-            onNewIntent.invoke(activity.intent)
+            consume(activity.intent)
         }
         onDispose { activity.removeOnNewIntentListener(listener) }
     }
