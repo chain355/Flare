@@ -155,16 +155,22 @@ internal fun HomeScreen(afterInit: () -> Unit) {
             OnNewIntent(
                 withOnCreateIntent = true,
             ) {
-                it.dataString?.let { url ->
-                    when {
-                        pluginOAuthCallbacks.canHandle(url) -> {
-                            coroutineScope.launch {
-                                runCatching { pluginOAuthCallbacks.handle(url, Locale.language) }
+                val pluginUri = dev.dimension.flare.ui.screen.settings.PluginFileImport.pluginUriOrNull(it)
+                if (pluginUri != null) {
+                    dev.dimension.flare.ui.screen.settings.PluginFileImport.request(pluginUri)
+                    state.navigate(Route.Settings.Plugins)
+                } else {
+                    it.dataString?.let { url ->
+                        when {
+                            pluginOAuthCallbacks.canHandle(url) -> {
+                                coroutineScope.launch {
+                                    runCatching { pluginOAuthCallbacks.handle(url, Locale.language) }
+                                }
                             }
-                        }
 
-                        !url.isLoginCallbackDeepLink() -> {
-                            state.deeplinkPresenter.handle(url)
+                            !url.isLoginCallbackDeepLink() -> {
+                                state.deeplinkPresenter.handle(url)
+                            }
                         }
                     }
                 }

@@ -182,6 +182,28 @@ internal fun AndroidPluginManagementScreen(
     LaunchedEffect(presenter) {
         checkUpdates(forceRefresh = false)
     }
+    LaunchedEffect(presenter) {
+        PluginFileImport.pending.collect { uri ->
+            if (uri != null) {
+                scope.launchPresenterAction {
+                    try {
+                        val source =
+                            context.contentResolver
+                                .openInputStream(uri)
+                                ?.source()
+                                ?.buffer()
+                        if (source == null) {
+                            presenter.reportOperationFailure()
+                        } else {
+                            source.use { presenter.inspect(it) }
+                        }
+                    } finally {
+                        PluginFileImport.consume(uri)
+                    }
+                }
+            }
+        }
+    }
     var pendingUninstallId by remember { mutableStateOf<String?>(null) }
     val pendingUninstall = state.plugins.firstOrNull { it.pluginId == pendingUninstallId }
     val pendingAuthored = state.authoredPlugins.firstOrNull { it.id == pendingUninstallId }
