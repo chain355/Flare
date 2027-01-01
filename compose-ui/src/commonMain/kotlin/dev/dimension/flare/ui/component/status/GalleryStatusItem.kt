@@ -52,6 +52,7 @@ import dev.dimension.flare.ui.component.platform.couiMenuTouchAnchor
 import dev.dimension.flare.ui.component.platform.rememberCouiMenuTouchAnchor
 import dev.dimension.flare.ui.component.scaledAvatarSize
 import dev.dimension.flare.ui.model.ClickContext
+import dev.dimension.flare.ui.model.ClickEvent
 import dev.dimension.flare.ui.model.TranslationDisplayState
 import dev.dimension.flare.ui.model.UiMedia
 import dev.dimension.flare.ui.model.UiTimelineV2
@@ -263,6 +264,12 @@ private fun GalleryPostTile(
                 GalleryAuthorRow(
                     avatar = user.avatar,
                     name = user.name,
+                    onClick =
+                        if (user.clickEvent == ClickEvent.Noop) {
+                            null
+                        } else {
+                            { user.onClicked(ClickContext(launcher = uriHandler::openUri)) }
+                        },
                     modifier =
                         Modifier
                             .fillMaxWidth()
@@ -472,11 +479,17 @@ private fun galleryAuthorTextStyle(): TextStyle {
 private fun GalleryAuthorRow(
     avatar: UiMedia.Image?,
     name: UiRichText,
+    onClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val avatarSize = scaledAvatarSize(AvatarScaleRole.Inline)
     Row(
-        modifier = modifier,
+        modifier =
+            if (onClick != null) {
+                modifier.clickable(onClick = onClick)
+            } else {
+                modifier
+            },
         verticalAlignment = Alignment.CenterVertically,
     ) {
         AvatarComponent(
