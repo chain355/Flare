@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
@@ -170,12 +171,6 @@ internal fun StorageScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         },
-                        icon = {
-                            FAIcon(
-                                imageVector = FontAwesomeIcons.Solid.Database,
-                                contentDescription = null,
-                            )
-                        },
                         trailing = {
                             Text(
                                 text = stringResource(id = R.string.settings_storage_clear_all_cache),
@@ -202,7 +197,7 @@ internal fun StorageScreen(
                     )
                     CouiSettingsDivider()
                     StorageStatRow(
-                        icon = FontAwesomeIcons.Solid.Newspaper,
+                        dotColor = StoragePostCacheColor,
                         title = stringResource(id = R.string.settings_storage_post_cache),
                         summary =
                             stringResource(
@@ -216,7 +211,7 @@ internal fun StorageScreen(
                     )
                     CouiSettingsDivider()
                     StorageStatRow(
-                        icon = FontAwesomeIcons.Solid.PhotoFilm,
+                        dotColor = StorageImageCacheColor,
                         title = stringResource(id = R.string.settings_storage_image_cache),
                         summary = stringResource(id = R.string.settings_storage_image_cache_description),
                         sizeText = formatStorageBytes(state.imageCacheBytes),
@@ -226,7 +221,6 @@ internal fun StorageScreen(
                     )
                     CouiSettingsDivider()
                     StorageStatRow(
-                        icon = FontAwesomeIcons.Solid.ClockRotateLeft,
                         title = stringResource(id = R.string.settings_storage_browsing_history),
                         summary = stringResource(id = R.string.settings_storage_browsing_history_description),
                         sizeText = stringResource(id = R.string.settings_storage_history_count, state.historyCount),
@@ -252,12 +246,6 @@ internal fun StorageScreen(
                         title = { Text(stringResource(id = R.string.settings_storage_export_data)) },
                         summary = { Text(stringResource(id = R.string.settings_storage_export_data_description)) },
                         onClick = { exportLauncher.launch("flare_data_export.json") },
-                        icon = {
-                            FAIcon(
-                                imageVector = FontAwesomeIcons.Solid.ShareNodes,
-                                contentDescription = null,
-                            )
-                        },
                         trailing = {
                             FAIcon(
                                 imageVector = FontAwesomeIcons.Solid.ChevronRight,
@@ -272,12 +260,6 @@ internal fun StorageScreen(
                         title = { Text(stringResource(id = R.string.settings_storage_import_data)) },
                         summary = { Text(stringResource(id = R.string.settings_storage_import_data_description)) },
                         onClick = { importLauncher.launch(arrayOf("*/*")) },
-                        icon = {
-                            FAIcon(
-                                imageVector = FontAwesomeIcons.Solid.FileImport,
-                                contentDescription = null,
-                            )
-                        },
                         trailing = {
                             FAIcon(
                                 imageVector = FontAwesomeIcons.Solid.ChevronRight,
@@ -292,12 +274,6 @@ internal fun StorageScreen(
                         title = { Text(stringResource(id = R.string.settings_storage_export_diagnostics)) },
                         summary = { Text(stringResource(id = R.string.settings_storage_export_diagnostics_description)) },
                         onClick = exportDiagnostics,
-                        icon = {
-                            FAIcon(
-                                imageVector = FontAwesomeIcons.Solid.FileLines,
-                                contentDescription = null,
-                            )
-                        },
                     )
                 }
             }
@@ -332,12 +308,6 @@ private fun StorageLimitRow(
         title = { Text(stringResource(id = R.string.settings_storage_limit)) },
         summary = { Text(stringResource(id = R.string.settings_storage_limit_summary)) },
         onClick = { menuAnchor.open { showMenu = true } },
-        icon = {
-            FAIcon(
-                imageVector = FontAwesomeIcons.Solid.Database,
-                contentDescription = null,
-            )
-        },
         trailing = {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
@@ -363,9 +333,13 @@ private fun StorageLimitRow(
     )
 }
 
+private val StoragePostCacheColor = Color(0xFF4F5BFF)
+private val StorageImageCacheColor = Color(0xFF2F80ED)
+
 @Composable
 private fun StorageStatRow(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    icon: androidx.compose.ui.graphics.vector.ImageVector? = null,
+    dotColor: Color? = null,
     title: String,
     summary: String,
     sizeText: String,
@@ -379,10 +353,23 @@ private fun StorageStatRow(
         onClick = onAction,
         enabled = enabled,
         icon = {
-            FAIcon(
-                imageVector = icon,
-                contentDescription = null,
-            )
+            when {
+                dotColor != null -> {
+                    Box(
+                        modifier =
+                            Modifier
+                                .size(10.dp)
+                                .clip(CircleShape)
+                                .background(dotColor),
+                    )
+                }
+                icon != null -> {
+                    FAIcon(
+                        imageVector = icon,
+                        contentDescription = null,
+                    )
+                }
+            }
         },
         trailing = {
             Row(
@@ -424,8 +411,8 @@ private fun StorageUsageBar(
     ) {
         val segments =
             listOf(
-                postBytes to Color(0xFF4F5BFF),
-                imageBytes to Color(0xFF2F80ED),
+                postBytes to StoragePostCacheColor,
+                imageBytes to StorageImageCacheColor,
             )
         segments.forEach { (bytes, color) ->
             if (bytes > 0L) {

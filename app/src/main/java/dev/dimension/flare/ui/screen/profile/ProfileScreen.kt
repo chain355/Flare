@@ -580,6 +580,7 @@ internal fun ProfileScreen(
                     isRefreshing = isRefreshing,
                     indicatorPadding = padding,
                     content = {
+                        val topInsetPx = with(LocalDensity.current) { padding.calculateTopPadding().toPx() }
                         Box(modifier = Modifier.fillMaxSize()) {
                             // 正文采样节点：允许页面向顶栏下方滚动，供 COUI 顶栏渐变模糊取景。
                             Box(
@@ -600,31 +601,6 @@ internal fun ProfileScreen(
                                     contentTopPadding = 0.dp,
                                     header = {
                                         Column(modifier = Modifier.fillMaxWidth().background(headerBackground)) {
-                                            // 状态栏 + 顶栏区域：展示头图的 180° 倒置副本，作为顶栏渐变模糊的采样源。
-                                            val banner =
-                                                when (val userState = state.state.userState) {
-                                                    is UiState.Success -> userState.data.banner
-                                                    else -> null
-                                                }
-                                            Box(
-                                                modifier =
-                                                    Modifier
-                                                        .fillMaxWidth()
-                                                        .height(padding.calculateTopPadding())
-                                                        .background(headerBackground),
-                                            ) {
-                                                if (banner != null) {
-                                                    NetworkImage(
-                                                        model = banner,
-                                                        contentDescription = null,
-                                                        modifier =
-                                                            Modifier
-                                                                .fillMaxSize()
-                                                                .clipToBounds()
-                                                                .graphicsLayer { rotationZ = 180f },
-                                                    )
-                                                }
-                                            }
                                             Column(
                                                 modifier =
                                                     Modifier
@@ -633,7 +609,7 @@ internal fun ProfileScreen(
                                             ) {
                                                 ProfileHeader(
                                                     state = state.state,
-                                                    includeStatusBarInset = false,
+                                                    includeStatusBarInset = true,
                                                     menu = {
                                                         Spacer(modifier = Modifier.width(screenHorizontalPadding))
                                                     },
@@ -680,7 +656,7 @@ internal fun ProfileScreen(
                                                     .graphicsLayer {
                                                         // offset 为负值，向上滚动时从 headerHeight 平滑减小到 0 并吸顶。
                                                         translationY =
-                                                            (compactHeaderHeight.toFloat() + nestedScrollState.offset)
+                                                            (compactHeaderHeight.toFloat() - topInsetPx + nestedScrollState.offset)
                                                                 .coerceAtLeast(0f)
                                                     },
                                         ) {

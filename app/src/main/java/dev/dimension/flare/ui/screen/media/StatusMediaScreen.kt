@@ -997,7 +997,11 @@ internal fun MediaViewerScreen(
                 remember(uriHandler) {
                     object : UriHandler {
                         override fun openUri(uri: String) {
-                            if (uri.startsWith("http://") || uri.startsWith("https://")) {
+                            if (uri.startsWith("http://") ||
+                                uri.startsWith("https://") ||
+                                uri.startsWith("flare-event://")
+                            ) {
+                                // 翻译等事件直接交给全局 deep link 处理器，面板保持打开即可刷新译文。
                                 uriHandler.openUri(uri)
                             } else {
                                 pendingDetailUri = uri
