@@ -1,6 +1,6 @@
 # Flare（COUI 定制版）
 
-基于 [flaresocialapp/Flare](https://github.com/flaresocialapp/Flare) 的个人定制分支，当前版本 **1.16.0（versionCode 1926）**，包名 `dev.dimension.flare.coui2`。
+基于 [flaresocialapp/Flare](https://github.com/flaresocialapp/Flare) 的个人定制分支，当前版本 **1.17.0（versionCode 1927）**，包名 `dev.dimension.flare.coui2`。
 
 以下仅列出当前版本相对上游官方版仍然有效的功能新增、增强与移除项。
 
@@ -72,6 +72,8 @@
 - 编辑分组页的布局 / 显示 / 媒体 / 主题外观覆盖合并进同一张 COUI 大卡片并补统一分隔线；布局设置页预览卡补齐与设置卡片之间的间距。
 - 搜索页分类（热门 / 实时等）改用 COUI ChipTab；本地过滤器页每次进入回到顶部，“什么是 MXGA？”改回带边距的主题色文本按钮。
 - 修复评论区楼中楼回复重复显示头像；B 站插件视频与番剧封面支持左下角视频播放角标。
+- 插件视频帖（B 站 / YouTube 等外链视频封面）点击封面改为进入应用内帖子详情并使用内置视频播放器播放，不再跳转外部浏览器；保留时间线封面左下角播放角标。
+- 设置 → 插件：已安装插件的更多菜单新增「导出」（将 `.fpp` 保存到公共下载目录）与「分享」（调用系统分享发送插件包）。
 - COUI NavigationBar 支持拖动切换标签触感反馈、纯图标模式。
 - 应用内所有 COUI 组件跟随系统主题色。
 

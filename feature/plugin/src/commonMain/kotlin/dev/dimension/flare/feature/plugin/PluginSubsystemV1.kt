@@ -93,6 +93,17 @@ public class PluginSubsystemV1 internal constructor(
             storage = storage,
         )
     public val installer: PluginInstaller = PluginInstaller(appFiles.fileSystem, stateStore)
+    /**
+     * Returns the canonical installed `.fpp` archive for an installed plugin, for backup/export/share.
+     * The bytes come from the same hash-addressed package used at runtime, so re-importing keeps identity.
+     */
+    public fun installedPackageBytes(pluginId: String): ByteArray? {
+        val installed = stateStore.running.plugins[pluginId]?.installed ?: stateStore.desired.value.plugins[pluginId] ?: return null
+        val path = stateStore.paths.packagePath(installed.packageHash)
+        return runCatching {
+            appFiles.fileSystem.read(path) { readByteArray() }
+        }.getOrNull()
+    }
     internal val extensionState: PluginStorageV1 =
         PluginStorageV1(
             appFiles.fileSystem,

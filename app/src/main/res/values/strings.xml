@@ -998,6 +998,11 @@
     <string name="plugin_permission_cookie">Read cookie %2$s from %1$s</string>
     <string name="plugin_capabilities">Functions</string>
     <string name="plugin_uninstall">Uninstall</string>
+    <string name="plugin_export">Export</string>
+    <string name="plugin_share">Share</string>
+    <string name="plugin_export_success">Exported to %1$s</string>
+    <string name="plugin_export_failed">Export failed</string>
+    <string name="plugin_share_failed">Share failed</string>
     <string name="plugin_uninstall_confirm_title">Uninstall plugin?</string>
     <string name="plugin_uninstall_confirm_message">Delete %1$s and its accounts, credentials, and account data from this device? This takes effect immediately.</string>
     <string name="plugin_confirm_install">Install</string>

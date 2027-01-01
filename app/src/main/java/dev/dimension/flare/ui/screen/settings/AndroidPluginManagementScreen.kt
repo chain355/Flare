@@ -3,6 +3,13 @@ package dev.dimension.flare.ui.screen.settings
 import androidx.compose.material3.AlertDialog
 
 import android.content.res.Configuration
+import android.content.ContentValues
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -52,6 +59,7 @@ import androidx.compose.material3.Text
 import dev.dimension.flare.ui.component.CouiPrimaryButton as TextButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.core.content.FileProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -83,6 +91,8 @@ import com.itos.coui.menu.rememberCouiMenuAnchor
 import compose.icons.FontAwesomeIcons
 import compose.icons.fontawesomeicons.Solid
 import compose.icons.fontawesomeicons.solid.CircleInfo
+import compose.icons.fontawesomeicons.solid.Download
+import compose.icons.fontawesomeicons.solid.ShareNodes
 import compose.icons.fontawesomeicons.solid.EllipsisVertical
 import compose.icons.fontawesomeicons.solid.Gear
 import compose.icons.fontawesomeicons.solid.Globe
@@ -123,11 +133,14 @@ import dev.dimension.flare.ui.presenter.invoke
 import dev.dimension.flare.ui.theme.screenHorizontalPadding
 import dev.dimension.flare.ui.theme.segmentedShapes2
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import moe.tlaster.precompose.molecule.producePresenter
 import okio.buffer
 import okio.source
+import java.io.File
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -1155,6 +1168,7 @@ internal fun PluginItem(
             PluginItemMenu(
                 pluginId = plugin.pluginId,
                 name = name,
+                version = plugin.version,
                 busy = busy,
                 onUninstall = { onUninstall(plugin.pluginId) },
                 onSettings = if (plugin.hasSettings) ({ onSettings(plugin.pluginId) }) else null,
@@ -1201,10 +1215,45 @@ internal fun PluginItem(
     )
 }
 
+private fun pluginExportFileName(name: String, version: String, pluginId: String): String {
+    val base = name.takeIf { it.isNotBlank() }?.takeIf { it.none { ch -> ch in "/\\:*?\"<>|" } } ?: pluginId
+    val suffix = version.takeIf { it.isNotBlank() }?.let { "_v$it" } ?: ""
+    return "$base$suffix.fpp"
+}
+
+private fun exportPluginToDownloads(context: android.content.Context, fileName: String, bytes: ByteArray) {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        val values = ContentValues().apply {
+            put(MediaStore.Downloads.DISPLAY_NAME, fileName)
+            put(MediaStore.Downloads.MIME_TYPE, "application/octet-stream")
+            put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+            put(MediaStore.Downloads.IS_PENDING, 1)
+        }
+        val resolver = context.contentResolver
+        val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+            ?: error("Unable to create download entry")
+        try {
+            resolver.openOutputStream(uri)?.use { it.write(bytes) } ?: error("Unable to open download stream")
+            values.clear()
+            values.put(MediaStore.Downloads.IS_PENDING, 0)
+            resolver.update(uri, values, null, null)
+        } catch (error: Exception) {
+            resolver.delete(uri, null, null)
+            throw error
+        }
+    } else {
+        @Suppress("DEPRECATION")
+        val dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+        if (!dir.exists()) dir.mkdirs()
+        File(dir, fileName).writeBytes(bytes)
+    }
+}
+
 @Composable
 internal fun PluginItemMenu(
     pluginId: String,
     name: String,
+    version: String,
     busy: Boolean,
     onUninstall: () -> Unit,
     onSettings: (() -> Unit)?,
@@ -1213,6 +1262,55 @@ internal fun PluginItemMenu(
 ) {
     var expanded by remember { mutableStateOf(false) }
     val menuAnchor = com.itos.coui.menu.rememberCouiMenuAnchor()
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val subsystem = koinGet<PluginSubsystemV1>()
+    var exporting by remember { mutableStateOf(false) }
+    val exportLabel = stringResource(R.string.plugin_export)
+    val shareLabel = stringResource(R.string.plugin_share)
+    fun loadPackage(): ByteArray? = subsystem.installedPackageBytes(pluginId)
+    fun exportPlugin() {
+        if (exporting) return
+        exporting = true
+        scope.launch {
+            val result = runCatching {
+                withContext(Dispatchers.IO) {
+                    val bytes = loadPackage() ?: error("Plugin package unavailable")
+                    exportPluginToDownloads(context, pluginExportFileName(name, version, pluginId), bytes)
+                }
+            }
+            exporting = false
+            Toast.makeText(
+                context,
+                if (result.isSuccess) context.getString(R.string.plugin_export_success, Environment.DIRECTORY_DOWNLOADS) else context.getString(R.string.plugin_export_failed),
+                Toast.LENGTH_SHORT,
+            ).show()
+        }
+    }
+    fun sharePlugin() {
+        scope.launch {
+            val result = runCatching {
+                withContext(Dispatchers.IO) {
+                    val bytes = loadPackage() ?: error("Plugin package unavailable")
+                    val dir = File(context.cacheDir, "shared-plugins").apply { mkdirs() }
+                    val file = File(dir, pluginExportFileName(name, version, pluginId))
+                    file.writeBytes(bytes)
+                    FileProvider.getUriForFile(context, "${context.packageName}.provider", file)
+                }
+            }
+            result.onSuccess { uri ->
+                val intent = Intent(Intent.ACTION_SEND).apply {
+                    type = "application/octet-stream"
+                    putExtra(Intent.EXTRA_STREAM, uri)
+                    putExtra(Intent.EXTRA_SUBJECT, name)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                context.startActivity(Intent.createChooser(intent, shareLabel))
+            }.onFailure {
+                Toast.makeText(context, context.getString(R.string.plugin_share_failed), Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
     Box {
         IconButton(
             enabled = !busy,
@@ -1229,6 +1327,8 @@ internal fun PluginItemMenu(
             onItemClick = { action ->
                 when (action) {
                     "repo" -> onOpenRepository?.invoke()
+                    "export" -> exportPlugin()
+                    "share" -> sharePlugin()
                     "extensions" -> onExtensions?.invoke()
                     "settings" -> onSettings?.invoke()
                     "uninstall" -> onUninstall()
@@ -1247,6 +1347,22 @@ internal fun PluginItemMenu(
                                 },
                             icon = FontAwesomeIcons.Solid.Globe,
                             enabled = onOpenRepository != null,
+                        ),
+                    )
+                    add(
+                        dev.dimension.flare.ui.component.CouiDropdownItem(
+                            value = "export",
+                            label = exportLabel,
+                            icon = FontAwesomeIcons.Solid.Download,
+                            enabled = !busy && !exporting,
+                        ),
+                    )
+                    add(
+                        dev.dimension.flare.ui.component.CouiDropdownItem(
+                            value = "share",
+                            label = shareLabel,
+                            icon = FontAwesomeIcons.Solid.ShareNodes,
+                            enabled = !busy,
                         ),
                     )
                     if (onExtensions != null) {

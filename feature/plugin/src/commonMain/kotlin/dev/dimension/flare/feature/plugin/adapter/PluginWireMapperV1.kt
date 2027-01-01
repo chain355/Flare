@@ -890,7 +890,20 @@ internal class PluginWireMapperV1(
                 }
 
                 PostDetailTypeV1.Link -> {
-                    DeeplinkRoute.OpenLinkDirectly(requireNotNull(url))
+                    val link = url.orEmpty().lowercase()
+                    val isVideoLink =
+                        link.contains("bilibili.com/video/") ||
+                            link.contains("bilibili.com/bangumi/play/") ||
+                            link.contains("b23.tv/") ||
+                            link.contains("youtube.com/watch") ||
+                            link.contains("youtu.be/")
+                    if (isVideoLink && capabilities.canExpose(PluginAbiV1.Capabilities.POST)) {
+                        // Plugin video posts keep cover + play badge in timelines; opening the post
+                        // resolves the playable stream in-app instead of leaving for a browser.
+                        DeeplinkRoute.Status.Detail(key, accountType)
+                    } else {
+                        DeeplinkRoute.OpenLinkDirectly(requireNotNull(url))
+                    }
                 }
             }
         val openStatusMedia =
