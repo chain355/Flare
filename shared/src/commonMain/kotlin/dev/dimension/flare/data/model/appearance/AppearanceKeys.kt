@@ -66,6 +66,8 @@ public object AppearanceKeys {
 
     public object ShowPostInMediaViewer : Global<Boolean>("app.show_post_in_media_viewer", true, Boolean.serializer())
 
+    public object VideoBackgroundAudio : Global<Boolean>("app.video_background_audio", false, Boolean.serializer())
+
     public object ShowSensitiveContent : PerTimeline<Boolean>("timeline.show_sensitive_content", false, Boolean.serializer())
 
     public object ExpandContentWarning : PerTimeline<Boolean>("timeline.expand_content_warning", false, Boolean.serializer())
@@ -154,6 +156,7 @@ public object AppearanceKeys {
             DeckMode,
             ShowMedia,
             ShowPostInMediaViewer,
+            VideoBackgroundAudio,
             ShowSensitiveContent,
             ExpandContentWarning,
             ExpandMediaSize,

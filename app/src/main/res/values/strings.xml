@@ -1223,4 +1223,6 @@
     <string name="settings_storage_limit_summary">Automatically clear cache above the limit: images, posts, then browsing history</string>
     <string name="settings_storage_export_diagnostics_description">Save device info and app logs as a text file</string>
     <string name="plugin_install_error">Install failed: %1$s</string>
+    <string name="settings_media_video_background_audio">Background video audio</string>
+    <string name="settings_media_video_background_audio_description">Keep playing audio when the app goes to the background or the screen is locked.</string>
 </resources>

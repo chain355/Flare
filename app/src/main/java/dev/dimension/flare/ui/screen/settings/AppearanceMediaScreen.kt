@@ -249,6 +249,17 @@ internal fun AppearanceMediaScreen(onBack: () -> Unit) {
                     MediaSaveLocationMode.DefaultDownloads -> "reset"
                 }
             CouiSettingsGroup {
+                CouiSettingsSwitchItem(
+                    title = stringResource(id = R.string.settings_media_video_background_audio),
+                    summary = stringResource(id = R.string.settings_media_video_background_audio_description),
+                    checked = globalAppearance.videoBackgroundAudio,
+                    onCheckedChange = {
+                        state.update(AppearanceKeys.VideoBackgroundAudio, it)
+                    },
+                )
+            }
+
+            CouiSettingsGroup {
                 CouiSettingsRawItem(
                     modifier = Modifier.fillMaxWidth().couiMenuAnchor(saveMenuAnchor),
                     title = { Text(text = stringResource(id = R.string.settings_media_save_location)) },

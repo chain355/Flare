@@ -39,6 +39,7 @@ public data class GlobalAppearance(
     val showBottomBarLabels: Boolean = AppearanceKeys.ShowBottomBarLabels.default,
     val deckMode: Boolean = AppearanceKeys.DeckMode.default,
     val showPostInMediaViewer: Boolean = AppearanceKeys.ShowPostInMediaViewer.default,
+    val videoBackgroundAudio: Boolean = AppearanceKeys.VideoBackgroundAudio.default,
     val postLineSpacing: PostLineSpacing = AppearanceKeys.PostLineSpacing.default,
 ) {
     public companion object {
@@ -100,6 +101,7 @@ public fun AppearancePatch.toGlobalAppearance(): GlobalAppearance =
         showBottomBarLabels = get(AppearanceKeys.ShowBottomBarLabels),
         deckMode = get(AppearanceKeys.DeckMode),
         showPostInMediaViewer = get(AppearanceKeys.ShowPostInMediaViewer),
+        videoBackgroundAudio = get(AppearanceKeys.VideoBackgroundAudio),
         postLineSpacing = get(AppearanceKeys.PostLineSpacing),
     )
 

@@ -1155,4 +1155,6 @@
     <string name="settings_storage_limit_summary">超过上限时自动清理缓存，顺序：图片缓存＞帖子缓存＞浏览记录</string>
     <string name="settings_storage_export_diagnostics_description">将设备信息与应用日志保存为文本文件</string>
     <string name="plugin_install_error">安装失败：%1$s</string>
+    <string name="settings_media_video_background_audio">视频后台播放</string>
+    <string name="settings_media_video_background_audio_description">打开后，APP 退到后台或手机锁屏时，视频播放器继续播放声音。</string>
 </resources>

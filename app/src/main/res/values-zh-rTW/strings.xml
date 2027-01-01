@@ -1099,4 +1099,6 @@
     <string name="notification_empty_like_title">尚無按讚</string>
     <string name="notification_empty_like_subtitle">對你貼文的按讚和回應會顯示在這裡。</string>
     <string name="notification_empty_refresh">重新整理</string>
+    <string name="settings_media_video_background_audio">影片背景播放</string>
+    <string name="settings_media_video_background_audio_description">開啟後，APP 退到背景或手機鎖屏時，影片播放器繼續播放聲音。</string>
 </resources>

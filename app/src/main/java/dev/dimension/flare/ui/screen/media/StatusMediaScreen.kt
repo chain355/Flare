@@ -714,6 +714,7 @@ internal fun MediaViewerScreen(
                                                         keepScreenOn = true,
                                                         muted = false,
                                                         contentScale = ContentScale.Fit,
+                                                        backgroundAudio = LocalGlobalAppearance.current.videoBackgroundAudio,
                                                         fullscreenLoadingIndicator = true,
                                                         onVideoFrame = { viewerVideoBlurFrame = it },
                                                     )

@@ -114,6 +114,7 @@ public fun VideoPlayer(
     onLongClick: (() -> Unit)? = null,
     autoPlay: Boolean = true,
     playbackSpeed: Float = 1f,
+    backgroundAudio: Boolean = false,
     remainingTimeContent: @Composable (BoxScope.(Long) -> Unit)? = null,
     /** 全屏查看器：锥光条放到状态栏下方 + 顶栏高度以下，而不是屏幕最顶。 */
     fullscreenLoadingIndicator: Boolean = false,
@@ -213,7 +214,8 @@ public fun VideoPlayer(
         remember(media, route) {
             VideoRequest(media = media, routeKey = route?.getOrNull()?.key.orEmpty())
         }
-    val resolvedBinding = rememberSurfaceBinding(request, playback, muted, playbackSpeed)
+    val backgroundAudioState by rememberUpdatedState(backgroundAudio)
+    val resolvedBinding = rememberSurfaceBinding(request, playback, muted, playbackSpeed, backgroundAudio)
     val player = resolvedBinding.player
     val binding = resolvedBinding.binding
     // 父级每次重组都会传入新的 lambda；用 rememberUpdatedState 固定副作用 key，
@@ -224,18 +226,19 @@ public fun VideoPlayer(
         resumed = true
         onPauseOrDispose {
             resumed = false
-            binding.surfaceReady(visible = false)
+            // 开启视频后台播放时不静音、不释放活跃播放；锁屏/退后台继续输出音频。
+            if (!backgroundAudioState) binding.surfaceReady(visible = false)
         }
     }
     LifecycleStartEffect(binding) {
         started = true
         onStopOrDispose {
             started = false
-            binding.setActive(false)
+            if (!backgroundAudioState) binding.setActive(false)
         }
     }
     Box(
-        modifier = modifier.timelineVideoAutoplay(playback, binding, autoPlay && started, request.uri),
+        modifier = modifier.timelineVideoAutoplay(playback, binding, autoPlay && (started || backgroundAudio), request.uri),
     ) {
         if (player == null) {
             idlePlaceholder()
@@ -264,8 +267,8 @@ public fun VideoPlayer(
                     var videoTextureView by remember { mutableStateOf<TextureView?>(null) }
                     val presentation = rememberPresentationState(player)
                     val coverSurface = presentation.coverSurface || needsSurfaceRecreation
-                    LaunchedEffect(coverSurface, resumed) {
-                        if (!coverSurface) binding.surfaceReady(visible = resumed)
+                    LaunchedEffect(coverSurface, resumed, backgroundAudio) {
+                        if (!coverSurface) binding.surfaceReady(visible = resumed || backgroundAudio)
                     }
                     val playerModifier =
                         Modifier
@@ -557,6 +560,7 @@ private fun rememberSurfaceBinding(
     playback: TimelinePlaybackCoordinator,
     muted: Boolean,
     playbackSpeed: Float,
+    backgroundAudio: Boolean,
 ): SurfaceBinding {
     val manager: SurfaceBindingManager = koinInject()
     var player by remember(request, manager, playback, muted) { mutableStateOf<ExoPlayer?>(null) }
@@ -564,7 +568,10 @@ private fun rememberSurfaceBinding(
         remember(request, manager, playback, muted) {
             manager.register(request, playback, muted) { player = it }.apply { setPlaybackSpeed(playbackSpeed) }
         }
-    SideEffect { binding.setPlaybackSpeed(playbackSpeed) }
+    SideEffect {
+        binding.setPlaybackSpeed(playbackSpeed)
+        binding.setAllowBackgroundAudio(backgroundAudio && !muted)
+    }
     DisposableEffect(binding, playback) {
         playback.register(binding, binding::setActive)
         onDispose {
@@ -602,6 +609,7 @@ public class SurfaceBindingManager(
                 .apply {
                     repeatMode = Player.REPEAT_MODE_ALL
                     volume = 0f
+                    runCatching { setWakeMode(C.WAKE_MODE_NETWORK) }
                     addListener(
                         object : Player.Listener {
                             override fun onVideoSizeChanged(videoSize: VideoSize) {
@@ -635,6 +643,10 @@ public class SurfaceBindingManager(
         public fun dispose()
 
         public fun surfaceReady(visible: Boolean)
+
+        public fun setAllowBackgroundAudio(enabled: Boolean)
+
+        public fun allowsBackgroundAudio(): Boolean
     }
 
     internal fun register(
@@ -646,6 +658,16 @@ public class SurfaceBindingManager(
         playback.onClose(this) { release(playback) }
         return object : Binding {
             private var playbackSpeed = 1f
+            private var allowBackgroundAudio = false
+
+            override fun setAllowBackgroundAudio(enabled: Boolean) {
+                allowBackgroundAudio = enabled
+                if (!enabled && !foreground && activeBinding === this) {
+                    setActive(false)
+                }
+            }
+
+            override fun allowsBackgroundAudio(): Boolean = allowBackgroundAudio
 
             override fun setPlaybackSpeed(speed: Float) {
                 playbackSpeed = speed
@@ -793,11 +815,17 @@ public class SurfaceBindingManager(
             suspendedPlaybacks.clear()
             playbacks.forEach { it.setSuspended(false) }
         } else {
+            val current = activeBinding
+            if (current != null && current.allowsBackgroundAudio()) {
+                // 保持当前绑定活跃，由 ExoPlayer 在后台/锁屏继续播放音频。
+                clearIdleBuffer()
+                return
+            }
             requestOwner?.let {
                 suspendedPlaybacks.add(it)
                 it.setSuspended(true)
             }
-            activeBinding?.setActive(false)
+            current?.setActive(false)
             clearIdleBuffer()
         }
     }
