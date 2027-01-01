@@ -22,11 +22,7 @@ internal class AppUriHandler(
         }
         // 酷安原帖优先交给官方 App 打开，未安装时再走浏览器/应用内浏览器。
         if (isWebLink && target.host?.endsWith("coolapk.com", ignoreCase = true) == true) {
-            val intent = Intent(Intent.ACTION_VIEW, target).apply {
-                setPackage("com.coolapk.market")
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-            if (tryOpen { context.startActivity(intent) }) {
+            if (openWithCoolapk(target.toString())) {
                 return
             }
         }
@@ -36,6 +32,39 @@ internal class AppUriHandler(
         if (!tryOpen { fallback.openUri(target.toString()) }) {
             onFailure()
         }
+    }
+
+
+    private fun openWithCoolapk(url: String): Boolean {
+        val uri = url.toUri()
+        val feedId =
+            uri.pathSegments
+                .let { segments ->
+                    val index = segments.indexOf("feed")
+                    if (index >= 0) segments.getOrNull(index + 1)?.takeIf { it.isNotBlank() } else null
+                }
+        val candidates =
+            buildList {
+                if (feedId != null) {
+                    // 旧版酷安对 https 应用链接支持不完整，优先尝试其自有 scheme。
+                    add("coolmarket://com.coolapk.market/feed/$feedId")
+                    add("coolapk://feed/$feedId")
+                }
+                add(url)
+                if (uri.scheme == "https") add(url.replaceFirst("https://", "http://"))
+            }
+        for (candidate in candidates) {
+            val intent =
+                Intent(Intent.ACTION_VIEW, candidate.toUri()).apply {
+                    setPackage("com.coolapk.market")
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+            val resolved = runCatching { context.packageManager.resolveActivity(intent, 0) }.getOrNull()
+            if (resolved != null && tryOpen { context.startActivity(intent) }) {
+                return true
+            }
+        }
+        return false
     }
 
     private inline fun tryOpen(block: () -> Unit): Boolean =

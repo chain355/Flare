@@ -21,6 +21,7 @@
             <category android:name="android.intent.category.BROWSABLE" />
             <data android:scheme="nostrsigner" />
         </intent>
+        <package android:name="com.coolapk.market" />
     </queries>
     <application
         android:allowBackup="true"

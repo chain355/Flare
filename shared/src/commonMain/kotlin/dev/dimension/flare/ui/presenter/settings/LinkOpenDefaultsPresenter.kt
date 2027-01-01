@@ -238,7 +238,7 @@ public class LinkOpenDefaultsPresenter : PresenterBase<LinkOpenDefaultsPresenter
                     null -> {
                         when (appSettings.linkOpenDefaults.globalMethod) {
                             AppSettings.LinkOpenDefaults.GlobalMethod.Browser -> Option.Browser
-                            AppSettings.LinkOpenDefaults.GlobalMethod.InApp -> Option.Ask
+                            AppSettings.LinkOpenDefaults.GlobalMethod.InApp -> Option.InApp
                             AppSettings.LinkOpenDefaults.GlobalMethod.Ask -> Option.Ask
                         }
                     }
@@ -280,6 +280,8 @@ public class LinkOpenDefaultsPresenter : PresenterBase<LinkOpenDefaultsPresenter
                                         GlobalDefault.Browser -> AppSettings.LinkOpenDefaults.GlobalMethod.Browser
                                         GlobalDefault.InApp -> AppSettings.LinkOpenDefaults.GlobalMethod.InApp
                                     },
+                                    // 统一默认项变更后让下方所有条目同步采用新的默认方式。
+                                    rules = emptyList(),
                                 ),
                             )
                         }
