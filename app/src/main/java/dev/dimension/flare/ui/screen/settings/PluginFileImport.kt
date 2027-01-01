@@ -22,19 +22,12 @@ internal object PluginFileImport {
     fun pluginUriOrNull(intent: Intent?): Uri? {
         if (intent?.action != Intent.ACTION_VIEW) return null
         val uri = intent.data ?: return null
-        val path = android.net.Uri.decode(uri.toString()).lowercase()
         val mime = intent.type?.lowercase().orEmpty()
         val scheme = uri.scheme?.lowercase().orEmpty()
-        if (scheme == "content" || scheme == "file") {
-            if (path.contains(".fpp") ||
-                mime == "application/x-flare-plugin" ||
-                mime == "application/vnd.flare.plugin" ||
-                mime == "application/octet-stream" ||
-                mime.isEmpty()
-            ) {
-                return uri
-            }
-        }
+        // MainActivity 的 ACTION_VIEW 过滤器只注册了 .fpp/插件 MIME；部分文件管理器会把
+        // content:// 包装成其他 MIME（如 application/x-fpp）且不带扩展名，这里统一接收。
+        if (scheme == "content" || scheme == "file") return uri
+        if (mime == "application/x-flare-plugin" || mime == "application/vnd.flare.plugin") return uri
         return null
     }
 }
