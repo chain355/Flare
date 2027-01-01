@@ -238,7 +238,9 @@ public class LinkOpenDefaultsPresenter : PresenterBase<LinkOpenDefaultsPresenter
                     null -> {
                         when (appSettings.linkOpenDefaults.globalMethod) {
                             AppSettings.LinkOpenDefaults.GlobalMethod.Browser -> Option.Browser
-                            AppSettings.LinkOpenDefaults.GlobalMethod.InApp -> Option.InApp
+                            AppSettings.LinkOpenDefaults.GlobalMethod.InApp -> {
+                                accounts.firstOrNull()?.let { Option.Account(it) } ?: Option.InApp
+                            }
                             AppSettings.LinkOpenDefaults.GlobalMethod.Ask -> Option.Ask
                         }
                     }
