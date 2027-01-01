@@ -5,8 +5,11 @@ import dev.dimension.flare.common.encodeJson
 import dev.dimension.flare.data.model.DataExport
 import dev.dimension.flare.ui.presenter.settings.ExportAppDatabasePresenter
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
 
-public class ExportDataPresenter : PresenterBase<ExportState>() {
+public class ExportDataPresenter(
+    private val extraExport: (suspend () -> JsonElement?)? = null,
+) : PresenterBase<ExportState>() {
     private val exportAppDatabasePresenter = ExportAppDatabasePresenter()
     private val exportSettingsPresenter = ExportSettingsPresenter()
     private val json = Json { ignoreUnknownKeys = true }
@@ -25,6 +28,7 @@ public class ExportDataPresenter : PresenterBase<ExportState>() {
             DataExport(
                 appDatabase = json.parseToJsonElement(appDatabaseJson),
                 settings = json.parseToJsonElement(settingsJson),
+                extras = extraExport?.invoke(),
             )
         return export.encodeJson(DataExport.serializer())
     }

@@ -142,6 +142,8 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import com.itos.coui.backdrop.drawCouiBackdrop
+import com.itos.coui.chip.ChipTab
+import com.itos.coui.chip.ChipTabButton
 import com.itos.coui.shape.CouiCapsuleShape
 import dev.dimension.flare.common.ImmutableListWrapper
 import dev.dimension.flare.common.isEmpty
@@ -616,40 +618,68 @@ private fun HistoryPopup(
                     ) {
                         (0 until minOf(history.size, 10)).forEach { index ->
                             val item = history[index]
-                            Row(
-                                modifier =
-                                    Modifier
-                                        .widthIn(max = 296.dp)
-                                        .flareGlassSurface(
-                                            backdrop = backdrop,
-                                            isDark = isDark,
-                                            shape = CouiCapsuleShape,
-                                            blur = 24.dp,
-                                            tintColor = if (isDark) Color(0x33FFFFFF) else Color(0x4DFFFFFF),
-                                            edgeColor = if (isDark) Color(0x40FFFFFF) else Color(0x66FFFFFF),
-                                        )
-                                        .clickable { onPick(item.keyword) }
-                                        .padding(start = 14.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(
-                                    text = item.keyword,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f, fill = false),
-                                )
-                                IconButton(
-                                    onClick = { onDelete(item) },
-                                    modifier = Modifier.size(28.dp),
-                                ) {
-                                    FAIcon(
-                                        imageVector = FontAwesomeIcons.Solid.Xmark,
-                                        contentDescription = stringResource(R.string.delete),
-                                        modifier = Modifier.size(13.dp),
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            val useCouiChip = Build.VERSION.SDK_INT >= 34 && backdrop != null && CouiRuntime.enabled
+                            if (useCouiChip) {
+                                // COUI 原生 ChipTab，背景模糊来自搜索弹层采样源。
+                                Box(modifier = Modifier.widthIn(max = 296.dp)) {
+                                    ChipTab(
+                                        selected = false,
+                                        onClick = { onPick(item.keyword) },
+                                        label = item.keyword + "    ",
+                                        backdrop = backdrop,
+                                        dark = isDark,
+                                        renderer = remember(item.keyword) {
+                                            com.itos.coui.effect.CouiFloatingRenderer.standalone()
+                                        },
                                     )
+                                    IconButton(
+                                        onClick = { onDelete(item) },
+                                        modifier = Modifier.align(Alignment.CenterEnd).padding(end = 6.dp).size(26.dp),
+                                    ) {
+                                        FAIcon(
+                                            imageVector = FontAwesomeIcons.Solid.Xmark,
+                                            contentDescription = stringResource(R.string.delete),
+                                            modifier = Modifier.size(12.dp),
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                }
+                            } else {
+                                Row(
+                                    modifier =
+                                        Modifier
+                                            .widthIn(max = 296.dp)
+                                            .flareGlassSurface(
+                                                backdrop = backdrop,
+                                                isDark = isDark,
+                                                shape = CouiCapsuleShape,
+                                                blur = 24.dp,
+                                                tintColor = if (isDark) Color(0x33FFFFFF) else Color(0x4DFFFFFF),
+                                                edgeColor = if (isDark) Color(0x40FFFFFF) else Color(0x66FFFFFF),
+                                            )
+                                            .clickable { onPick(item.keyword) }
+                                            .padding(start = 14.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        text = item.keyword,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f, fill = false),
+                                    )
+                                    IconButton(
+                                        onClick = { onDelete(item) },
+                                        modifier = Modifier.size(28.dp),
+                                    ) {
+                                        FAIcon(
+                                            imageVector = FontAwesomeIcons.Solid.Xmark,
+                                            contentDescription = stringResource(R.string.delete),
+                                            modifier = Modifier.size(13.dp),
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
                                 }
                             }
                         }

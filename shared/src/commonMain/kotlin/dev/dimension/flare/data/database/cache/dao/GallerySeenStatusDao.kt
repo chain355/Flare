@@ -9,6 +9,9 @@ import dev.dimension.flare.data.database.cache.model.DbGallerySeenStatus
 /** 画廊布局原生转发去重的「已见帖子」台账。 */
 @Dao
 internal interface GallerySeenStatusDao {
+    @Query("SELECT * FROM DbGallerySeenStatus")
+    suspend fun selectAll(): List<DbGallerySeenStatus>
+
     @Query("SELECT statusKey, firstSeenAt FROM DbGallerySeenStatus WHERE statusKey IN (:keys)")
     suspend fun getFirstSeenAt(keys: List<String>): List<DbGallerySeenStatus>
 

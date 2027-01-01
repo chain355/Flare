@@ -9,4 +9,5 @@ import kotlin.native.HiddenFromObjC
 public data class DataExport(
     val appDatabase: JsonElement,
     val settings: JsonElement,
+    val extras: JsonElement? = null,
 )

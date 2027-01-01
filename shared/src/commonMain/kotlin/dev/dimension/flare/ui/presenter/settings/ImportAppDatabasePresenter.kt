@@ -3,6 +3,7 @@ package dev.dimension.flare.ui.presenter.settings
 import androidx.compose.runtime.Composable
 import dev.dimension.flare.common.decodeJson
 import dev.dimension.flare.data.database.app.AppDatabase
+import dev.dimension.flare.data.database.cache.CacheDatabase
 import dev.dimension.flare.data.database.app.model.AppDatabaseExport
 import dev.dimension.flare.data.repository.AccountRepository
 import dev.dimension.flare.di.koinInject
@@ -16,6 +17,7 @@ public class ImportAppDatabasePresenter(
     private val jsonContent: String,
 ) : PresenterBase<ImportState>() {
     private val appDatabase: AppDatabase by koinInject()
+    private val cacheDatabase: CacheDatabase by koinInject()
     private val accountRepository: AccountRepository by koinInject()
 
     @Composable
@@ -47,6 +49,29 @@ public class ImportAppDatabasePresenter(
 
             if (export.rssSources.isNotEmpty()) {
                 appDatabase.rssSourceDao().insertAll(export.rssSources)
+            }
+
+            if (export.gallerySeenImages.isNotEmpty()) {
+                cacheDatabase.gallerySeenImageDao().upsertAll(
+                    export.gallerySeenImages.map {
+                        dev.dimension.flare.data.database.cache.model.DbGallerySeenImage(
+                            url = it.url,
+                            firstSeenAt = it.firstSeenAt,
+                            ownerStatusKey = it.ownerStatusKey,
+                            recordedAt = it.recordedAt,
+                        )
+                    },
+                )
+            }
+            if (export.gallerySeenStatuses.isNotEmpty()) {
+                cacheDatabase.gallerySeenStatusDao().upsertAll(
+                    export.gallerySeenStatuses.map {
+                        dev.dimension.flare.data.database.cache.model.DbGallerySeenStatus(
+                            statusKey = it.statusKey,
+                            firstSeenAt = it.firstSeenAt,
+                        )
+                    },
+                )
             }
         }
     }

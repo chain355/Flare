@@ -472,7 +472,8 @@ private fun storagePresenter(context: android.content.Context) =
         val state = presenter.invoke()
 
         val notification = koinInject<ComposeInAppNotification>()
-        val exportPresenter = remember { ExportDataPresenter() }
+        val pluginSubsystem: dev.dimension.flare.feature.plugin.PluginSubsystemV1 = koinInject()
+        val exportPresenter = remember { ExportDataPresenter(extraExport = { exportPluginBackup(pluginSubsystem) }) }
         val exportState = exportPresenter.body()
         val scope = rememberCoroutineScope()
         var isClearingStorageState by remember { mutableStateOf(false) }
@@ -481,7 +482,11 @@ private fun storagePresenter(context: android.content.Context) =
         var refreshTick by remember { mutableStateOf(0) }
 
         var importJson by remember { mutableStateOf<String?>(null) }
-        val importPresenter = remember(importJson) { importJson?.let { ImportDataPresenter(it) } }
+        val importPresenter = remember(importJson) {
+            importJson?.let {
+                ImportDataPresenter(it, extraImport = { extras -> importPluginBackup(pluginSubsystem, extras) })
+            }
+        }
         val importState = importPresenter?.body()
 
         LaunchedEffect(importState) {

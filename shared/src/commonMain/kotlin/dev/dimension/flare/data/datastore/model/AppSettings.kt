@@ -39,7 +39,20 @@ public data class AppSettings(
     @Serializable
     public data class LinkOpenDefaults(
         val rules: List<Rule> = emptyList(),
+        val globalMethod: GlobalMethod = GlobalMethod.Ask,
     ) {
+        @Serializable
+        public enum class GlobalMethod {
+            @SerialName("Ask")
+            Ask,
+
+            @SerialName("Browser")
+            Browser,
+
+            @SerialName("InApp")
+            InApp,
+        }
+
         @Serializable
         public data class Rule(
             val host: String,
@@ -51,6 +64,10 @@ public data class AppSettings(
             @Serializable
             @SerialName("Browser")
             public data object Browser : Method
+
+            @Serializable
+            @SerialName("Ask")
+            public data object Ask : Method
 
             @Serializable
             @SerialName("Account")

@@ -78,6 +78,13 @@ public class LinkOpenDefaultsActionsPresenter(
     }
 
     @Immutable
+    public enum class GlobalDefault {
+        Ask,
+        Browser,
+        InApp,
+    }
+
+    @Immutable
     public interface State {
         @WebIgnore
         public fun setBrowserDefault()
@@ -203,14 +210,23 @@ public class LinkOpenDefaultsPresenter : PresenterBase<LinkOpenDefaultsPresenter
                 buildList {
                     add(Option.Ask)
                     add(Option.Browser)
+                    add(Option.InApp)
                     accounts.forEach { account ->
                         add(Option.Account(account))
                     }
                 }.toImmutableList()
             val selectedOption =
                 when (val method = appSettings.linkOpenDefaults.methodFor(host)) {
+                    LinkOpenDefaultMethod.Ask -> {
+                        Option.Ask
+                    }
+
                     LinkOpenDefaultMethod.Browser -> {
                         Option.Browser
+                    }
+
+                    LinkOpenDefaultMethod.InApp -> {
+                        Option.InApp
                     }
 
                     is LinkOpenDefaultMethod.Account -> {
@@ -221,7 +237,11 @@ public class LinkOpenDefaultsPresenter : PresenterBase<LinkOpenDefaultsPresenter
                     }
 
                     null -> {
-                        Option.Ask
+                        when (appSettings.linkOpenDefaults.globalMethod) {
+                            AppSettings.LinkOpenDefaults.GlobalMethod.Browser -> Option.Browser
+                            AppSettings.LinkOpenDefaults.GlobalMethod.InApp -> Option.InApp
+                            AppSettings.LinkOpenDefaults.GlobalMethod.Ask -> Option.Ask
+                        }
                     }
                 }
             return Target(
@@ -238,8 +258,35 @@ public class LinkOpenDefaultsPresenter : PresenterBase<LinkOpenDefaultsPresenter
     override fun body(): State {
         val scope = rememberCoroutineScope()
         val targets by targetsFlow.collectAsUiState()
+        val globalDefault by settingsRepository.appSettings
+            .map { settings ->
+                when (settings.linkOpenDefaults.globalMethod) {
+                    AppSettings.LinkOpenDefaults.GlobalMethod.Ask -> GlobalDefault.Ask
+                    AppSettings.LinkOpenDefaults.GlobalMethod.Browser -> GlobalDefault.Browser
+                    AppSettings.LinkOpenDefaults.GlobalMethod.InApp -> GlobalDefault.InApp
+                }
+            }
+            .collectAsUiState()
         return object : State {
             override val targets: UiState<ImmutableList<Target>> = targets
+            override val globalDefault: UiState<GlobalDefault> = globalDefault
+            override fun selectGlobal(option: GlobalDefault) {
+                scope.launch {
+                    withContext(Dispatchers.Main) {
+                        settingsRepository.updateAppSettings {
+                            copy(
+                                linkOpenDefaults = linkOpenDefaults.copy(
+                                    globalMethod = when (option) {
+                                        GlobalDefault.Ask -> AppSettings.LinkOpenDefaults.GlobalMethod.Ask
+                                        GlobalDefault.Browser -> AppSettings.LinkOpenDefaults.GlobalMethod.Browser
+                                        GlobalDefault.InApp -> AppSettings.LinkOpenDefaults.GlobalMethod.InApp
+                                    },
+                                ),
+                            )
+                        }
+                    }
+                }
+            }
 
             override fun select(
                 target: Target,
@@ -247,9 +294,10 @@ public class LinkOpenDefaultsPresenter : PresenterBase<LinkOpenDefaultsPresenter
             ) {
                 when (option) {
                     Option.Ask -> {
-                        scope.clearDefault(
+                        scope.setDefault(
                             settingsRepository = settingsRepository,
                             host = target.id,
+                            method = LinkOpenDefaultMethod.Ask,
                         )
                     }
 
@@ -258,6 +306,14 @@ public class LinkOpenDefaultsPresenter : PresenterBase<LinkOpenDefaultsPresenter
                             settingsRepository = settingsRepository,
                             host = target.id,
                             method = LinkOpenDefaultMethod.Browser,
+                        )
+                    }
+
+                    Option.InApp -> {
+                        scope.setDefault(
+                            settingsRepository = settingsRepository,
+                            host = target.id,
+                            method = LinkOpenDefaultMethod.InApp,
                         )
                     }
 
@@ -274,9 +330,22 @@ public class LinkOpenDefaultsPresenter : PresenterBase<LinkOpenDefaultsPresenter
     }
 
     @Immutable
+    public enum class GlobalDefault {
+        Ask,
+        Browser,
+        InApp,
+    }
+
+    @Immutable
     public interface State {
         @WebIgnore
         public val targets: UiState<ImmutableList<Target>>
+
+        @WebIgnore
+        public val globalDefault: UiState<GlobalDefault>
+
+        @WebIgnore
+        public fun selectGlobal(option: GlobalDefault)
 
         @WebIgnore
         public fun select(
@@ -318,6 +387,13 @@ public class LinkOpenDefaultsPresenter : PresenterBase<LinkOpenDefaultsPresenter
             override val id: String = "browser"
             override val isAsk: Boolean = false
             override val isBrowser: Boolean = true
+            override val account: LinkOpenDefaultsPresenter.Account? = null
+        }
+
+        public data object InApp : Option {
+            override val id: String = "inapp"
+            override val isAsk: Boolean = false
+            override val isBrowser: Boolean = false
             override val account: LinkOpenDefaultsPresenter.Account? = null
         }
 

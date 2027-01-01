@@ -748,6 +748,8 @@
     <string name="pixiv_private_favourites_title">私密收藏</string>
     <string name="deeplink_account_selection_save_default">始终这样打开</string>
     <string name="settings_link_open_defaults_title">链接打开方式</string>
+    <string name="settings_link_open_global_title">默认链接打开方式</string>
+    <string name="settings_link_open_global_in_app">在本 APP 内打开</string>
     <string name="settings_link_open_defaults_description">按主机选择支持链接的默认打开方式</string>
     <string name="settings_mxga_filter_title">MXGA 过滤</string>
     <string name="settings_mxga_filter_description">使用 MXGA 的公开账号名单和文字规则隐藏匹配的 X 帖子。启用后每 24 小时检查一次更新。</string>

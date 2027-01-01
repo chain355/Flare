@@ -898,9 +898,16 @@ internal class PluginWireMapperV1(
                             link.contains("youtube.com/watch") ||
                             link.contains("youtu.be/")
                     if (isVideoLink && capabilities.canExpose(PluginAbiV1.Capabilities.POST)) {
-                        // Plugin video posts keep cover + play badge in timelines; opening the post
-                        // resolves the playable stream in-app instead of leaving for a browser.
-                        DeeplinkRoute.Status.Detail(key, accountType)
+                        // Plugin video posts keep cover + play badge in timelines; clicking opens the
+                        // in-app media viewer directly, which loads post.detail and plays its video.
+                        DeeplinkRoute.Media.StatusMedia(
+                            statusKey = key,
+                            accountType = accountType,
+                            index = 0,
+                            preview = null,
+                            aspectRatio = 16f / 9f,
+                            previewIsImage = false,
+                        )
                     } else {
                         DeeplinkRoute.OpenLinkDirectly(requireNotNull(url))
                     }

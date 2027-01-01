@@ -783,18 +783,31 @@ public fun MediaItem(
         }
 
         is UiMedia.Image -> {
+            var measuredRatio by remember(media.url) { mutableStateOf(0f) }
+            val effectiveRatio =
+                if (media.width > 0f && media.height > 0f) {
+                    media.aspectRatio
+                } else {
+                    measuredRatio.takeIf { it > 0f } ?: 1f
+                }
             NetworkImage(
                 model = media.preview,
                 contentDescription = accessibleDescription,
                 contentScale = contentScale,
+                onSuccess = { state ->
+                    val intrinsic = state.painter.intrinsicSize
+                    if (intrinsic.width > 0f && intrinsic.height > 0f) {
+                        measuredRatio = intrinsic.width / intrinsic.height
+                    }
+                },
                 modifier =
                     modifier
                         .fillMaxWidth()
                         .let {
                             if (keepAspectRatio) {
                                 it.aspectRatio(
-                                    media.aspectRatio,
-                                    matchHeightConstraintsFirst = media.aspectRatio > 1f,
+                                    effectiveRatio,
+                                    matchHeightConstraintsFirst = effectiveRatio > 1f,
                                 )
                             } else {
                                 it

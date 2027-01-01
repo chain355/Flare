@@ -3,7 +3,10 @@ package dev.dimension.flare.ui.presenter.settings
 import androidx.compose.runtime.Composable
 import dev.dimension.flare.common.encodeJson
 import dev.dimension.flare.data.database.app.AppDatabase
+import dev.dimension.flare.data.database.cache.CacheDatabase
 import dev.dimension.flare.data.database.app.model.AppDatabaseExport
+import dev.dimension.flare.data.database.app.model.GallerySeenImageBackup
+import dev.dimension.flare.data.database.app.model.GallerySeenStatusBackup
 import dev.dimension.flare.di.koinInject
 import dev.dimension.flare.ui.presenter.ExportState
 import dev.dimension.flare.ui.presenter.PresenterBase
@@ -13,6 +16,7 @@ import kotlin.native.HiddenFromObjC
 @HiddenFromObjC
 public class ExportAppDatabasePresenter : PresenterBase<ExportState>() {
     private val appDatabase: AppDatabase by koinInject()
+    private val cacheDatabase: CacheDatabase by koinInject()
 
     @Composable
     override fun body(): ExportState =
@@ -27,6 +31,12 @@ public class ExportAppDatabasePresenter : PresenterBase<ExportState>() {
                 keywordFilters = appDatabase.keywordFilterDao().selectAll().first(),
                 searchHistories = appDatabase.searchHistoryDao().select().first(),
                 rssSources = appDatabase.rssSourceDao().getAll().first(),
+                gallerySeenImages = cacheDatabase.gallerySeenImageDao().selectAll().map {
+                    GallerySeenImageBackup(it.url, it.firstSeenAt, it.ownerStatusKey, it.recordedAt)
+                },
+                gallerySeenStatuses = cacheDatabase.gallerySeenStatusDao().selectAll().map {
+                    GallerySeenStatusBackup(it.statusKey, it.firstSeenAt)
+                },
             )
         return export.encodeJson()
     }

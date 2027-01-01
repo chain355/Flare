@@ -30,6 +30,7 @@ internal suspend fun resolveExternalDeepLink(
     url: String,
     accountPlatforms: Map<UiAccount, PlatformSpec>,
     defaultForHost: suspend (String) -> LinkOpenDefaultMethod?,
+    globalDefault: LinkOpenDefaultMethod? = null,
 ): ResolvedExternalDeepLink {
     val browser = ResolvedExternalDeepLink.Browser(url)
     if (accountPlatforms.isEmpty()) return browser
@@ -45,7 +46,8 @@ internal suspend fun resolveExternalDeepLink(
         }
     val shortLink = shortLinkPlatform?.shortLink
     if (directMatches.isEmpty() && shortLink == null) return browser
-    val defaultMethod = defaultForHost(originalHost)
+    val ruleMethod = defaultForHost(originalHost)
+    val defaultMethod = ruleMethod ?: globalDefault
     if (defaultMethod is LinkOpenDefaultMethod.Browser) return browser
 
     val matches =
@@ -58,11 +60,13 @@ internal suspend fun resolveExternalDeepLink(
     if (matches.isEmpty()) return browser
 
     val accountKey = (defaultMethod as? LinkOpenDefaultMethod.Account)?.accountKey
+    val globalInApp = ruleMethod == null && defaultMethod is LinkOpenDefaultMethod.InApp
     val route =
-        matches.entries
-            .firstOrNull { it.key.accountKey == accountKey }
-            ?.value
-            ?.route
+        (if (globalInApp) matches.entries.firstOrNull()?.value?.route else null)
+            ?: matches.entries
+                .firstOrNull { it.key.accountKey == accountKey }
+                ?.value
+                ?.route
             ?: DeeplinkRoute.DeepLinkAccountPicker(
                 originalUrl = url,
                 data = matches.map { (account, match) -> account.accountKey to match.route }.toMap().toImmutableMap(),

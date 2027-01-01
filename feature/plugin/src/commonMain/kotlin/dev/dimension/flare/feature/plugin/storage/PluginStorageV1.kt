@@ -123,6 +123,32 @@ public class PluginStorageV1(
             block()
         }
 
+    /** Raw persisted namespace files keyed by plugin id, used by full data backup. */
+    public fun exportRawFiles(pluginIds: Collection<String>): Map<String, String> =
+        pluginIds.mapNotNull { pluginId ->
+            val file = path(pluginId)
+            if (!fileSystem.exists(file)) {
+                null
+            } else {
+                pluginId to fileSystem.read(file) { readUtf8() }
+            }
+        }.toMap()
+
+    /** Restores raw namespace files and reloads in-memory records from them. */
+    public suspend fun restoreRawFiles(files: Map<String, String>) {
+        mutex.withLock {
+            withContext(NonCancellable) {
+                fileSystem.createDirectories(root)
+                files.forEach { (pluginId, raw) ->
+                    val destination = path(pluginId)
+                    fileSystem.write(destination) { writeUtf8(raw) }
+                    records.update { it - pluginId }
+                }
+            }
+        }
+        files.keys.forEach(::prepare)
+    }
+
     internal suspend fun remove(pluginId: String) {
         mutex.withLock {
             withContext(NonCancellable) {

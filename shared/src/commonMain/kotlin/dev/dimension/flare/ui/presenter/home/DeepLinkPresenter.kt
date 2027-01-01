@@ -10,6 +10,7 @@ import dev.dimension.flare.common.deeplink.ResolvedExternalDeepLink
 import dev.dimension.flare.common.deeplink.resolveExternalDeepLink
 import dev.dimension.flare.data.database.cache.model.TranslationDisplayMode
 import dev.dimension.flare.data.datasource.microblog.capabilities
+import dev.dimension.flare.data.datastore.model.LinkOpenDefaultMethod
 import dev.dimension.flare.data.datastore.model.methodFor
 import dev.dimension.flare.data.repository.AccountRepository
 import dev.dimension.flare.data.repository.SettingsRepository
@@ -159,13 +160,24 @@ public class DeepLinkPresenter(
                     pendingUrl = null
                 } else {
                     val result =
-                        resolveExternalDeepLink(url, accountPlatformsFlow.firstOrNull().orEmpty()) { host ->
-                            settingsRepository
-                                .appSettings
-                                .firstOrNull()
-                                ?.linkOpenDefaults
-                                ?.methodFor(host)
-                        }
+                        resolveExternalDeepLink(
+                            url = url,
+                            accountPlatforms = accountPlatformsFlow.firstOrNull().orEmpty(),
+                            defaultForHost = { host ->
+                                settingsRepository
+                                    .appSettings
+                                    .firstOrNull()
+                                    ?.linkOpenDefaults
+                                    ?.methodFor(host)
+                            },
+                            globalDefault = settingsRepository.appSettings.firstOrNull()?.linkOpenDefaults?.globalMethod.let { method ->
+                                when (method) {
+                                    dev.dimension.flare.data.datastore.model.AppSettings.LinkOpenDefaults.GlobalMethod.Browser -> LinkOpenDefaultMethod.Browser
+                                    dev.dimension.flare.data.datastore.model.AppSettings.LinkOpenDefaults.GlobalMethod.InApp -> LinkOpenDefaultMethod.InApp
+                                    else -> null
+                                }
+                            },
+                        )
                     withContext(Dispatchers.Main) {
                         if (pendingUrl != url) return@withContext
                         pendingUrl = null

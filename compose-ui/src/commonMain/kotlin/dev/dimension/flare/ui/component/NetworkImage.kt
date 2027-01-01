@@ -33,13 +33,17 @@ public fun NetworkImage(
     filterQuality: FilterQuality = DrawScope.DefaultFilterQuality,
     placeholder: Painter? = null,
     onError: (() -> Unit)? = null,
+    onSuccess: ((coil3.compose.AsyncImagePainter.State.Success) -> Unit)? = null,
 ) {
     val placeholderColor = PlatformTheme.colorScheme.outline
     val allowHardware = LocalNetworkImageAllowHardware.current
     val shareObserver = shareImageObserver(model?.url)
     AsyncImage(
         onLoading = shareObserver,
-        onSuccess = shareObserver,
+        onSuccess = { state ->
+            shareObserver?.invoke(state)
+            onSuccess?.invoke(state)
+        },
         onError = { state ->
             shareObserver?.invoke(state)
             onError?.invoke()

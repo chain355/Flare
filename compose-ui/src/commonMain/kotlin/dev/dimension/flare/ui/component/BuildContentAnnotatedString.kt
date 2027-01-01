@@ -354,7 +354,7 @@ private fun StyleData.runTextStyle(
     blockTextStyle: TextStyle,
 ): TextStyle {
     var style =
-        if (renderStyle.link != null) {
+        if (renderStyle.link != null || renderStyle.imageLink != null) {
             linkStyle
         } else {
             blockTextStyle

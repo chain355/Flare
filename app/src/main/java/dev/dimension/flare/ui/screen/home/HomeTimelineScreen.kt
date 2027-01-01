@@ -654,12 +654,11 @@ internal fun TimelineItemContent(
         if (!isHomeTimeline || !isCurrentlyVisible || autoRefreshInterval == TimelineAutoRefreshInterval.DISABLED) {
             return@LaunchedEffect
         }
-        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            while (true) {
-                delay(autoRefreshInterval.minutes * 60_000L)
-                if (!latestState.isRefreshing) {
-                    latestState.refreshSuspend()
-                }
+        // Keep the timer alive while the activity is stopped so a long background stay still refreshes.
+        while (true) {
+            delay(autoRefreshInterval.minutes * 60_000L)
+            if (!latestState.isRefreshing) {
+                latestState.refreshSuspend()
             }
         }
     }

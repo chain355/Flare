@@ -15,6 +15,10 @@ import dev.dimension.flare.feature.plugin.github.GitHubPluginClient
 import dev.dimension.flare.feature.plugin.host.createKtorPluginHttpTransport
 import dev.dimension.flare.feature.plugin.installer.PluginInstaller
 import dev.dimension.flare.feature.plugin.lifecycle.PluginStateIssueV1
+import dev.dimension.flare.feature.plugin.lifecycle.PluginInstallSourceV1
+import dev.dimension.flare.feature.plugin.lifecycle.InstalledPluginV1
+import dev.dimension.flare.feature.plugin.lifecycle.PluginRuntimeSwitcherV1
+import okio.Buffer
 import dev.dimension.flare.feature.plugin.lifecycle.PluginStateStore
 import dev.dimension.flare.feature.plugin.lifecycle.RunningPluginV1
 import dev.dimension.flare.feature.plugin.lifecycle.derivedPluginState
@@ -93,6 +97,32 @@ public class PluginSubsystemV1 internal constructor(
             storage = storage,
         )
     public val installer: PluginInstaller = PluginInstaller(appFiles.fileSystem, stateStore)
+    /** Plugin ids known to the host, including desired records not currently running. */
+    public fun installedPluginIds(): List<String> =
+        (stateStore.running.plugins.keys + stateStore.desired.value.plugins.keys).distinct()
+
+    /** Raw per-plugin namespace files (including local follow lists and options). */
+    public fun exportPluginStorage(): Map<String, String> = storage.exportRawFiles(installedPluginIds())
+
+    public suspend fun restorePluginStorage(files: Map<String, String>) {
+        storage.restoreRawFiles(files)
+    }
+
+    /** Re-installs a backed-up canonical `.fpp` archive through the normal validation path. */
+    public suspend fun restoreInstalledPlugin(bytes: ByteArray): InstalledPluginV1 {
+        val prepared = installer.inspect(Buffer().write(bytes), PluginInstallSourceV1.Local)
+        val existingManifest = stateStore.desired.value.plugins[prepared.pluginId]?.manifest
+        val switcher = PluginRuntimeSwitcherV1(this, registryProvider(), accountsProvider(), scopeProvider())
+        return installer.commit(
+            preview = prepared,
+            confirmed = true,
+            activate = { record ->
+                applyConfirmedTimelineProcessorGrant(existingManifest, record.manifest)
+                switcher.install(record)
+            },
+        )
+    }
+
     /**
      * Returns the canonical installed `.fpp` archive for an installed plugin, for backup/export/share.
      * The bytes come from the same hash-addressed package used at runtime, so re-importing keeps identity.

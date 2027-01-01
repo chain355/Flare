@@ -3,6 +3,8 @@ package dev.dimension.flare.ui.screen.settings
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -173,6 +175,33 @@ internal fun LinkOpenDefaultsScreen(onBack: () -> Unit) {
                     .padding(bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(0.dp),
         ) {
+            val globalDefault = linkOpenDefaultsState.globalDefault.takeSuccessOr(LinkOpenDefaultsPresenter.GlobalDefault.Ask)
+            val globalLabels = mapOf(
+                LinkOpenDefaultsPresenter.GlobalDefault.Ask to stringResource(id = R.string.settings_link_open_default_ask_every_time),
+                LinkOpenDefaultsPresenter.GlobalDefault.Browser to stringResource(id = R.string.deeplink_account_selection_browser),
+                LinkOpenDefaultsPresenter.GlobalDefault.InApp to stringResource(id = R.string.settings_link_open_global_in_app),
+            )
+            var showGlobalDialog by remember { mutableStateOf(false) }
+            CouiSettingsGroup {
+                CouiSettingsItem(
+                    title = stringResource(id = R.string.settings_link_open_global_title),
+                    summary = globalLabels[globalDefault] ?: "",
+                    onClick = { showGlobalDialog = true },
+                )
+            }
+            if (showGlobalDialog) {
+                dev.dimension.flare.ui.component.CouiSingleChoiceDialog(
+                    title = stringResource(id = R.string.settings_link_open_global_title),
+                    items = LinkOpenDefaultsPresenter.GlobalDefault.entries.map { it to (globalLabels[it] ?: it.name) },
+                    selected = globalDefault,
+                    onSelect = { option ->
+                        linkOpenDefaultsState.selectGlobal(option)
+                        showGlobalDialog = false
+                    },
+                    onDismiss = { showGlobalDialog = false },
+                )
+            }
+            Spacer(modifier = Modifier.height(8.dp))
             if (linkOpenDefaultsState.targets.takeSuccess()?.isEmpty() == true) {
                 ListEmptyView(
                     modifier = Modifier.fillMaxWidth().padding(vertical = 32.dp),
@@ -208,6 +237,7 @@ private fun LinkOpenDefaultSettingsItem(
             when {
                 option.isAsk -> askLabel
                 option.isBrowser -> browserLabel
+                option.id == "inapp" -> stringResource(id = R.string.settings_link_open_global_in_app)
                 else -> option.account?.accountKey?.toString() ?: askLabel
             }
         }
@@ -245,6 +275,7 @@ private fun LinkOpenDefaultOptionContent(
     when {
         option.isAsk -> Text(text = askLabel)
         option.isBrowser -> Text(text = browserLabel)
+        option.id == "inapp" -> Text(text = stringResource(id = R.string.settings_link_open_global_in_app))
         option.account != null -> LinkOpenDefaultAccountOption(account = option.account!!)
     }
 }
