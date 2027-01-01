@@ -275,17 +275,15 @@ public class PluginWebCookieSessionV1 internal constructor(
     }
 
     private fun filter(snapshot: CookieSnapshotV1): CookieSnapshotV1 {
-        val allowed =
-            request.probes.groupBy { it.url }.mapValues { (_, probes) ->
-                probes.flatMap { it.cookies }.mapTo(linkedSetOf()) { it.name }
-            }
+        // 只保留来自登录探针地址的 Cookie；具体字段过滤与登录判定由插件 login.check 负责。
+        val probeUrls = request.probes.mapTo(linkedSetOf()) { it.url }
         val cookies =
             snapshot.cookies.mapNotNull { cookie ->
                 val canonicalUrl =
                     PluginUrlPolicy
                         .requireRequestUrl(cookie.sourceUrl, context.metadata.approvedOrigins)
                         .toString()
-                if (cookie.name !in allowed[canonicalUrl].orEmpty()) {
+                if (canonicalUrl !in probeUrls) {
                     null
                 } else {
                     cookie.copy(

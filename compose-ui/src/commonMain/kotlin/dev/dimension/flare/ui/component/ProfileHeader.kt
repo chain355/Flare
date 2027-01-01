@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -105,6 +106,7 @@ public fun ProfileHeader(
     modifier: Modifier = Modifier,
     isBigScreen: Boolean = false,
     useCard: Boolean = !isBigScreen(),
+    includeStatusBarInset: Boolean = true,
 ) {
     // Keep an open menu attached when the loaded header replaces its placeholder.
     val currentMenu by rememberUpdatedState(menu)
@@ -136,6 +138,7 @@ public fun ProfileHeader(
                 menu = headerMenu,
                 expandMatrices = isBigScreen,
                 useCard = useCard,
+                includeStatusBarInset = includeStatusBarInset,
                 onAvatarClick = onAvatarClick,
                 onBannerClick = onBannerClick,
                 onFollowListClick = onFollowListClick,
@@ -161,11 +164,13 @@ private fun ProfileHeaderSuccess(
     onFansListClick: (userKey: MicroBlogKey) -> Unit,
     useCard: Boolean,
     modifier: Modifier = Modifier,
+    includeStatusBarInset: Boolean = true,
     expandMatrices: Boolean = false,
 ) {
     val uriLauncher = LocalUriHandler.current
     CommonProfileHeader(
         modifier = modifier,
+        includeStatusBarInset = includeStatusBarInset,
         banner = user.banner,
         avatar = user.avatar,
         displayName = user.name,
@@ -383,10 +388,11 @@ internal fun ProfileBottomContent(bottomContent: UiProfile.BottomContent?) {
                 fields = bottomContent.fields,
                 modifier =
                     Modifier
-                        .background(PlatformTheme.colorScheme.cardAlt)
-                        .ignoreHorizontalParentPadding(screenHorizontalPadding)
                         .padding(vertical = 8.dp)
-                        .fillMaxWidth(),
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(PlatformTheme.colorScheme.cardAlt)
+                        .padding(vertical = 8.dp),
             )
         }
 

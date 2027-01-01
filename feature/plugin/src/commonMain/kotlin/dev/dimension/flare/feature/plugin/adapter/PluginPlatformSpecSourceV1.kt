@@ -766,6 +766,8 @@ internal class PluginLoginMethodHandlerV1(
                                     LoginCookieProbe(
                                         url = probe.url,
                                         names = probe.cookies.map { it.name },
+                                        // 插件自行按会话判定登录；捕获探针页全部 Cookie，避免新增/HttpOnly Cookie 名被白名单漏掉。
+                                        captureAll = true,
                                     )
                                 },
                         ),

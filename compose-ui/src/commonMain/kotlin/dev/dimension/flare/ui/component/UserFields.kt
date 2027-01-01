@@ -28,7 +28,7 @@ internal fun UserFields(
                 modifier = Modifier.padding(horizontal = screenHorizontalPadding),
             )
             if (index != fields.size - 1) {
-                HorizontalDivider()
+                HorizontalDivider(modifier = Modifier.padding(horizontal = screenHorizontalPadding))
             }
         }
     }

@@ -91,6 +91,7 @@ import dev.dimension.flare.ui.component.FAIcon
 import dev.dimension.flare.ui.component.FlareScaffold
 import dev.dimension.flare.ui.component.FlareTopAppBar
 import dev.dimension.flare.ui.component.LocalTimelineAppearance
+import dev.dimension.flare.ui.component.NetworkImage
 import dev.dimension.flare.ui.component.ProfileHeader
 import dev.dimension.flare.ui.component.ProfileHeaderLoading
 import dev.dimension.flare.ui.component.ProfileMenu
@@ -125,6 +126,7 @@ import dev.dimension.flare.ui.model.contentPostOrNull
 import dev.dimension.flare.ui.model.map
 import dev.dimension.flare.ui.model.onError
 import dev.dimension.flare.ui.model.onLoading
+import dev.dimension.flare.ui.model.UiState
 import dev.dimension.flare.ui.model.onSuccess
 import dev.dimension.flare.ui.model.takeSuccessOr
 import dev.dimension.flare.ui.presenter.home.TimelinePresenter
@@ -598,8 +600,31 @@ internal fun ProfileScreen(
                                     contentTopPadding = 0.dp,
                                     header = {
                                         Column(modifier = Modifier.fillMaxWidth().background(headerBackground)) {
-                                            // 状态栏 + 顶栏高度作为可滚动的头部占位：滚动后页面从顶栏下方穿过。
-                                            Spacer(modifier = Modifier.fillMaxWidth().height(padding.calculateTopPadding()))
+                                            // 状态栏 + 顶栏区域：展示头图的 180° 倒置副本，作为顶栏渐变模糊的采样源。
+                                            val banner =
+                                                when (val userState = state.state.userState) {
+                                                    is UiState.Success -> userState.data.banner
+                                                    else -> null
+                                                }
+                                            Box(
+                                                modifier =
+                                                    Modifier
+                                                        .fillMaxWidth()
+                                                        .height(padding.calculateTopPadding())
+                                                        .background(headerBackground),
+                                            ) {
+                                                if (banner != null) {
+                                                    NetworkImage(
+                                                        model = banner,
+                                                        contentDescription = null,
+                                                        modifier =
+                                                            Modifier
+                                                                .fillMaxSize()
+                                                                .clipToBounds()
+                                                                .graphicsLayer { rotationZ = 180f },
+                                                    )
+                                                }
+                                            }
                                             Column(
                                                 modifier =
                                                     Modifier
@@ -608,6 +633,7 @@ internal fun ProfileScreen(
                                             ) {
                                                 ProfileHeader(
                                                     state = state.state,
+                                                    includeStatusBarInset = false,
                                                     menu = {
                                                         Spacer(modifier = Modifier.width(screenHorizontalPadding))
                                                     },
@@ -652,8 +678,9 @@ internal fun ProfileScreen(
                                                     .fillMaxWidth()
                                                     .padding(top = padding.calculateTopPadding())
                                                     .graphicsLayer {
+                                                        // offset 为负值，向上滚动时从 headerHeight 平滑减小到 0 并吸顶。
                                                         translationY =
-                                                            (compactHeaderHeight.toFloat() - nestedScrollState.offset)
+                                                            (compactHeaderHeight.toFloat() + nestedScrollState.offset)
                                                                 .coerceAtLeast(0f)
                                                     },
                                         ) {

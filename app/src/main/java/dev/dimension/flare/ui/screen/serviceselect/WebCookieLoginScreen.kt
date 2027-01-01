@@ -49,6 +49,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.suspendCancellableCoroutine
 import java.io.ByteArrayInputStream
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.resume
 import kotlin.time.Duration.Companion.seconds
@@ -165,6 +166,8 @@ private fun ProxyLoginWebView(
     var webViewUserAgent by remember { mutableStateOf<String?>(null) }
     var activeWebView by remember(request, route.key) { mutableStateOf<AndroidWebView?>(null) }
     val networkStopped = remember(request, route.key) { AtomicBoolean(false) }
+    // CookieManager.getCookie 不会返回 HttpOnly Cookie；从 WebView 请求头中补抓登录会话 Cookie。
+    val capturedCookieHeaders = remember(request, route.key) { ConcurrentHashMap<String, String>() }
 
     fun stopLoginWebView(view: AndroidWebView? = activeWebView) {
         networkStopped.set(true)
@@ -180,11 +183,17 @@ private fun ProxyLoginWebView(
             webViewState.lastLoadedUrl?.let { loadedUrl ->
                 val manager = CookieManager.getInstance()
                 val rawHeader = manager.getCookie(loadedUrl)
+                val capturedHeader = capturedCookieHeaders.values.joinToString("; ")
                 val values =
                     request.probes
                         .flatMap { probe ->
+                            val mergedHeader =
+                                listOfNotNull(
+                                    manager.getCookie(probe.url),
+                                    capturedHeader.takeIf { it.isNotBlank() },
+                                ).joinToString("; ")
                             parseRawCookieHeaderForProbe(
-                                rawHeader = manager.getCookie(probe.url),
+                                rawHeader = mergedHeader,
                                 probe = probe,
                             )
                         }
@@ -210,6 +219,21 @@ private fun ProxyLoginWebView(
                     ): WebResourceResponse? {
                         if (networkStopped.get() || !route.isValid) {
                             return WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0)))
+                        }
+                        val req = request
+                        val cookieHeader =
+                            req
+                                ?.takeIf { it.url?.scheme.equals("https", ignoreCase = true) }
+                                ?.requestHeaders
+                                ?.entries
+                                ?.firstOrNull { it.key.equals("Cookie", ignoreCase = true) }
+                                ?.value
+                                ?.takeIf { it.isNotBlank() }
+                        if (req != null && cookieHeader != null) {
+                            val host = req.url?.host?.lowercase().orEmpty()
+                            if (host.isNotBlank()) {
+                                capturedCookieHeaders[host] = cookieHeader
+                            }
                         }
                         return super.shouldInterceptRequest(view, request)
                     }
