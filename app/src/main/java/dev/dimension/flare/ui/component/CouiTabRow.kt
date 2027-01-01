@@ -64,6 +64,7 @@ fun CouiTabRow(
     onSelected: (Int) -> Unit,
     modifier: Modifier = Modifier,
     small: Boolean = false,
+    backdropOverride: CouiBackdrop? = null,
 ) {
     if (labels.isEmpty()) return
     val safeIndex = selectedIndex.coerceIn(0, labels.lastIndex)
@@ -82,7 +83,18 @@ fun CouiTabRow(
         // 第 6 项：抽屉等独立窗口里 LocalFlareCouiBackdrop 为空，之前会退化成 Material
         // TabRow 导致「tab 栏看不见」；现在统一用 SafeCouiChildSurface 自建采样源，
         // 任何宿主都能渲染 COUI 分段选择器。
-        if (inSampledBody || backdrop == null) {
+        if (backdropOverride != null) {
+            SegmentedControl(
+                modifier = insetModifier,
+                labels = labels,
+                selectedIndex = safeIndex,
+                onSelected = onSelected,
+                backdrop = backdropOverride,
+                renderer = renderer,
+                small = small,
+                themeTint = androidx.compose.material3.MaterialTheme.colorScheme.primary,
+            )
+        } else if (inSampledBody || backdrop == null) {
             // 正文采样节点内：用独立的兄弟采样源，保留完整 COUI 凝光而不递归。
             SafeCouiChildSurface(insetModifier) { safeBackdrop ->
                 SegmentedControl(

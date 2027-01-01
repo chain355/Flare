@@ -62,7 +62,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onSizeChanged
+import com.itos.coui.backdrop.couiBackdrop
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -91,7 +94,10 @@ import dev.dimension.flare.ui.component.LocalTimelineAppearance
 import dev.dimension.flare.ui.component.ProfileHeader
 import dev.dimension.flare.ui.component.ProfileHeaderLoading
 import dev.dimension.flare.ui.component.ProfileMenu
+import dev.dimension.flare.ui.component.CouiRuntime
+import dev.dimension.flare.ui.component.LocalFlareCouiBackdrop
 import dev.dimension.flare.ui.component.ProfileTabsLoadingPlaceholder
+import dev.dimension.flare.ui.component.flareGlassSurface
 import dev.dimension.flare.ui.component.RefreshContainer
 import dev.dimension.flare.ui.component.RichText
 import dev.dimension.flare.ui.component.resolveText
@@ -304,6 +310,13 @@ internal fun ProfileScreen(
         }
     }
     val splitState = rememberSplitPaneState(initialIsSplit = isBigScreen())
+    val compactPageBackdrop =
+        if (CouiRuntime.enabled && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            com.itos.coui.backdrop.rememberCouiBackdrop()
+        } else {
+            null
+        }
+    var compactHeaderHeight by remember { mutableStateOf(0) }
     val isSplit = splitState.mode.isSplit
     val profilePrimaryWidthStrategy = rememberProfilePrimaryWidthStrategy(horizontalPadding = 32.dp)
     val plainProfile = !isSplit
@@ -340,7 +353,7 @@ internal fun ProfileScreen(
                 }
             }
             Box {
-                if (!isSplit) {
+                if (!isSplit && LocalFlareCouiBackdrop.current == null) {
                     Column(
                         modifier =
                             Modifier
@@ -424,7 +437,7 @@ internal fun ProfileScreen(
                 }
             }
         }
-        val tabAndPagerContent: @Composable (Dp) -> Unit = { bottomInset ->
+        val tabAndPagerContent: @Composable (Dp, Boolean) -> Unit = { bottomInset, showInlineTabs ->
             if (isBlockedProfile && !showBlockedProfileContent) {
                 BlockedProfileGate(
                     onShow = {
@@ -462,17 +475,20 @@ internal fun ProfileScreen(
                 }
                 state.pagerState.onSuccess { pagerState ->
                     state.tabs.onSuccess { tabs ->
+                        val overlayTopPadding = if (!showInlineTabs && tabs.size > 1) profileTabHeight else 0.dp
                         Column(
                             verticalArrangement = Arrangement.spacedBy(tabSpacing),
                         ) {
-                            ProfileTabRow(
-                                titles = tabs.map { it.name },
-                                currentPage = pagerState.currentPage,
-                                plainProfile = plainProfile,
-                                tabHeight = profileTabHeight,
-                                headerBackground = headerBackground,
-                                onTabSelected = { index -> scope.launch { pagerState.animateScrollToPage(index) } },
-                            )
+                            if (showInlineTabs) {
+                                ProfileTabRow(
+                                    titles = tabs.map { it.name },
+                                    currentPage = pagerState.currentPage,
+                                    plainProfile = plainProfile,
+                                    tabHeight = profileTabHeight,
+                                    headerBackground = headerBackground,
+                                    onTabSelected = { index -> scope.launch { pagerState.animateScrollToPage(index) } },
+                                )
+                            }
                             HorizontalPager(
                                 state = pagerState,
                                 key = { index ->
@@ -496,6 +512,7 @@ internal fun ProfileScreen(
                                         ProfileMediaTab(
                                             mediaState = data,
                                             state = gridState,
+                                            contentTopPadding = overlayTopPadding,
                                             onItemClicked = { medias, postRefs, mediaIndex, preview ->
                                                 onMediaClick(medias, postRefs, mediaIndex, preview)
                                             },
@@ -529,7 +546,7 @@ internal fun ProfileScreen(
                                             state = listState,
                                             contentPadding =
                                                 PaddingValues(
-                                                    top = 8.dp,
+                                                    top = 8.dp + overlayTopPadding,
                                                     bottom = 8.dp + bottomInset,
                                                 ),
                                             modifier = Modifier.fillMaxSize(),
@@ -561,44 +578,123 @@ internal fun ProfileScreen(
                     isRefreshing = isRefreshing,
                     indicatorPadding = padding,
                     content = {
-                        VerticalNestedScrollView(
-                            state = nestedScrollState,
-                            contentTopPadding = padding.calculateTopPadding(),
-                            header = {
-                                Column(modifier = Modifier.background(headerBackground)) {
-                                    ProfileHeader(
-                                        state = state.state,
-                                        menu = {
-                                            Spacer(modifier = Modifier.width(screenHorizontalPadding))
-                                        },
-                                        onAvatarClick = {
-                                            state.state.userState.onSuccess {
-//                                                onMediaClick(it.avatar)
+                        Box(modifier = Modifier.fillMaxSize()) {
+                            // 正文采样节点：允许页面向顶栏下方滚动，供 COUI 顶栏渐变模糊取景。
+                            Box(
+                                modifier =
+                                    Modifier
+                                        .fillMaxSize()
+                                        .then(
+                                            if (compactPageBackdrop != null) {
+                                                Modifier.couiBackdrop(compactPageBackdrop)
+                                            } else {
+                                                Modifier
+                                            },
+                                        )
+                                        .background(MaterialTheme.colorScheme.background),
+                            ) {
+                                VerticalNestedScrollView(
+                                    state = nestedScrollState,
+                                    contentTopPadding = 0.dp,
+                                    header = {
+                                        Column(modifier = Modifier.fillMaxWidth().background(headerBackground)) {
+                                            // 状态栏 + 顶栏高度作为可滚动的头部占位：滚动后页面从顶栏下方穿过。
+                                            Spacer(modifier = Modifier.fillMaxWidth().height(padding.calculateTopPadding()))
+                                            Column(
+                                                modifier =
+                                                    Modifier
+                                                        .fillMaxWidth()
+                                                        .onSizeChanged { compactHeaderHeight = it.height },
+                                            ) {
+                                                ProfileHeader(
+                                                    state = state.state,
+                                                    menu = {
+                                                        Spacer(modifier = Modifier.width(screenHorizontalPadding))
+                                                    },
+                                                    onAvatarClick = {
+                                                        state.state.userState.onSuccess {
+//                                                            onMediaClick(it.avatar)
+                                                        }
+                                                    },
+                                                    onBannerClick = {
+                                                        state.state.userState.onSuccess {
+//                                                            it.banner?.let { it1 -> onMediaClick(it1) }
+                                                        }
+                                                    },
+                                                    isBigScreen = false,
+                                                    useCard = false,
+                                                    onFollowListClick = onFollowListClick,
+                                                    onFansListClick = onFansListClick,
+                                                )
+                                                if (!isBlockedProfile || showBlockedProfileContent) {
+                                                    state.state.tabs.onSuccess { tabs ->
+                                                        if (tabs.size == 1) {
+                                                            HorizontalDivider(modifier = Modifier.padding(top = 8.dp))
+                                                        }
+                                                    }
+                                                }
                                             }
-                                        },
-                                        onBannerClick = {
-                                            state.state.userState.onSuccess {
-//                                                it.banner?.let { it1 -> onMediaClick(it1) }
+                                        }
+                                    },
+                                    content = {
+                                        tabAndPagerContent(padding.calculateBottomPadding(), false)
+                                    },
+                                )
+                            }
+                            // 分段选择器：跟随头部上移，到达顶栏下方后无缝吸顶，并用 COUI 原生模糊材质采样正文。
+                            state.pagerState.onSuccess { pagerState ->
+                                state.tabs.onSuccess { tabs ->
+                                    if (tabs.size > 1) {
+                                        val isDark = com.itos.coui.theme.LocalCouiDarkTheme.current == true
+                                        Box(
+                                            modifier =
+                                                Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(top = padding.calculateTopPadding())
+                                                    .graphicsLayer {
+                                                        translationY =
+                                                            (compactHeaderHeight.toFloat() - nestedScrollState.offset)
+                                                                .coerceAtLeast(0f)
+                                                    },
+                                        ) {
+                                            if (compactPageBackdrop != null) {
+                                                Box(
+                                                    modifier =
+                                                        Modifier
+                                                            .matchParentSize()
+                                                            .flareGlassSurface(
+                                                                backdrop = compactPageBackdrop,
+                                                                isDark = isDark,
+                                                                shape = RectangleShape,
+                                                                blur = 24.dp,
+                                                                tintColor = MaterialTheme.colorScheme.background.copy(alpha = 0.58f),
+                                                                edgeColor = Color.Transparent,
+                                                            ),
+                                                )
+                                            } else {
+                                                Box(
+                                                    modifier =
+                                                        Modifier
+                                                            .matchParentSize()
+                                                            .background(headerBackground),
+                                                )
                                             }
-                                        },
-                                        isBigScreen = false,
-                                        useCard = false,
-                                        onFollowListClick = onFollowListClick,
-                                        onFansListClick = onFansListClick,
-                                    )
-                                    if (!isBlockedProfile || showBlockedProfileContent) {
-                                        state.state.tabs.onSuccess { tabs ->
-                                            if (tabs.size == 1) {
-                                                HorizontalDivider(modifier = Modifier.padding(top = 8.dp))
-                                            }
+                                            ProfileTabRow(
+                                                titles = tabs.map { it.name },
+                                                currentPage = pagerState.currentPage,
+                                                plainProfile = plainProfile,
+                                                tabHeight = profileTabHeight,
+                                                headerBackground = headerBackground,
+                                                backdropOverride = compactPageBackdrop,
+                                                onTabSelected = { index ->
+                                                    scope.launch { pagerState.animateScrollToPage(index) }
+                                                },
+                                            )
                                         }
                                     }
                                 }
-                            },
-                            content = {
-                                tabAndPagerContent(padding.calculateBottomPadding())
-                            },
-                        )
+                            }
+                        }
                     },
                 )
             },
@@ -671,7 +767,7 @@ internal fun ProfileScreen(
                                         end = padding.calculateEndPadding(layoutDirection),
                                     ),
                         ) {
-                            tabAndPagerContent(padding.calculateBottomPadding())
+                            tabAndPagerContent(padding.calculateBottomPadding(), true)
                         }
                     },
                 )
@@ -687,6 +783,7 @@ internal fun ProfileTabRow(
     plainProfile: Boolean,
     tabHeight: Dp,
     headerBackground: Color,
+    backdropOverride: com.itos.coui.backdrop.CouiBackdrop? = null,
     onTabSelected: (Int) -> Unit,
 ) {
     if (titles.size <= 1) return
@@ -695,6 +792,7 @@ internal fun ProfileTabRow(
     dev.dimension.flare.ui.component.CouiTabRow(
         labels = titles.map { it.resolveText() },
         selectedIndex = selectedIndex,
+        backdropOverride = backdropOverride,
         onSelected = onTabSelected,
     )
 }
@@ -777,6 +875,7 @@ private fun ProfileShareAction(
 private fun ProfileMediaTab(
     mediaState: PagingState<ProfileMedia>,
     state: LazyStaggeredGridState,
+    contentTopPadding: Dp = 0.dp,
     onItemClicked: (medias: List<UiMedia>, postRefs: List<Route.Media.PostRef>, index: Int, preview: String?) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -800,7 +899,7 @@ private fun ProfileMediaTab(
             columns = StaggeredGridCells.Adaptive(size),
             verticalItemSpacing = 8.dp,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
-            contentPadding = PaddingValues(vertical = 8.dp, horizontal = screenHorizontalPadding),
+            contentPadding = PaddingValues(start = screenHorizontalPadding, end = screenHorizontalPadding, top = 8.dp + contentTopPadding, bottom = 8.dp),
         ) {
             items(
                 mediaState,
