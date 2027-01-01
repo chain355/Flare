@@ -22,10 +22,19 @@ internal object PluginFileImport {
     fun pluginUriOrNull(intent: Intent?): Uri? {
         if (intent?.action != Intent.ACTION_VIEW) return null
         val uri = intent.data ?: return null
-        val path = (uri.path ?: uri.lastPathSegment ?: "").lowercase()
+        val path = android.net.Uri.decode(uri.toString()).lowercase()
         val mime = intent.type?.lowercase().orEmpty()
-        return uri.takeIf {
-            path.endsWith(".fpp") || mime == "application/x-flare-plugin" || mime == "application/vnd.flare.plugin"
+        val scheme = uri.scheme?.lowercase().orEmpty()
+        if (scheme == "content" || scheme == "file") {
+            if (path.contains(".fpp") ||
+                mime == "application/x-flare-plugin" ||
+                mime == "application/vnd.flare.plugin" ||
+                mime == "application/octet-stream" ||
+                mime.isEmpty()
+            ) {
+                return uri
+            }
         }
+        return null
     }
 }

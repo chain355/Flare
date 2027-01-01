@@ -157,6 +157,7 @@ internal fun HomeScreen(afterInit: () -> Unit) {
             ) {
                 val pluginUri = dev.dimension.flare.ui.screen.settings.PluginFileImport.pluginUriOrNull(it)
                 if (pluginUri != null) {
+                    dev.dimension.flare.BootLog.line("plugin", "import intent uri=$pluginUri mime=${it.type}")
                     dev.dimension.flare.ui.screen.settings.PluginFileImport.request(pluginUri)
                     state.navigate(Route.Settings.Plugins)
                 } else {

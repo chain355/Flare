@@ -1,6 +1,6 @@
 # Flare（COUI 定制版）
 
-基于 [flaresocialapp/Flare](https://github.com/flaresocialapp/Flare) 的个人定制分支，当前版本 **1.18.4（versionCode 1932）**，包名 `dev.dimension.flare.coui2`。
+基于 [flaresocialapp/Flare](https://github.com/flaresocialapp/Flare) 的个人定制分支，当前版本 **1.18.5（versionCode 1933）**，包名 `dev.dimension.flare.coui2`。
 
 以下仅列出当前版本相对上游官方版仍然有效的功能新增、增强与移除项。
 
@@ -75,7 +75,7 @@
 - 插件视频帖（B 站 / YouTube 等外链视频封面）点击封面改为进入应用内帖子详情并使用内置视频播放器播放，不再跳转外部浏览器；保留时间线封面左下角播放角标。
 - 设置 → 插件：已安装插件的更多菜单新增「导出」（将 `.fpp` 保存到公共下载目录）与「分享」（调用系统分享发送插件包）。
 - 搜索历史关键词改用 COUI ChipTab 胶囊并带背景模糊材质。
-- 支持第三方应用通过 ACTION_VIEW 打开 `.fpp` 插件包，自动进入插件管理页并弹出安装确认；`.fpp` 文件关联已注册。
+- 支持第三方应用通过 ACTION_VIEW 打开 `.fpp` 插件包，自动进入插件管理页并弹出安装确认；兼容文件管理器传入的无扩展名 `content://` 或 `application/octet-stream` URI。
 - 链接打开方式：统一选择「用已登录的账号打开」时，下方链接条目自动选中首个可用已登录账号。
 - 链接打开方式：切换统一默认项后清空单链接旧覆盖，下方所有条目同步更新；全局账号打开时条目显示对应状态。
 - 酷安原帖打开：补充酷安包可见性声明，优先调用酷安自定义 scheme 与 http/https 官方 App，未安装/无法匹配时回退浏览器。
