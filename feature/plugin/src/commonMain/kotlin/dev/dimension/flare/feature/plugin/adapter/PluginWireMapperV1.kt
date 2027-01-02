@@ -893,7 +893,6 @@ internal class PluginWireMapperV1(
                     val link = url.orEmpty().lowercase()
                     val isVideoLink =
                         link.contains("bilibili.com/video/") ||
-                            link.contains("bilibili.com/bangumi/play/") ||
                             link.contains("b23.tv/") ||
                             link.contains("youtube.com/watch") ||
                             link.contains("youtu.be/")
