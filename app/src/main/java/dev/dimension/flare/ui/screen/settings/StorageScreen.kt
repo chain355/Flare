@@ -347,14 +347,33 @@ private fun StorageStatRow(
     enabled: Boolean,
     onAction: () -> Unit,
 ) {
-    CouiSettingsRawItem(
-        title = { Text(text = title) },
-        summary = { Text(text = summary) },
-        onClick = onAction,
-        enabled = enabled,
-        icon = {
-            when {
-                dotColor != null -> {
+    val trailingContent: @Composable () -> Unit = {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text(
+                text = sizeText,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                text = actionText,
+                color = if (enabled) Color(0xFF59C36A) else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier =
+                    Modifier
+                        .clickable(enabled = enabled) { onAction() }
+                        .padding(vertical = 4.dp),
+            )
+        }
+    }
+    if (dotColor != null || icon != null) {
+        CouiSettingsRawItem(
+            title = { Text(text = title) },
+            summary = { Text(text = summary) },
+            onClick = onAction,
+            enabled = enabled,
+            icon = {
+                if (dotColor != null) {
                     Box(
                         modifier =
                             Modifier
@@ -362,35 +381,25 @@ private fun StorageStatRow(
                                 .clip(CircleShape)
                                 .background(dotColor),
                     )
-                }
-                icon != null -> {
+                } else if (icon != null) {
                     FAIcon(
                         imageVector = icon,
                         contentDescription = null,
                     )
                 }
-            }
-        },
-        trailing = {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Text(
-                    text = sizeText,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Text(
-                    text = actionText,
-                    color = if (enabled) Color(0xFF59C36A) else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier =
-                        Modifier
-                            .clickable(enabled = enabled) { onAction() }
-                            .padding(vertical = 4.dp),
-                )
-            }
-        },
-    )
+            },
+            trailing = trailingContent,
+        )
+    } else {
+        // 浏览历史等没有占比图对应色段的行不传 icon，避免 CouiSettingsRawItem 预留图标空位。
+        CouiSettingsRawItem(
+            title = { Text(text = title) },
+            summary = { Text(text = summary) },
+            onClick = onAction,
+            enabled = enabled,
+            trailing = trailingContent,
+        )
+    }
 }
 
 @Composable
