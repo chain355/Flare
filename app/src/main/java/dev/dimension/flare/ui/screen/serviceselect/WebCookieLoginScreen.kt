@@ -55,6 +55,9 @@ import kotlin.coroutines.resume
 import kotlin.time.Duration.Companion.seconds
 import android.webkit.WebView as AndroidWebView
 
+private const val DESKTOP_LOGIN_USER_AGENT =
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36"
+
 @Composable
 @OptIn(ExperimentalMaterial3Api::class)
 internal fun WebCookieLoginScreen(
@@ -263,6 +266,9 @@ private fun ProxyLoginWebView(
             activeWebView = view
             view.clearCache(true)
             with(view.settings) {
+                // 登录 WebView 统一用桌面版 Chrome UA：快手等 PC 登录页会拒绝移动端 UA（返回“请求不合法”），
+                // 或把登录引导到与主站无关的页面，导致拿不到主站会话 Cookie。
+                userAgentString = DESKTOP_LOGIN_USER_AGENT
                 webViewUserAgent = userAgentString
                 javaScriptEnabled = true
                 domStorageEnabled = true
